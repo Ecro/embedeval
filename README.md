@@ -16,7 +16,7 @@ Unlike [HumanEval](https://github.com/openai/human-eval) or [SWE-bench](https://
 
 [Live leaderboard](https://huggingface.co/spaces/ecro/embedeval) · [Methodology](https://github.com/Ecro/embedeval/blob/main/docs/METHODOLOGY.md) · [Roadmap](https://github.com/Ecro/embedeval/blob/main/ROADMAP.md) · [Contribute](https://github.com/Ecro/embedeval/blob/main/docs/CONTRIBUTING.md)
 
-Result write-ups are published on [EdgeLog][edgelog], the maintainer's embedded and edge engineering blog. Start with [what the firmware benchmark actually measured][benchmark].
+Result write-ups are published on [EdgeLog][edgelog], the maintainer's embedded and edge engineering blog. Start with [what the firmware benchmark actually measured][benchmark], then [what breaks outside the function][patterns].
 
 <!-- Reference-style on purpose. Inline links put the URL next to a closing
      paren, and crawlers that read this file raw (not the rendered page) grab
@@ -25,6 +25,7 @@ Result write-ups are published on [EdgeLog][edgelog], the maintainer's embedded 
 
 [edgelog]: https://edgelog.dev/
 [benchmark]: https://edgelog.dev/blog/llm-firmware-benchmark/
+[patterns]: https://edgelog.dev/blog/llm-firmware-failure-patterns/
 
 ---
 
