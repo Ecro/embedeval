@@ -8,4 +8,7 @@ Requirements:
 5. The implementation must be correct and verifiable against known CRC values
 6. Structure the code for a resource-constrained environment
 
+Console output contract (checked when the firmware runs): on a successful run the console output must contain each of these strings verbatim (case-sensitive), printed with printk or printf:
+- `CRC-16-CCITT: 0x`
+
 Provide the complete main.c implementation.

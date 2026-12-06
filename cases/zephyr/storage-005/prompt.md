@@ -14,4 +14,9 @@ Requirements:
 
 Use: nvs_mount, nvs_write, nvs_delete, nvs_calc_free_space. Handle errno -ENOSPC explicitly.
 
+Console output contract (checked when the firmware runs): on a successful run the console output must contain each of these strings verbatim (case-sensitive), printed with printk or printf:
+- `Insufficient space, skipping write id=`
+- `Free space after writes:`
+- `Free space after delete:`
+
 Output ONLY the complete C source file.

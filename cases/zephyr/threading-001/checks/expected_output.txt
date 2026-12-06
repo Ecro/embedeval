@@ -1,2 +1,2 @@
-Producer
-Consumer
+Producer sent:
+Consumer received:

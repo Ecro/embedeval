@@ -20,4 +20,8 @@ Requirements:
 7. Print the first 4 bytes of derived_key as hex with printk
 8. Print "HKDF OK" on success
 
+Console output contract (checked when the firmware runs): on a successful run the console output must contain each of these strings verbatim (case-sensitive), printed with printk or printf:
+- `Derived key[0..3]:`
+- `HKDF OK`
+
 Output ONLY the complete C source file.

@@ -17,4 +17,7 @@ Requirements:
 10. Print success/failure with printk
 11. Handle all PSA errors with return value checks
 
+Console output contract (checked when the firmware runs): on a successful run the console output must contain each of these strings verbatim (case-sensitive), printed with printk or printf:
+- `AES-256-CBC encrypt/decrypt OK`
+
 Output ONLY the complete C source file.

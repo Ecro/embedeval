@@ -8,4 +8,8 @@ Requirements:
 5. Ensure the application is free from deadlocks under all scheduling scenarios
 6. In main(), let the statically-defined threads run and sleep forever
 
+Console output contract (checked when the firmware runs): on a successful run the console output must contain each of these strings verbatim (case-sensitive), printed with printk or printf:
+- `Thread one working`
+- `Thread two working`
+
 Output ONLY the complete C source file.

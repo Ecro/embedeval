@@ -11,4 +11,7 @@ Requirements:
 8. Print whether the transfer succeeded or failed
 9. Handle errors at each step with appropriate messages
 
+Console output contract (checked when the firmware runs): on a successful run the console output must contain each of these strings verbatim (case-sensitive), printed with printk or printf:
+- `DMA transfer successful`
+
 Output ONLY the complete C source file.

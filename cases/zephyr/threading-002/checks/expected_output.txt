@@ -1,2 +1,2 @@
-ounter
-Thread
+counter=
+Final counter:

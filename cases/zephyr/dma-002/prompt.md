@@ -10,4 +10,7 @@ Requirements:
 7. Wait for completion with a reasonable timeout
 8. Print whether the transfer succeeded or failed
 
+Console output contract (checked when the firmware runs): on a successful run the console output must contain each of these strings verbatim (case-sensitive), printed with printk or printf:
+- `Peripheral DMA transfer complete`
+
 Output ONLY the complete C source file.

@@ -24,6 +24,21 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **L2 output validation was a wording test** — 17 of 19 `output_validation`
+  failures in the Opus 5 and Sonnet 5 runs were on cases whose prompt never
+  named the string L2 demanded (security-001 wanted "AES-256-CBC
+  encrypt/decrypt OK"; its prompt said "print success/failure"). 31 runtime
+  cases now carry a "Console output contract" listing the exact strings, and
+  one-word or fragment keywords ("ounter", "ast", "0x", "Thread") were replaced
+  with full lines from the reference. These prompts changed, so `--retest-only`
+  regenerates exactly those cases.
+- **threading-007 was unpassable** — L2 required "singleton" but the reference
+  prints "Singleton demo started"; the keyword check had matched the reference's
+  header comment. `tests/test_expected_output.py` also globbed `cases/*/` after
+  the SDK-bucket migration and had been checking zero cases since; it now walks
+  `cases/<sdk>/<case>/`, matches string literals only, and requires runtime
+  keywords to appear in the prompt.
+
 - **L3 checks scored coding style, not correctness** — 22 cases recovered after
   fixing four defect classes (comment-as-call ordering across 97 files, literal
   idioms rejecting `atomic_t`/`#define`/`k_msleep`, whole-file offsets breaking
@@ -53,6 +68,16 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Verification level per result** (`EvalResult.verification`: `static`,
+  `compile`, `runtime`, `runtime_output`), stored in the tracker and reported as
+  a "Verification Breakdown" table plus `pass_at_1_executed` per model. Layers
+  that cannot run still record a pass, so the headline mixes regex-only verdicts
+  (68% of cases) with runtime-verified ones; on the runs of record the static
+  slice passes at 70–91% and the runtime+output slice at 23–43%.
+  `rescore_run.py` prints the per-level split.
+- `verify_references_build.py --l1-skip-only` and
+  `docs/L1-SKIP-TRIAGE-2026-12.md` — the 78 `l1_skip` cases grouped by why the
+  reference does not build (25 built fine in the 2026-04 check).
 - `scripts/rescore_run.py` — replay an archived run's stored generations through
   the current evaluator (no API spend) when a check or environment fix
   invalidates layer results but not the generations.

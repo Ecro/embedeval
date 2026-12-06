@@ -13,4 +13,8 @@ Requirements:
    - Prints processed values with printk
 4. Use #define for all buffer sizes (no magic numbers)
 
+Console output contract (checked when the firmware runs): on a successful run the console output must contain each of these strings verbatim (case-sensitive), printed with printk or printf:
+- `Sensor pipeline started`
+- `Pipeline complete`
+
 Output ONLY the complete C source file.

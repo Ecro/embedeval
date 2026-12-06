@@ -7,4 +7,8 @@ Requirements:
 4. The deferred handler should print the accumulated event count
 5. In main(), ensure all initialization is done before simulating ISR events, then simulate multiple ISR firings and allow time for deferred processing to complete
 
+Console output contract (checked when the firmware runs): on a successful run the console output must contain each of these strings verbatim (case-sensitive), printed with printk or printf:
+- `work_handler: events=`
+- `processing step`
+
 Output ONLY the complete C source file.

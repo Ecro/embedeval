@@ -103,6 +103,29 @@ class Sdk(str, Enum):
     STM32_HAL = "stm32-hal"
 
 
+class VerificationLevel(str, Enum):
+    """How deeply a case's result was actually verified in this evaluation.
+
+    Layers that cannot run (no CMakeLists.txt, ``l1_skip``, build disabled,
+    missing SDK, hardware-only board) are recorded as *passed*, so a
+    ``passed`` verdict means very different things depending on which layers
+    really executed. Reporting pass@1 per level keeps a static-only regex
+    pass from being read as a runtime-verified one.
+
+    Ordered from weakest to strongest evidence.
+    """
+
+    STATIC = "static"  # L0/L3 pattern checks only; L1/L2 auto-pass
+    COMPILE = "compile"  # really compiled; runtime not executed
+    RUNTIME = "runtime"  # compiled and executed; exit status only
+    RUNTIME_OUTPUT = "runtime_output"  # executed + stdout validated
+
+
+EXECUTED_LEVELS: frozenset[VerificationLevel] = frozenset(
+    {VerificationLevel.RUNTIME, VerificationLevel.RUNTIME_OUTPUT}
+)
+
+
 class TokenUsage(BaseModel):
     """Token usage statistics for a single LLM call."""
 
@@ -202,6 +225,13 @@ class EvalResult(BaseModel):
     cost_usd: float = Field(ge=0.0)
     tier: CaseTier | None = None
     reasoning_types: list[ReasoningType] = Field(default_factory=list)
+    verification: VerificationLevel | None = Field(
+        default=None,
+        description=(
+            "Deepest layer that really executed for this case in this "
+            "environment (None for results that predate the field)"
+        ),
+    )
 
 
 class PerCheckStat(BaseModel):
@@ -255,6 +285,20 @@ class ModelScore(BaseModel):
     )
     layer_pass_rates: dict[str, float]
     pass_at_1_ci: tuple[float, float] = (0.0, 0.0)
+    pass_at_1_executed: float | None = Field(
+        default=None,
+        ge=0.0,
+        le=1.0,
+        description=(
+            "pass@1 on cases whose firmware actually ran (verification "
+            "runtime or runtime_output); None when no such case was scored"
+        ),
+    )
+    executed_cases: int = Field(
+        default=0,
+        ge=0,
+        description="Number of cases counted in pass_at_1_executed",
+    )
     n_samples: int = Field(default=1, ge=1)
     per_check_stats: list[PerCheckStat] = Field(
         default_factory=list,
@@ -298,6 +342,16 @@ class SdkScore(BaseModel):
     passed_cases: int = Field(ge=0)
 
 
+class VerificationScore(BaseModel):
+    """Pass rate of one model on the cases verified at one level."""
+
+    model: str
+    level: VerificationLevel
+    pass_at_1: float = Field(ge=0.0, le=1.0)
+    total_cases: int = Field(ge=0)
+    passed_cases: int = Field(ge=0)
+
+
 class OverallScore(BaseModel):
     """Overall benchmark scoring summary."""
 
@@ -326,6 +380,7 @@ class BenchmarkReport(BaseModel):
     tier_scores: list[TierScore] = Field(default_factory=list)
     reasoning_scores: list[ReasoningScore] = Field(default_factory=list)
     sdk_scores: list[SdkScore] = Field(default_factory=list)
+    verification_scores: list[VerificationScore] = Field(default_factory=list)
     overall: OverallScore
     scenario: str = "generation"
     temperature: float = Field(default=0.0, ge=0.0)

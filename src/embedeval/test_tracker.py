@@ -46,6 +46,11 @@ class CaseResult(BaseModel):
     input_tokens: int = 0
     output_tokens: int = 0
     cost_usd: float = 0.0
+    # VerificationLevel value ("static", "compile", "runtime",
+    # "runtime_output") the case was scored at. Stored so results rebuilt
+    # from the tracker after a partial run keep their verification slice;
+    # None for entries written before the field existed.
+    verification: str | None = None
 
 
 class TrackerData(BaseModel):
@@ -241,6 +246,7 @@ def update_tracker(
             input_tokens=input_tokens_per_case.get(r.case_id, 0),
             output_tokens=output_tokens_per_case.get(r.case_id, 0),
             cost_usd=cost_usd_per_case.get(r.case_id, 0.0),
+            verification=r.verification.value if r.verification else None,
         )
 
     return tracker

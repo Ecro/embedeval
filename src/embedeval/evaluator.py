@@ -18,6 +18,7 @@ from embedeval.models import (
     EvalResult,
     LayerResult,
     TokenUsage,
+    VerificationLevel,
 )
 
 logger = logging.getLogger(__name__)
@@ -196,6 +197,7 @@ def evaluate(
         duration_seconds=elapsed,
         token_usage=effective_token_usage,
         cost_usd=cost_usd,
+        verification=planned_verification_level(case_dir),
     )
 
 
@@ -996,6 +998,42 @@ def _is_l2_skipped(case_dir: Path) -> bool:
     """
     meta = _load_case_meta(case_dir)
     return meta.l2_skip if meta is not None else False
+
+
+def planned_verification_level(case_dir: Path) -> VerificationLevel:
+    """Deepest layer that really executes for this case in this environment.
+
+    Mirrors the skip predicates of ``_run_compile_gate`` / ``_run_layer`` /
+    ``_run_runtime``: every branch that turns a layer into an auto-pass caps
+    the level. It is a property of the case plus the environment, not of the
+    submission, so a FAIL@L0 on a runtime case still counts against the
+    runtime slice — the level says how the case *is* verified, not how far
+    this particular submission got.
+    """
+    if _is_esp_idf_case(case_dir):
+        # ESP-IDF/STM32 never execute (no QEMU wiring); they compile only
+        # when their SDK path is exported.
+        if _esp_idf_env_available():
+            return VerificationLevel.COMPILE
+        return VerificationLevel.STATIC
+    if _is_stm32_case(case_dir):
+        if _stm32_env_available():
+            return VerificationLevel.COMPILE
+        return VerificationLevel.STATIC
+
+    if (
+        _is_l1_skipped(case_dir)
+        or not (case_dir / "CMakeLists.txt").is_file()
+        or not _build_env_available()
+    ):
+        return VerificationLevel.STATIC
+
+    if _is_l2_skipped(case_dir) or not _is_native_sim_board(_get_build_board(case_dir)):
+        return VerificationLevel.COMPILE
+
+    if (case_dir / "checks" / "expected_output.txt").exists():
+        return VerificationLevel.RUNTIME_OUTPUT
+    return VerificationLevel.RUNTIME
 
 
 def _get_build_mode() -> str:

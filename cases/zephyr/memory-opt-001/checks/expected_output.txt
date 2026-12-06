@@ -1,2 +1,2 @@
-block
-Freed
+Allocated block at
+Freed block, used:

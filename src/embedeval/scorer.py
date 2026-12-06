@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from math import comb
 
 from embedeval.models import (
+    EXECUTED_LEVELS,
     BenchmarkReport,
     CaseCategory,
     CategoryScore,
@@ -17,6 +18,8 @@ from embedeval.models import (
     Sdk,
     SdkScore,
     TierScore,
+    VerificationLevel,
+    VerificationScore,
 )
 
 logger = logging.getLogger(__name__)
@@ -58,6 +61,7 @@ def score(results: list[EvalResult]) -> BenchmarkReport:
     tier_scores = _calculate_tier_scores(results)
     reasoning_scores = _calculate_reasoning_scores(results)
     sdk_scores = _calculate_sdk_scores(results)
+    verification_scores = _calculate_verification_scores(results)
     overall = _calculate_overall(model_scores)
 
     return BenchmarkReport(
@@ -68,6 +72,7 @@ def score(results: list[EvalResult]) -> BenchmarkReport:
         tier_scores=tier_scores,
         reasoning_scores=reasoning_scores,
         sdk_scores=sdk_scores,
+        verification_scores=verification_scores,
         overall=overall,
     )
 
@@ -130,6 +135,17 @@ def _calculate_model_scores(results: list[EvalResult]) -> list[ModelScore]:
 
         per_check_stats = _calculate_per_check_stats(model_results)
 
+        # Executed slice: only cases whose firmware actually ran. Static-only
+        # and compile-only passes are auto-passes at L1/L2, so mixing them
+        # into the headline overstates runtime-verified capability.
+        executed_results = [
+            r for r in model_results if r.verification in EXECUTED_LEVELS
+        ]
+        executed_cases = len({r.case_id for r in executed_results})
+        pass_at_1_executed: float | None = (
+            _calculate_pass_at_k(executed_results, 1) if executed_results else None
+        )
+
         # Comparable pass@1: score on common cases only
         pass_at_1_comparable: float | None = None
         comparable_cases: int | None = None
@@ -161,6 +177,8 @@ def _calculate_model_scores(results: list[EvalResult]) -> list[ModelScore]:
                 pass_at_1_ci=ci,
                 n_samples=samples_per_case,
                 per_check_stats=per_check_stats,
+                pass_at_1_executed=pass_at_1_executed,
+                executed_cases=executed_cases,
             )
         )
 
@@ -483,6 +501,46 @@ def _calculate_sdk_scores(results: list[EvalResult]) -> list[SdkScore]:
                 passed_cases=passed,
             )
         )
+    return scores
+
+
+def _calculate_verification_scores(
+    results: list[EvalResult],
+) -> list[VerificationScore]:
+    """pass@1 per (model, verification level).
+
+    ``pass_at_1`` uses the same unbiased estimator as the headline so the
+    slices are directly comparable with it; ``passed_cases`` counts cases
+    with at least one passing attempt. Results without a level (written
+    before the field existed, or rebuilt from an old tracker) are skipped,
+    as ``_calculate_sdk_scores`` does for a missing sdk.
+    """
+    grouped: dict[tuple[str, VerificationLevel], list[EvalResult]] = defaultdict(list)
+    for r in results:
+        if r.verification is None:
+            continue
+        grouped[(r.model, r.verification)].append(r)
+
+    scores: list[VerificationScore] = []
+    for model in sorted({m for m, _ in grouped}):
+        for level in VerificationLevel:
+            level_results = grouped.get((model, level))
+            if not level_results:
+                continue
+            by_case: dict[str, list[EvalResult]] = defaultdict(list)
+            for r in level_results:
+                by_case[r.case_id].append(r)
+            scores.append(
+                VerificationScore(
+                    model=model,
+                    level=level,
+                    pass_at_1=_calculate_pass_at_k(level_results, 1),
+                    total_cases=len(by_case),
+                    passed_cases=sum(
+                        1 for rs in by_case.values() if any(r.passed for r in rs)
+                    ),
+                )
+            )
     return scores
 
 

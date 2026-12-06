@@ -1,2 +1,2 @@
-Alloc
-pool
+Object pool demo
+Allocated object

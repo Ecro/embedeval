@@ -15,4 +15,8 @@ Requirements:
 
 The system must handle the case where a control iteration takes longer than the period.
 
+Console output contract (checked when the firmware runs): on a successful run the console output must contain each of these strings verbatim (case-sensitive), printed with printk or printf:
+- `Control loop done. Deadline misses:`
+- `Motor control started (period=`
+
 Output ONLY the complete C source file.

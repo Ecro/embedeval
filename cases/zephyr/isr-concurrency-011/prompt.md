@@ -17,4 +17,8 @@ Requirements:
 
 The system must be robust against stack overflow conditions.
 
+Console output contract (checked when the firmware runs): on a successful run the console output must contain each of these strings verbatim (case-sensitive), printed with printk or printf:
+- `ISR data collection started`
+- `Processing complete`
+
 Output ONLY the complete C source file.

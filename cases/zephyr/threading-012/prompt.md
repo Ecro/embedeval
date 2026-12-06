@@ -8,4 +8,8 @@ Requirements:
 5. Structure the application with appropriate task decomposition for a real-time embedded system
 6. Include proper initialization and error handling
 
+Console output contract (checked when the firmware runs): on a successful run the console output must contain each of these strings verbatim (case-sensitive), printed with printk or printf:
+- `filtered=`
+- `Sensor-filter-UART pipeline started`
+
 Provide the complete main.c implementation.

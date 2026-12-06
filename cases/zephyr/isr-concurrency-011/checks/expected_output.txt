@@ -1,2 +1,2 @@
+ISR data collection started
 Processing complete
-collection

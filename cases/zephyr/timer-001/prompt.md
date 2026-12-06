@@ -12,4 +12,7 @@ Use the Zephyr kernel timer API: K_TIMER_DEFINE, k_timer_start, K_MSEC, K_SECOND
 
 Include proper header: zephyr/kernel.h.
 
+Console output contract (checked when the firmware runs): on a successful run the console output must contain each of these strings verbatim (case-sensitive), printed with printk or printf:
+- `Counter:`
+
 Output ONLY the complete C source file.

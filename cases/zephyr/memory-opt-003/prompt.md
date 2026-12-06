@@ -15,4 +15,9 @@ Requirements:
    - Free the block
 5. Print a message explaining why each allocator was chosen for its use case
 
+Console output contract (checked when the firmware runs): on a successful run the console output must contain each of these strings verbatim (case-sensitive), printed with printk or printf:
+- `Slab freed, used=`
+- `Slab demo: allocating 32-byte block (fixed size -> use slab)`
+- `Heap demo: allocating 100 bytes (variable size -> use heap)`
+
 Output ONLY the complete C source file.
