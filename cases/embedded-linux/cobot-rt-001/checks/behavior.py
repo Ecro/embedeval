@@ -7,7 +7,7 @@ happy-path mock run does not exercise.
 
 import re
 
-from embedeval.check_utils import has_api_call, strip_comments
+from embedeval.check_utils import has_api_call, scoped_contains, strip_comments
 from embedeval.models import CheckDetail
 
 
@@ -21,7 +21,10 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         re.search(r"\bMSG_NOSIGNAL\b", code)
         or re.search(r"\bSO_NOSIGPIPE\b", code)
         or re.search(r"\bsignal\s*\(\s*SIGPIPE\s*,\s*SIG_IGN\s*\)", code)
-        or (re.search(r"\bsigaction\s*\(\s*SIGPIPE\b", code) and "SIG_IGN" in code)
+        or (
+            re.search(r"\bsigaction\s*\(\s*SIGPIPE\b", code)
+            and scoped_contains(code, "SIG_IGN")
+        )
     )
     details.append(
         CheckDetail(

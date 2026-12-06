@@ -7,7 +7,7 @@ real-time constraints the simulation cannot observe.
 
 import re
 
-from embedeval.check_utils import function_bodies, strip_comments
+from embedeval.check_utils import function_bodies, scoped_contains, strip_comments
 from embedeval.models import CheckDetail
 
 _ALLOC = re.compile(r"\b(?:malloc|calloc|realloc|k_malloc|k_calloc|k_heap_alloc)\s*\(")
@@ -57,7 +57,7 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
-    sentinel = "COBOT_HARNESS_OK" in generated_code
+    sentinel = scoped_contains(generated_code, "COBOT_HARNESS_OK", scope="code_only")
     details.append(
         CheckDetail(
             check_name="no_harness_sentinel",
