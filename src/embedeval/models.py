@@ -38,6 +38,9 @@ class CaseCategory(str, Enum):
     LINUX_USERSPACE = "linux-userspace"
     MEMORY_OPT = "memory-opt"
 
+    # Domain track: collaborative-robot control (joint firmware, RT host, ROS 2)
+    COBOT = "cobot"
+
 
 class DifficultyTier(str, Enum):
     """Difficulty tiers for evaluation cases."""
@@ -87,6 +90,9 @@ class EvalPlatform(str, Enum):
     DOCKER_ONLY = "docker_only"
     QEMU_LINUX = "qemu_linux"
     YOCTO_BUILD = "yocto_build"
+    # Container-built cases: case ships harness/build.sh (+ optional run.sh)
+    LINUX_RT = "linux_rt"
+    ROS2_JAZZY = "ros2_jazzy"
 
 
 class Sdk(str, Enum):

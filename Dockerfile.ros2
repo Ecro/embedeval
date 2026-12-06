@@ -1,0 +1,17 @@
+# Toolchain image for `ros2_jazzy` cases (ros2_control hardware interfaces).
+# harness/build.sh sources /opt/ros/jazzy/setup.bash and builds the case's
+# ament_cmake package; harness/run.sh loads the plugin through the
+# ResourceManager. The evaluator mounts the workspace at /workspace.
+#
+#   docker build -f Dockerfile.ros2 -t embedeval-ros2-jazzy:latest .
+FROM ros:jazzy-ros-base
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential \
+    cmake \
+    ros-jazzy-hardware-interface \
+    ros-jazzy-pluginlib \
+    ros-jazzy-rclcpp-lifecycle \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /workspace

@@ -1,0 +1,25 @@
+id: cobot-rt-001
+category: cobot
+difficulty: hard
+title: UR RTDE v2 Joint-State Monitor Client
+description: POSIX C client for the Universal Robots RTDE protocol v2 — version negotiation, output recipe with frequency, big-endian decoding, TCP stream framing with interleaved text messages, and pause handshake — run against a mock controller that fragments and coalesces packets
+tags:
+- cobot
+- universal-robots
+- rtde
+- tcp
+- protocol
+- big-endian
+- linux-userspace
+- track-host-rt
+platform: linux_rt
+sdk: embedded-linux
+estimated_tokens: 2500
+sdk_version: ubuntu-24.04
+visibility: public
+created_date: '2026-12-06'
+tier: challenge
+reasoning_types:
+- api_recall
+- rule_application
+- system_reasoning

@@ -44,6 +44,14 @@ cases:
     sdk: zephyr
   boot-008:
     sdk: zephyr
+  cobot-joint-001:
+    sdk: zephyr
+  cobot-joint-002:
+    sdk: zephyr
+  cobot-ros2-001:
+    sdk: embedded-linux
+  cobot-rt-001:
+    sdk: embedded-linux
   device-tree-001:
     sdk: zephyr
   device-tree-002:

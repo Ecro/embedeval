@@ -1,0 +1,7 @@
+<library path="cobot_hardware">
+  <class name="cobot_hardware/CobotSystem"
+         type="cobot_hardware::CobotSystem"
+         base_class_type="hardware_interface::SystemInterface">
+    <description>ros2_control hardware interface for a 6-axis collaborative robot.</description>
+  </class>
+</library>

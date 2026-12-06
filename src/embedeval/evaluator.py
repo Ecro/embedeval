@@ -11,6 +11,7 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any
 
+from embedeval import container_build
 from embedeval.models import (
     CaseCategory,
     CaseMetadata,
@@ -106,12 +107,11 @@ def evaluate(
     # Shared build directory: created once, used by L1 (compile) and L2 (runtime),
     # cleaned up after all layers complete.
     build_dir: Path | None = None
-    if (
-        _get_build_mode() != "skip"
-        and (case_dir / "CMakeLists.txt").is_file()
-        and not _is_l1_skipped(case_dir)
-    ):
-        build_dir = _prepare_build_dir(case_dir, generated_code)
+    if _get_build_mode() != "skip" and not _is_l1_skipped(case_dir):
+        if container_build.is_container_case(case_dir):
+            build_dir = container_build.prepare_workspace(case_dir, generated_code)
+        elif (case_dir / "CMakeLists.txt").is_file():
+            build_dir = _prepare_build_dir(case_dir, generated_code)
 
     try:
         for layer_num in range(5):
@@ -213,6 +213,10 @@ def _run_layer(
     elif layer_num == 1:
         return _run_compile_gate(case_dir, generated_code, timeout, build_dir)
     elif layer_num == 2:
+        if container_build.is_container_case(case_dir):
+            if _is_l1_skipped(case_dir) or _is_l2_skipped(case_dir):
+                return _container_skip(2, "runtime_execution", "l1_skip/l2_skip set")
+            return container_build.run_runtime(case_dir, build_dir, _get_build_mode())
         is_esp = _is_esp_idf_case(case_dir)
         is_stm32 = _is_stm32_case(case_dir)
         if is_esp or is_stm32:
@@ -249,6 +253,26 @@ def _run_layer(
         )
 
 
+def _container_skip(layer: int, name: str, reason: str) -> LayerResult:
+    """Auto-pass result for a container-built case whose layer is disabled."""
+    return LayerResult(
+        layer=layer,
+        name=name,
+        passed=True,
+        details=[
+            CheckDetail(
+                check_name="build_env",
+                passed=True,
+                expected="layer enabled",
+                actual=f"skipped ({reason})",
+                check_type="environment",
+            )
+        ],
+        error=None,
+        duration_seconds=0.0,
+    )
+
+
 def _run_static_checks(case_dir: Path, generated_code: str) -> LayerResult:
     """Layer 0: Static analysis checks from case checks/static.py."""
     checks_module = _load_check_module(case_dir, "static")
@@ -273,7 +297,14 @@ def _run_compile_gate(
     timeout: float,
     build_dir: Path | None = None,
 ) -> LayerResult:
-    """Layer 1: Compile gate — dispatches to ESP-IDF, STM32, or Zephyr path."""
+    """Layer 1: Compile gate — dispatches to container, ESP-IDF, STM32, or Zephyr."""
+    if container_build.is_container_case(case_dir):
+        if _is_l1_skipped(case_dir):
+            return _container_skip(1, "compile_gate", "l1_skip set")
+        return container_build.run_compile(
+            case_dir, build_dir, timeout, _get_build_mode()
+        )
+
     if _is_esp_idf_case(case_dir):
         return _run_compile_esp_idf(case_dir, generated_code, timeout)
 
@@ -396,6 +427,10 @@ def _prepare_build_dir(case_dir: Path, generated_code: str) -> Path:
     if boards_dir.is_dir():
         shutil.copytree(boards_dir, tmpdir / "boards")
         _alias_native_sim_overlay(tmpdir / "boards", _get_build_board(case_dir))
+    # Runtime harness sources (e.g. a test main() driving the generated module)
+    harness_dir = case_dir / "harness"
+    if harness_dir.is_dir():
+        shutil.copytree(harness_dir, tmpdir / "harness")
 
     # Write generated code
     src_dir = tmpdir / "src"

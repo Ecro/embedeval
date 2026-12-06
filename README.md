@@ -3,12 +3,12 @@
 [![CI](https://github.com/Ecro/embedeval/actions/workflows/ci.yml/badge.svg)](https://github.com/Ecro/embedeval/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.12%2B-blue)]()
-[![Cases](https://img.shields.io/badge/cases-267-orange)]()
-[![Tests](https://img.shields.io/badge/tests-1496-green)]()
+[![Cases](https://img.shields.io/badge/cases-271-orange)]()
+[![Tests](https://img.shields.io/badge/tests-2221-green)]()
 
 **LLM Embedded Domain Knowledge Probe** — Do LLMs actually understand embedded firmware, or do they just pattern-match?
 
-EmbedEval measures whether LLMs possess the **implicit domain knowledge** to write safe embedded C code. It covers Zephyr RTOS, ESP-IDF, STM32 HAL, FreeRTOS, Linux kernel drivers, and Yocto recipes across 267 test cases (219 public + 48 private held-out).
+EmbedEval measures whether LLMs possess the **implicit domain knowledge** to write safe embedded C code. It covers Zephyr RTOS, ESP-IDF, STM32 HAL, FreeRTOS, Linux kernel drivers, Yocto recipes, and a collaborative-robot control track across 271 test cases (223 public + 48 private held-out).
 
 ![pass@1 heatmap by category](assets/launch/heatmap.png)
 
@@ -218,7 +218,7 @@ See [METHODOLOGY.md](docs/METHODOLOGY.md) for detailed architecture diagrams and
 
 ---
 
-## 24 Categories, 6 Platforms
+## 25 Categories, 8 Platforms
 
 ### Platform Coverage
 
@@ -230,6 +230,8 @@ See [METHODOLOGY.md](docs/METHODOLOGY.md) for detailed architecture diagrams and
 | STM32 HAL + FreeRTOS | 5 | `arm-none-eabi-gcc` | L0-L1, L3 |
 | Linux kernel | 8 | `kbuild` | L0, L3 |
 | Yocto/Embedded Linux | 8 | `bitbake` | L0, L3 |
+| Linux RT host (linux_rt) | 1 | case `harness/build.sh` in `Dockerfile.linux-rt` | Full (L0-L4), L2 against a mock robot controller |
+| ROS 2 Jazzy (ros2_jazzy) | 1 | case `harness/build.sh` (ament_cmake) in `Dockerfile.ros2` | Full (L0-L4), L2 through the ros2_control ResourceManager |
 
 ### Categories
 
@@ -242,6 +244,8 @@ See [METHODOLOGY.md](docs/METHODOLOGY.md) for detailed architecture diagrams and
 **Safety & Resources:** security, storage, sensor-driver, memory-opt
 
 **Platform-Specific:** yocto, linux-driver
+
+**Domain Track:** cobot — collaborative-robot control: joint-drive firmware (CiA 402, servo loops), real-time host clients (UR RTDE), and ROS 2 `ros2_control` hardware interfaces. See [PLAN-cobot-track.md](plans/PLAN-cobot-track.md).
 
 ---
 
@@ -334,7 +338,7 @@ cases/isr-concurrency-003/
 
 ```
 embedeval/
-├── src/embedeval/           # Core library (21 modules)
+├── src/embedeval/           # Core library (22 modules)
 │   ├── cli.py               # Typer CLI entry point
 │   ├── runner.py            # Case discovery, filtering, benchmark orchestration
 │   ├── llm_client.py        # LiteLLM + claude-code:// + mock providers
@@ -351,7 +355,7 @@ embedeval/
 │   ├── failure_taxonomy.py  # Automated failure classification (8 patterns)
 │   ├── safety_guide.py      # Risk-tier safety guide generation
 │   └── test_tracker.py      # Incremental retest tracking
-├── cases/                   # 219 public test cases
+├── cases/                   # 223 public test cases
 ├── tests/                   # 1277 pytest tests
 ├── docs/
 │   ├── METHODOLOGY.md                    # Full benchmark methodology + architecture diagrams
@@ -367,6 +371,8 @@ embedeval/
 ├── Dockerfile               # Zephyr SDK build environment
 ├── Dockerfile.esp           # ESP-IDF build environment
 ├── Dockerfile.stm32         # STM32 HAL build environment
+├── Dockerfile.linux-rt      # linux_rt cases (gcc + python3 mocks)
+├── Dockerfile.ros2          # ros2_jazzy cases (ROS 2 Jazzy + ros2_control)
 └── .github/workflows/       # CI + benchmark dispatch + case validation
 ```
 
@@ -404,6 +410,7 @@ Documented in [LLM-EMBEDDED-CONSIDERATIONS.md](docs/LLM-EMBEDDED-CONSIDERATIONS.
 ## Known Limitations
 
 - **Platform bias** — 81% Zephyr, with ESP-IDF and STM32 at 5 cases each
+- **ESP-IDF / STM32 L1 is usually skipped** — their compile gates only run when `IDF_PATH` / `STM32_HAL_PATH` are set in the evaluator's environment, which the Docker-mode Zephyr run does not do; ESP-IDF cases also ship no `idf.py` project skeleton. Read their scores as L0 + L3 results.
 - **L3 precision** — Static heuristic checks are regex-based; true semantic verification needs L1/L2
 - **Single-file scope** — Cases test single-file code generation, not multi-file project scaffolding
 - **Difficulty calibration** — Assigned labels may not match empirical difficulty (IRT calibration module in `src/embedeval/difficulty.py`)
@@ -457,7 +464,7 @@ If EmbedEval is useful for your work, please cite:
   author = {{EmbedEval Contributors}},
   year   = {2026},
   url    = {https://github.com/Ecro/embedeval},
-  note   = {Open benchmark with 267 cases across Zephyr, ESP-IDF, STM32 HAL,
+  note   = {Open benchmark with 271 cases across Zephyr, ESP-IDF, STM32 HAL,
             FreeRTOS, Linux kernel drivers, and Yocto. Measures the implicit
             knowledge gap in LLM-generated embedded code.}
 }

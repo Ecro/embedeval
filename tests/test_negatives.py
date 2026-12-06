@@ -30,10 +30,19 @@ def _run_checks_on_code(case_dir: Path, code: str):
     return all_details
 
 
+def _case_dir(case_id: str) -> Path:
+    """Resolve cases/<sdk>/<case_id>."""
+    matches = list(CASES_DIR.glob(f"*/{case_id}"))
+    assert len(matches) == 1, f"expected one case dir for {case_id}: {matches}"
+    return matches[0]
+
+
 def _discover(field: str):
     """Find all negatives with the given field (must_fail or should_fail)."""
     items = []
-    for neg_file in sorted(CASES_DIR.glob("*/checks/negatives.py")):
+    # cases/<sdk>/<case-id>/ since the SDK-bucket migration; a flat
+    # "*/checks" glob silently matched nothing and this suite ran 0 negatives.
+    for neg_file in sorted(CASES_DIR.glob("*/*/checks/negatives.py")):
         case_id = neg_file.parent.parent.name
         spec = importlib.util.spec_from_file_location(f"neg.{case_id}", neg_file)
         mod = importlib.util.module_from_spec(spec)
@@ -56,7 +65,7 @@ MUST_FAIL_ITEMS = _discover("must_fail")
 )
 def test_negative_detected(case_id: str, negative: dict) -> None:
     """Mutated code must fail the specified checks."""
-    case_dir = CASES_DIR / case_id
+    case_dir = _case_dir(case_id)
     ref_code = (case_dir / "reference" / "main.c").read_text(encoding="utf-8")
     bad_code = negative["mutation"](ref_code)
     assert bad_code != ref_code, f"Mutation '{negative['name']}' did not change the code"
@@ -87,7 +96,7 @@ BLIND_SPOTS: list[dict] = []
 )
 def test_subtle_negative(case_id: str, negative: dict) -> None:
     """Subtle mutation — record whether check catches it (never fails test)."""
-    case_dir = CASES_DIR / case_id
+    case_dir = _case_dir(case_id)
     ref_code = (case_dir / "reference" / "main.c").read_text(encoding="utf-8")
     bad_code = negative["mutation"](ref_code)
 

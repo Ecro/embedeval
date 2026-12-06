@@ -1,0 +1,26 @@
+id: cobot-ros2-001
+category: cobot
+difficulty: hard
+title: Cobot ros2_control SystemInterface Hardware Plugin
+description: ROS 2 Jazzy ros2_control SystemInterface for a 6-axis collaborative robot — description validation, lifecycle-correct connection handling, bumpless activation, per-cycle target rate limiting, NaN commands, protective-stop handling and error reporting — loaded through the real ResourceManager/pluginlib against a simulated robot controller
+tags:
+- cobot
+- ros2
+- ros2-control
+- jazzy
+- hardware-interface
+- pluginlib
+- lifecycle
+- safety
+- track-ros2
+platform: ros2_jazzy
+sdk: embedded-linux
+estimated_tokens: 3000
+sdk_version: jazzy
+visibility: public
+created_date: '2026-12-06'
+tier: challenge
+reasoning_types:
+- api_recall
+- system_reasoning
+- cross_domain

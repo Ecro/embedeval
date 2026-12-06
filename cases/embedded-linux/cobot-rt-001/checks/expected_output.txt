@@ -1,0 +1,9 @@
+MOCK protocol_version 2
+MOCK outputs 500 timestamp,actual_q,safety_mode
+MOCK start
+MOCK pause
+MOCK closed
+received 200 data packages
+last timestamp 10.400
+last actual_q 0.3000 0.4000 0.5000 0.6000 0.7000 0.8000
+last safety_mode 1

@@ -109,6 +109,11 @@ def prepare_build_dir(case_dir: Path, code: str, board: str = "native_sim") -> P
             if source.is_file() and not alias.exists():
                 shutil.copy2(source, alias)
 
+    # Runtime harness sources referenced by the case CMakeLists.txt
+    harness_dir = case_dir / "harness"
+    if harness_dir.is_dir():
+        shutil.copytree(harness_dir, tmpdir / "harness")
+
     src_dir = tmpdir / "src"
     src_dir.mkdir(parents=True, exist_ok=True)
     (src_dir / "main.c").write_text(code, encoding="utf-8")

@@ -1,0 +1,13 @@
+# Toolchain image for `linux_rt` cases (cobot host-side real-time clients).
+# Cases build and run through their own harness/build.sh and harness/run.sh;
+# the evaluator mounts the workspace at /workspace with no network.
+#
+#   docker build -f Dockerfile.linux-rt -t embedeval-linux-rt:latest .
+FROM ubuntu:24.04
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential \
+    python3 \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /workspace

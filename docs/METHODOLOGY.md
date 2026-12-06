@@ -8,13 +8,13 @@ EmbedEval is a benchmark for evaluating LLM capability in embedded firmware code
 
 | Metric | Value |
 |--------|-------|
-| **Total cases** | 267 |
-| **Categories** | 24 |
-| **Platforms** | 6 (docker_only, esp_idf, native_sim, qemu_arm, stm32_hal, yocto_build) |
-| **Difficulty** | 29 easy, 110 medium, 128 hard |
+| **Total cases** | 271 |
+| **Categories** | 25 |
+| **Platforms** | 8 (docker_only, esp_idf, linux_rt, native_sim, qemu_arm, ros2_jazzy, stm32_hal, yocto_build) |
+| **Difficulty** | 29 easy, 110 medium, 132 hard |
 | **Private held-out** | 48 cases (17%) for contamination prevention |
 | **Evaluation scenarios** | 2 (generation, bugfix) |
-| **Negatives (mutation tests)** | 78 cases, 650 must_fail mutations |
+| **Negatives (mutation tests)** | 82 cases, 675 must_fail mutations |
 
 ### Platform Distribution
 
@@ -34,6 +34,7 @@ EmbedEval is a benchmark for evaluating LLM capability in embedded firmware code
 | adc | 0 | 1 | 1 | 2 |
 | ble | 1 | 4 | 6 | 11 |
 | boot | 2 | 6 | 5 | 13 |
+| cobot | 0 | 0 | 4 | 4 |
 | device-tree | 2 | 4 | 4 | 10 |
 | dma | 1 | 3 | 9 | 13 |
 | gpio-basic | 2 | 2 | 2 | 6 |
@@ -386,6 +387,10 @@ The following table shows which evaluation layers apply to each category, based 
 **Implementation:** `west build -t run` under native_sim with a 10-second timeout. Embedded firmware runs forever (`while(1)` + `k_sleep`), so timeout is the expected exit — the process is killed and captured stdout is validated against `checks/expected_output.txt` keyword lines. Hardware-only boards (nrf52840dk, etc.) and ESP-IDF/STM32 cases auto-skip runtime.
 
 **Output validation coverage:** 119 of 145 native_sim cases have `expected_output.txt` with 1-3 printk keyword prefixes extracted from reference solutions. The remaining 26 cases are Kconfig-only (18) or have no printk output (8).
+
+**Runtime harnesses (cobot track):** a case may ship a `harness/` directory. For Zephyr cases its sources are copied next to the generated `src/main.c` and listed in the case `CMakeLists.txt`; the generated file implements a fixed C interface and the harness owns `main()`, drives the module (e.g. a CiA 402 motion master, a closed-loop joint simulation) and exits through `posix_exit()` with a pass/fail status. A harness never trusts self-reported output: the success marker is printed by harness code, and each case's L3 checks fail code that prints it.
+
+**Container-built cases (`linux_rt`, `ros2_jazzy`):** the case's `harness/` is copied to a workspace, the generated code is written to the platform's source path (`src/main.c` or `src/hardware.cpp`), and `harness/build.sh` (L1) and `harness/run.sh` (L2) run inside the platform image (`embedeval-linux-rt`, `embedeval-ros2-jazzy`; override with `EMBEDEVAL_LINUX_RT_IMAGE` / `EMBEDEVAL_ROS2_IMAGE`) with `--network none` and `timeout --signal=KILL` inside the container. Unlike firmware, harness programs exit on their own, so a non-zero exit or a timeout fails L2. With `EMBEDEVAL_ENABLE_BUILD=local` the scripts run on the host, which must provide the same toolchain.
 
 ### Layer 3: Static Heuristic
 
