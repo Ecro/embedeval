@@ -9,4 +9,8 @@ Requirements:
 6. Both threads should be statically defined
 7. main() should sleep indefinitely while the threads run
 
+Console output contract (checked when the firmware runs): on a successful run the console output must contain each of these strings verbatim (case-sensitive), printed with printk or printf:
+- `Producer sent:`
+- `Consumer received:`
+
 Output ONLY the complete C source file.

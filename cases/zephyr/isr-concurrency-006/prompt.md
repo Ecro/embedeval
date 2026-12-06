@@ -7,4 +7,7 @@ Requirements:
 4. Implement a consumer thread that dequeues and prints items from the FIFO
 5. In main(), start the consumer thread and simulate ISR events
 
+Console output contract (checked when the firmware runs): on a successful run the console output must contain each of these strings verbatim (case-sensitive), printed with printk or printf:
+- `ISR FIFO demo started`
+
 Output ONLY the complete C source file.

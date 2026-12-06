@@ -21,4 +21,8 @@ Requirements:
 CRITICAL: Do NOT use malloc(), calloc(), k_malloc(), or k_calloc() anywhere.
 All memory must come from the static pool array defined at compile time.
 
+Console output contract (checked when the firmware runs): on a successful run the console output must contain each of these strings verbatim (case-sensitive), printed with printk or printf:
+- `Object pool demo`
+- `Allocated object`
+
 Output ONLY the complete C source file.

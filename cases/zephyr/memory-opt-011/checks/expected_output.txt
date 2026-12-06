@@ -1,1 +1,2 @@
-Sensor
+Sensor pipeline started
+Pipeline complete

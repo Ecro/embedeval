@@ -13,4 +13,7 @@ Requirements:
 
 Use the Zephyr Settings API: settings_subsys_init, settings_save_one, settings_register, settings_load.
 
+Console output contract (checked when the firmware runs): on a successful run the console output must contain each of these strings verbatim (case-sensitive), printed with printk or printf:
+- `Settings verify OK:`
+
 Output ONLY the complete C source file.

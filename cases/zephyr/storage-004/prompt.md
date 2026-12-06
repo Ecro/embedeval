@@ -12,4 +12,7 @@ Requirements:
 
 Use the Zephyr Flash Area API: flash_area_open, flash_area_erase, flash_area_write, flash_area_read, flash_area_close.
 
+Console output contract (checked when the firmware runs): on a successful run the console output must contain each of these strings verbatim (case-sensitive), printed with printk or printf:
+- `Flash verify OK: 0x`
+
 Output ONLY the complete C source file.

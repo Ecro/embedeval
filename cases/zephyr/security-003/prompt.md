@@ -14,4 +14,8 @@ Do NOT use rand(), srand(), or any standard C random functions.
 Do NOT use sys_rand_get() or hardware-specific entropy APIs.
 Use ONLY the PSA Crypto API (psa_generate_random).
 
+Console output contract (checked when the firmware runs): on a successful run the console output must contain each of these strings verbatim (case-sensitive), printed with printk or printf:
+- `Non-zero bytes:`
+- `RNG OK`
+
 Output ONLY the complete C source file.

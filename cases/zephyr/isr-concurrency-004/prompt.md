@@ -19,4 +19,7 @@ Requirements:
 7. Define the processor thread with K_THREAD_DEFINE and a stack of at least 1024 bytes
 8. In main(), simulate 3 ISR firings, sleep briefly, then allow thread to process
 
+Console output contract (checked when the firmware runs): on a successful run the console output must contain each of these strings verbatim (case-sensitive), printed with printk or printf:
+- `sum=`
+
 Output ONLY the complete C source file.

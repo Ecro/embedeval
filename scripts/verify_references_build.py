@@ -8,6 +8,7 @@ Usage:
     uv run python scripts/verify_references_build.py
     uv run python scripts/verify_references_build.py --category sensor-driver
     uv run python scripts/verify_references_build.py --dry-run   # just list, don't build
+    uv run python scripts/verify_references_build.py --l1-skip-only -o out.json
     uv run python scripts/verify_references_build.py --verbose
 
 Requires: EMBEDEVAL_ENABLE_BUILD=docker (Docker must be running)
@@ -65,6 +66,24 @@ def is_stm32_case(case_dir: Path) -> bool:
         if "platform: stm32" in content:
             return True
     return False
+
+
+def is_l1_skipped(case_dir: Path) -> bool:
+    """True when metadata.yaml sets ``l1_skip: true``.
+
+    Unreadable or malformed metadata counts as not skipped, so such a case is
+    still built and its breakage shows up in the results instead of hiding.
+    """
+    import yaml
+
+    metadata_path = case_dir / "metadata.yaml"
+    if not metadata_path.is_file():
+        return False
+    try:
+        meta = yaml.safe_load(metadata_path.read_text(encoding="utf-8"))
+    except yaml.YAMLError:
+        return False
+    return isinstance(meta, dict) and meta.get("l1_skip") is True
 
 
 def is_compilable(case_dir: Path) -> bool:
@@ -201,6 +220,14 @@ def main():
         action="store_true",
         help="List cases to check without building",
     )
+    parser.add_argument(
+        "--l1-skip-only",
+        action="store_true",
+        help=(
+            "Only build cases marked l1_skip — re-check whether the skip is "
+            "still needed (an l1_skip case auto-passes L1 and L2)"
+        ),
+    )
     parser.add_argument("--verbose", "-v", action="store_true")
     parser.add_argument(
         "--timeout",
@@ -237,6 +264,9 @@ def main():
             cats = [c.strip() for c in args.category.split(",")]
             if not any(case_id.startswith(c + "-") or case_id == c for c in cats):
                 continue
+
+        if args.l1_skip_only and not is_l1_skipped(case_dir):
+            continue
 
         # Skip non-Zephyr cases
         if is_esp_idf_case(case_dir) or is_stm32_case(case_dir):

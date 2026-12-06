@@ -8,4 +8,9 @@ Requirements:
 5. Ensure data consistency — the consumer must never read partially written data
 6. The shared memory structure must have proper alignment for hardware access
 
+Console output contract (checked when the firmware runs): on a successful run the console output must contain each of these strings verbatim (case-sensitive), printed with printk or printf:
+- `Shared-memory IPC demo started`
+- `[consumer] received sample`
+- `[producer] wrote sample`
+
 Provide the complete main.c implementation.

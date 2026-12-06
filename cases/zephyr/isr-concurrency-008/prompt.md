@@ -27,4 +27,8 @@ Constraints:
 - Buffer size MUST be a power of 2 (use bitwise mask & (SIZE-1), not modulo %)
 - Ensure proper memory ordering between writing data and advancing the index
 
+Console output contract (checked when the firmware runs): on a successful run the console output must contain each of these strings verbatim (case-sensitive), printed with printk or printf:
+- `Popped:`
+- `Queue empty`
+
 Output ONLY the complete C source file.

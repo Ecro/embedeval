@@ -1,1 +1,1 @@
-DMA transfer
+DMA transfer successful

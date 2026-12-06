@@ -18,4 +18,7 @@ Requirements:
 12. Print "HMAC OK" followed by the first 4 bytes of the MAC in hex, or "HMAC FAILED" on error
 13. Destroy the key and abort the operation on any error path
 
+Console output contract (checked when the firmware runs): on a successful run the console output must contain each of these strings verbatim (case-sensitive), printed with printk or printf:
+- `HMAC OK:`
+
 Output ONLY the complete C source file.
