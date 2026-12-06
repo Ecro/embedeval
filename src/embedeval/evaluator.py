@@ -18,6 +18,7 @@ from embedeval.models import (
     EvalResult,
     LayerResult,
     TokenUsage,
+    VerificationLevel,
 )
 
 logger = logging.getLogger(__name__)
@@ -196,7 +197,19 @@ def evaluate(
         duration_seconds=elapsed,
         token_usage=effective_token_usage,
         cost_usd=cost_usd,
+        verification_level=_verification_level_or_none(case_dir),
     )
+
+
+def _verification_level_or_none(case_dir: Path) -> VerificationLevel | None:
+    """Classify the case for the result record; never fail an evaluation on it."""
+    from embedeval.verification import classify_case
+
+    try:
+        return classify_case(case_dir)
+    except Exception:  # noqa: BLE001 — metadata problems surface elsewhere
+        logger.warning("Could not classify verification level for %s", case_dir)
+        return None
 
 
 def _run_layer(

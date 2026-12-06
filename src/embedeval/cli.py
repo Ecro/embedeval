@@ -37,7 +37,7 @@ def _parse_sdk_filter(raw: str | None) -> list[Sdk]:
 
 
 if TYPE_CHECKING:
-    from embedeval.models import CaseMetadata, EvalResult
+    from embedeval.models import CaseMetadata, EvalResult, VerificationLevel
     from embedeval.test_tracker import TrackerData
 
 app = typer.Typer(help="EmbedEval: Embedded firmware LLM benchmark")
@@ -60,6 +60,7 @@ def _build_comprehensive_results(
     tracker: "TrackerData",
     model: str,
     all_cases_meta: dict[str, "CaseMetadata"],
+    case_levels: dict[str, "VerificationLevel"] | None = None,
 ) -> list["EvalResult"]:
     """Merge the current run's EvalResults with prior tracker state.
 
@@ -72,6 +73,10 @@ def _build_comprehensive_results(
 
     Cases with orphaned tracker entries (no matching CaseMetadata,
     e.g. deleted TCs) are skipped to avoid polluting aggregates.
+
+    ``case_levels`` supplies each case's *current* verification level: the
+    tracker does not store one, so a synthesized result is classified by the
+    case as it is now, which may be deeper or shallower than when it ran.
     """
     from embedeval.models import EvalResult, LayerResult, TokenUsage
 
@@ -140,6 +145,7 @@ def _build_comprehensive_results(
                 cost_usd=0.0,
                 tier=meta.tier,
                 reasoning_types=meta.reasoning_types,
+                verification_level=(case_levels or {}).get(case_id),
             )
         )
 
@@ -534,15 +540,17 @@ def publish_run_results(
         save_tracker,
         update_tracker,
     )
+    from embedeval.verification import classify_case
 
     prior_tracker = load_tracker(output_dir)
-    all_cases_meta = {meta.id: meta for _, meta in _discover(cases_dir)}
+    discovered = list(_discover(cases_dir))
     if private_cases:
-        for _, meta in _discover(private_cases):
-            all_cases_meta[meta.id] = meta
+        discovered.extend(_discover(private_cases))
+    all_cases_meta = {meta.id: meta for _, meta in discovered}
+    case_levels = {meta.id: classify_case(case_dir) for case_dir, meta in discovered}
 
     comprehensive_results = _build_comprehensive_results(
-        results, prior_tracker, model, all_cases_meta
+        results, prior_tracker, model, all_cases_meta, case_levels
     )
 
     report = score_results(comprehensive_results)
@@ -572,7 +580,7 @@ def publish_run_results(
         if other_model == model or other_model == "mock":
             continue
         other_merged = _build_comprehensive_results(
-            [], prior_tracker, other_model, all_cases_meta
+            [], prior_tracker, other_model, all_cases_meta, case_levels
         )
         if not other_merged:
             continue

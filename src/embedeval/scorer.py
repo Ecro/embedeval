@@ -17,6 +17,8 @@ from embedeval.models import (
     Sdk,
     SdkScore,
     TierScore,
+    VerificationLevel,
+    VerificationScore,
 )
 
 logger = logging.getLogger(__name__)
@@ -58,6 +60,7 @@ def score(results: list[EvalResult]) -> BenchmarkReport:
     tier_scores = _calculate_tier_scores(results)
     reasoning_scores = _calculate_reasoning_scores(results)
     sdk_scores = _calculate_sdk_scores(results)
+    verification_scores = _calculate_verification_scores(results)
     overall = _calculate_overall(model_scores)
 
     return BenchmarkReport(
@@ -68,6 +71,7 @@ def score(results: list[EvalResult]) -> BenchmarkReport:
         tier_scores=tier_scores,
         reasoning_scores=reasoning_scores,
         sdk_scores=sdk_scores,
+        verification_scores=verification_scores,
         overall=overall,
     )
 
@@ -405,6 +409,58 @@ def _calculate_tier_scores(results: list[EvalResult]) -> list[TierScore]:
                 pass_at_1=passed / total if total > 0 else 0.0,
                 total_cases=total,
                 passed_cases=passed,
+            )
+        )
+    return scores
+
+
+def _calculate_verification_scores(
+    results: list[EvalResult],
+) -> list[VerificationScore]:
+    """Pass rate per verification level, plus the executed and static slices.
+
+    A case passes when any of its attempts passed (same rule as the tier
+    breakdown). Results without a recorded level are reported as "unknown"
+    rather than silently folded into a slice.
+    """
+    from embedeval.verification import (
+        EXECUTED_SLICE,
+        STATIC_SLICE,
+        is_executed,
+        is_static,
+    )
+
+    by_case: dict[tuple[str, str], list[EvalResult]] = defaultdict(list)
+    for r in results:
+        by_case[(r.model, r.case_id)].append(r)
+
+    buckets: dict[str, list[bool]] = defaultdict(list)
+    for case_results in by_case.values():
+        level = case_results[0].verification_level
+        passed = any(r.passed for r in case_results)
+        buckets[level.value if level is not None else "unknown"].append(passed)
+        if is_executed(level):
+            buckets[EXECUTED_SLICE].append(passed)
+        elif is_static(level):
+            buckets[STATIC_SLICE].append(passed)
+
+    order = [lv.value for lv in VerificationLevel] + [
+        "unknown",
+        EXECUTED_SLICE,
+        STATIC_SLICE,
+    ]
+    scores: list[VerificationScore] = []
+    for name in order:
+        outcomes = buckets.get(name)
+        if not outcomes:
+            continue
+        passed_count = sum(outcomes)
+        scores.append(
+            VerificationScore(
+                level=name,
+                pass_at_1=passed_count / len(outcomes),
+                total_cases=len(outcomes),
+                passed_cases=passed_count,
             )
         )
     return scores

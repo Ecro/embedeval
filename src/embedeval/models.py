@@ -103,6 +103,34 @@ class Sdk(str, Enum):
     STM32_HAL = "stm32-hal"
 
 
+class VerificationLevel(str, Enum):
+    """How much of a case's grading actually executes, in the standard
+    benchmark environment (the embedeval-zephyr Docker image).
+
+    L1/L2 auto-pass whenever they cannot run, so a raw pass@1 mixes cases
+    proven by compiling and running with cases graded by regex alone. The
+    level makes that visible per case and per result.
+    """
+
+    # No build files, or an SDK the benchmark image cannot build (ESP-IDF,
+    # STM32 HAL, Linux): L1/L2 auto-pass, only L0/L3 regex checks grade.
+    STATIC = "static"
+    # l1_skip: the reference does not build for its board, L1/L2 auto-pass.
+    L1_SKIPPED = "l1_skipped"
+    # Compiles, never runs: hardware board target or l2_skip.
+    COMPILE_ONLY = "compile_only"
+    # Runs on native_sim; only a clean exit/timeout is checked.
+    EXECUTED = "executed"
+    # Runs on native_sim and stdout must contain checks/expected_output.txt.
+    EXECUTED_OUTPUT = "executed_output"
+
+
+EXECUTED_LEVELS = frozenset(
+    {VerificationLevel.EXECUTED, VerificationLevel.EXECUTED_OUTPUT}
+)
+STATIC_LEVELS = frozenset({VerificationLevel.STATIC, VerificationLevel.L1_SKIPPED})
+
+
 class TokenUsage(BaseModel):
     """Token usage statistics for a single LLM call."""
 
@@ -202,6 +230,13 @@ class EvalResult(BaseModel):
     cost_usd: float = Field(ge=0.0)
     tier: CaseTier | None = None
     reasoning_types: list[ReasoningType] = Field(default_factory=list)
+    verification_level: VerificationLevel | None = Field(
+        default=None,
+        description=(
+            "How much of the grading executed for this case when it was scored "
+            "(None for results produced before levels were recorded)"
+        ),
+    )
 
 
 class PerCheckStat(BaseModel):
@@ -280,6 +315,15 @@ class TierScore(BaseModel):
     passed_cases: int = Field(ge=0)
 
 
+class VerificationScore(BaseModel):
+    """Pass rate for the cases of one verification level (or slice)."""
+
+    level: str
+    pass_at_1: float = Field(ge=0.0, le=1.0)
+    total_cases: int = Field(ge=0)
+    passed_cases: int = Field(ge=0)
+
+
 class ReasoningScore(BaseModel):
     """Pass rate breakdown by reasoning type."""
 
@@ -326,6 +370,7 @@ class BenchmarkReport(BaseModel):
     tier_scores: list[TierScore] = Field(default_factory=list)
     reasoning_scores: list[ReasoningScore] = Field(default_factory=list)
     sdk_scores: list[SdkScore] = Field(default_factory=list)
+    verification_scores: list[VerificationScore] = Field(default_factory=list)
     overall: OverallScore
     scenario: str = "generation"
     temperature: float = Field(default=0.0, ge=0.0)

@@ -213,6 +213,8 @@ def generate_leaderboard(
     lines.append("")
     lines.extend(_model_comparison_table(reports))
     lines.append("")
+    lines.extend(_verification_breakdown(reports))
+    lines.append("")
     lines.extend(_tier_breakdown(reports))
     lines.append("")
     lines.extend(_reasoning_breakdown(reports))
@@ -358,6 +360,58 @@ def _model_comparison_table(reports: list[BenchmarkReport]) -> list[str]:
             "pass@1 (quality) = L0+L3 only (code quality, ignoring build/runtime).*"
         )
 
+    return lines
+
+
+VERIFICATION_COLUMNS: list[tuple[str, str]] = [
+    ("executed_slice", "Executed (D+E)"),
+    ("static_slice", "Static (A+B)"),
+    ("static", "A. Static only"),
+    ("l1_skipped", "B. l1_skip"),
+    ("compile_only", "C. Compile only"),
+    ("executed", "D. Run"),
+    ("executed_output", "E. Run + output"),
+    ("unknown", "Unknown"),
+]
+
+
+def _verification_breakdown(reports: list[BenchmarkReport]) -> list[str]:
+    """pass@1 per verification level, so 'not verified' stops reading as 'passed'.
+
+    L1/L2 auto-pass when they cannot run; a case graded only by regex and a
+    case compiled and executed on native_sim count the same in the headline.
+    """
+    if not any(r.verification_scores for r in reports):
+        return []
+    present = {vs.level for r in reports for vs in r.verification_scores}
+    columns = [(key, label) for key, label in VERIFICATION_COLUMNS if key in present]
+    header = "| Model | " + " | ".join(label for _, label in columns) + " |"
+    sep = "|-------|" + "|".join("-" * (len(label) + 2) for _, label in columns) + "|"
+    lines = [
+        "## Verification Level Breakdown",
+        "",
+        "pass@1 by how much of the grading actually executed. Static-only and",
+        "l1_skip cases auto-pass L1/L2 and are graded by regex checks alone;",
+        "compare models on the executed slice before reading the headline.",
+        "Tracker-only results are classified by each case's current level.",
+        "",
+        header,
+        sep,
+    ]
+    for report in reports:
+        if not report.verification_scores:
+            continue
+        model = report.models[0].model if report.models else "unknown"
+        by_level = {vs.level: vs for vs in report.verification_scores}
+        cells = []
+        for key, _ in columns:
+            vs = by_level.get(key)
+            cells.append(
+                f"{vs.pass_at_1:.1%} ({vs.passed_cases}/{vs.total_cases})"
+                if vs
+                else "—"
+            )
+        lines.append(f"| {model} | " + " | ".join(cells) + " |")
     return lines
 
 
