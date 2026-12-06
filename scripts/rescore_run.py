@@ -148,6 +148,17 @@ def _layer_summary(results: list[EvalResult]) -> str:
     return ", ".join(f"{k}={v}" for k, v in sorted(counts.items()))
 
 
+def _verification_summary(results: list[EvalResult]) -> str:
+    """Pass/total per verification level, e.g. ``static 151/182, ...``."""
+    passed: dict[str, int] = {}
+    total: dict[str, int] = {}
+    for r in results:
+        key = r.verification.value if r.verification else "unknown"
+        total[key] = total.get(key, 0) + 1
+        passed[key] = passed.get(key, 0) + int(r.passed)
+    return ", ".join(f"{k} {passed[k]}/{total[k]}" for k in sorted(total))
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -195,6 +206,7 @@ def main() -> int:
     passed = sum(1 for r in results if r.passed)
     print(f"\npass@1 = {passed}/{len(results)} = {passed / len(results) * 100:.1f}%")
     print(f"layers: {_layer_summary(results)}")
+    print(f"verification: {_verification_summary(results)}")
 
     if args.dry_run:
         print("\n--dry-run: no artifacts written")

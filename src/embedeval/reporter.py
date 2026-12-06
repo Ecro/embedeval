@@ -213,6 +213,10 @@ def generate_leaderboard(
     lines.append("")
     lines.extend(_model_comparison_table(reports))
     lines.append("")
+    verification = _verification_breakdown(reports)
+    if verification:
+        lines.extend(verification)
+        lines.append("")
     lines.extend(_tier_breakdown(reports))
     lines.append("")
     lines.extend(_reasoning_breakdown(reports))
@@ -417,6 +421,52 @@ def _reasoning_breakdown(reports: list[BenchmarkReport]) -> list[str]:
             lines.append(
                 f"| {label} | {rs.pass_at_1:.1%} | {rs.total_cases} | {reliability} |"
             )
+    return lines
+
+
+def _verification_breakdown(reports: list[BenchmarkReport]) -> list[str]:
+    """pass@1 per model and verification level, plus the executed slice.
+
+    Layers that cannot run are recorded as passes, so the headline pass@1
+    mixes regex-only verdicts with runtime-verified ones. This table keeps
+    them apart. Empty when no result carries a level (pre-field data).
+    """
+    if not any(r.verification_scores for r in reports):
+        return []
+
+    lines: list[str] = [
+        "## Verification Breakdown",
+        "",
+        "pass@1 by how deeply each case was really verified in this"
+        " environment. `static` = L0/L3 pattern checks only (L1/L2"
+        " auto-pass); `compile` = compiled, not executed; `runtime` ="
+        " executed, exit status only; `runtime_output` = executed and"
+        " stdout validated. A static pass is not runtime evidence —"
+        " compare models on the **executed** row.",
+        "",
+        "| Model | Level | pass@1 | Passed | Total |",
+        "|-------|-------|--------|--------|-------|",
+    ]
+    for report in reports:
+        executed = {ms.model: ms for ms in report.models}
+        models_in_order: list[str] = []
+        for vs in report.verification_scores:
+            if vs.model not in models_in_order:
+                models_in_order.append(vs.model)
+        for model in models_in_order:
+            for vs in report.verification_scores:
+                if vs.model != model:
+                    continue
+                lines.append(
+                    f"| {vs.model} | {vs.level.value} | {vs.pass_at_1:.1%}"
+                    f" | {vs.passed_cases} | {vs.total_cases} |"
+                )
+            ms = executed.get(model)
+            if ms is not None and ms.pass_at_1_executed is not None:
+                lines.append(
+                    f"| {model} | **executed** | **{ms.pass_at_1_executed:.1%}**"
+                    f" | - | {ms.executed_cases} |"
+                )
     return lines
 
 

@@ -37,7 +37,7 @@ def _parse_sdk_filter(raw: str | None) -> list[Sdk]:
 
 
 if TYPE_CHECKING:
-    from embedeval.models import CaseMetadata, EvalResult
+    from embedeval.models import CaseMetadata, EvalResult, VerificationLevel
     from embedeval.test_tracker import TrackerData
 
 app = typer.Typer(help="EmbedEval: Embedded firmware LLM benchmark")
@@ -140,10 +140,28 @@ def _build_comprehensive_results(
                 cost_usd=0.0,
                 tier=meta.tier,
                 reasoning_types=meta.reasoning_types,
+                verification=_parse_verification(cr.verification),
             )
         )
 
     return merged
+
+
+def _parse_verification(value: str | None) -> "VerificationLevel | None":
+    """Tracker-stored verification string -> enum; unknown/missing -> None.
+
+    An unrecognised value (a tracker written by a newer version) drops the
+    case from the verification breakdown rather than failing the whole merge.
+    """
+    from embedeval.models import VerificationLevel
+
+    if value is None:
+        return None
+    try:
+        return VerificationLevel(value)
+    except ValueError:
+        logger.warning("Unknown verification level in tracker: %r", value)
+        return None
 
 
 @app.callback(invoke_without_command=True)
