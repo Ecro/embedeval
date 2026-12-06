@@ -37,7 +37,12 @@ def _parse_sdk_filter(raw: str | None) -> list[Sdk]:
 
 
 if TYPE_CHECKING:
-    from embedeval.models import CaseMetadata, EvalResult, VerificationLevel
+    from embedeval.models import (
+        BenchmarkReport,
+        CaseMetadata,
+        EvalResult,
+        VerificationLevel,
+    )
     from embedeval.test_tracker import TrackerData
 
 app = typer.Typer(help="EmbedEval: Embedded firmware LLM benchmark")
@@ -150,6 +155,34 @@ def _build_comprehensive_results(
         )
 
     return merged
+
+
+def _tracker_model_reports(
+    tracker: "TrackerData",
+    all_cases_meta: dict[str, "CaseMetadata"],
+    case_levels: dict[str, "VerificationLevel"],
+    scenario: str,
+    skip_model: str | None = None,
+) -> list[tuple[str, list["EvalResult"], "BenchmarkReport"]]:
+    """Score every tracked model from tracker verdicts alone (no re-run).
+
+    Skips ``mock``, ``skip_model`` and models with no surviving cases.
+    """
+    from embedeval.scorer import score as score_results
+
+    reports = []
+    for name in sorted(tracker.results.keys()):
+        if name in ("mock", skip_model):
+            continue
+        merged = _build_comprehensive_results(
+            [], tracker, name, all_cases_meta, case_levels
+        )
+        if not merged:
+            continue
+        report = score_results(merged)
+        report.scenario = scenario
+        reports.append((name, merged, report))
+    return reports
 
 
 @app.callback(invoke_without_command=True)
@@ -576,16 +609,9 @@ def publish_run_results(
     leaderboard_reports = [report]
     # Raw EvalResults per model — REQ-04 per-check metrics need them.
     results_by_model: dict[str, list[EvalResult]] = {model: comprehensive_results}
-    for other_model in sorted(prior_tracker.results.keys()):
-        if other_model == model or other_model == "mock":
-            continue
-        other_merged = _build_comprehensive_results(
-            [], prior_tracker, other_model, all_cases_meta, case_levels
-        )
-        if not other_merged:
-            continue
-        other_report = score_results(other_merged)
-        other_report.scenario = scenario
+    for other_model, other_merged, other_report in _tracker_model_reports(
+        prior_tracker, all_cases_meta, case_levels, scenario, skip_model=model
+    ):
         leaderboard_reports.append(other_report)
         results_by_model[other_model] = other_merged
 
@@ -1367,6 +1393,57 @@ def refresh_tracker(
 
     generate_results_doc(tracker, results_dir / "TEST_RESULTS.md", cases_dir)
     typer.echo("TEST_RESULTS.md refreshed.")
+
+
+@app.command(name="leaderboard")
+def rebuild_leaderboard(
+    cases_dir: Annotated[
+        Path,
+        typer.Option("--cases", help="Path to cases directory"),
+    ] = Path("cases"),
+    private_cases: Annotated[
+        Optional[Path],
+        typer.Option("--private-cases", help="Private held-out cases directory"),
+    ] = None,
+    results_dir: Annotated[
+        Path,
+        typer.Option("--results", help="Results directory with tracker"),
+    ] = Path("results"),
+) -> None:
+    """Rebuild LEADERBOARD.md from the tracker, without running any model.
+
+    Every tracked model is re-scored from its stored verdicts against the
+    current case set, so report-side changes (such as verification levels)
+    reach models whose generations are no longer available.
+    """
+    from embedeval.reporter import generate_leaderboard
+    from embedeval.runner import discover_cases
+    from embedeval.test_tracker import load_tracker
+    from embedeval.verification import classify_case
+
+    tracker = load_tracker(results_dir)
+    if not tracker.results:
+        typer.echo("No test results tracked yet.")
+        raise typer.Exit(code=1)
+
+    discovered = list(discover_cases(cases_dir))
+    if private_cases:
+        discovered.extend(discover_cases(private_cases))
+    all_cases_meta = {meta.id: meta for _, meta in discovered}
+    case_levels = {meta.id: classify_case(case_dir) for case_dir, meta in discovered}
+
+    reports = [
+        report
+        for _name, _merged, report in _tracker_model_reports(
+            tracker, all_cases_meta, case_levels, scenario="generation"
+        )
+    ]
+    if not reports:
+        typer.echo("No tracked model has results for the current cases.")
+        raise typer.Exit(code=1)
+    output = results_dir / "LEADERBOARD.md"
+    generate_leaderboard(reports, output)
+    typer.echo(f"Leaderboard rebuilt for {len(reports)} models: {output}")
 
 
 @app.command(name="list")

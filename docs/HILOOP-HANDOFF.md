@@ -206,6 +206,7 @@ Per-check data is emitted in **two separate files** with different groupings. Co
 - File at `<embedeval>/results/LEADERBOARD.md`.
 - HTML comment `<!-- SCHEMA_VERSION: 1 -->` near the top — consumers MUST assert and fail loudly on unknown versions. Current: `LEADERBOARD_SCHEMA_VERSION = 1`.
 - Section `## Category Results` with `### <model-id>` subsections, each containing a markdown table of columns: `Category | Pass Rate | Passed | Total | Status`.
+- Other sections (e.g. `## Verification Level Breakdown`, added 2026-12) may be added or reordered without a version bump; consumers must locate `## Category Results` by heading, not by position.
 - Cell shapes: `Pass Rate` ends in `%`; `Passed`/`Total` are integers; `Status` is a short enum string.
 
 **Breaking changes** (require `schema_version` bump):

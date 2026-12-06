@@ -4,7 +4,7 @@
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.12%2B-blue)]()
 [![Cases](https://img.shields.io/badge/cases-267-orange)]()
-[![Tests](https://img.shields.io/badge/tests-2406-green)]()
+[![Tests](https://img.shields.io/badge/tests-2440-green)]()
 
 **LLM Embedded Domain Knowledge Probe** — Do LLMs actually understand embedded firmware, or do they just pattern-match?
 
@@ -171,8 +171,11 @@ uv run embedeval run --model claude-code://sonnet --cases cases/ --retest-only
 # Validate all reference solutions pass
 uv run embedeval validate --cases cases/
 
-# List cases with metadata
+# List cases with metadata and verification level (static … executed_output)
 uv run embedeval list --cases cases/
+
+# Rebuild LEADERBOARD.md for every tracked model from stored verdicts (no run)
+uv run embedeval leaderboard --cases cases/ --private-cases ../embedeval-private/cases/
 
 # Prompt sensitivity analysis
 uv run embedeval sensitivity claude-code://sonnet --sample 30 --variants 3
@@ -342,7 +345,7 @@ cases/isr-concurrency-003/
 
 ```
 embedeval/
-├── src/embedeval/           # Core library (21 modules)
+├── src/embedeval/           # Core library (22 modules)
 │   ├── cli.py               # Typer CLI entry point
 │   ├── runner.py            # Case discovery, filtering, benchmark orchestration
 │   ├── llm_client.py        # LiteLLM + claude-code:// + mock providers

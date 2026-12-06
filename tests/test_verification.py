@@ -336,3 +336,68 @@ class TestCliShowsLevels:
         result = CliRunner().invoke(app, ["categories", "--cases", str(tmp_path)])
         assert result.exit_code == 0
         assert "No cases found" in result.output
+
+
+class TestLeaderboardCommand:
+    def _tracker_with(self, results_dir: Path, case_id: str, passed: bool) -> None:
+        from embedeval.test_tracker import save_tracker
+
+        tracker = TrackerData()
+        tracker.results[MODEL] = {
+            case_id: CaseResult(
+                case_id=case_id,
+                model=MODEL,
+                passed=passed,
+                failed_at_layer=None if passed else 2,
+                failed_checks=[],
+                case_git_hash="a" * 16,
+                tested_at="2026-12-07T00:00:00+00:00",
+            )
+        }
+        save_tracker(tracker, results_dir)
+
+    def test_rebuilds_with_verification_section(self, tmp_path: Path) -> None:
+        from typer.testing import CliRunner
+
+        from embedeval.cli import app
+
+        cases = tmp_path / "cases"
+        _case(cases, "run-001", expected_output=True)
+        results = tmp_path / "results"
+        results.mkdir()
+        self._tracker_with(results, "run-001", passed=False)
+        out = CliRunner().invoke(
+            app, ["leaderboard", "--cases", str(cases), "--results", str(results)]
+        )
+        assert out.exit_code == 0, out.output
+        text = (results / "LEADERBOARD.md").read_text()
+        assert "## Verification Level Breakdown" in text
+        assert "0.0% (0/1)" in text
+        assert "## Category Results" in text  # Hiloop parse contract intact
+
+    def test_empty_tracker_fails(self, tmp_path: Path) -> None:
+        from typer.testing import CliRunner
+
+        from embedeval.cli import app
+
+        out = CliRunner().invoke(
+            app, ["leaderboard", "--cases", str(tmp_path), "--results", str(tmp_path)]
+        )
+        assert out.exit_code == 1
+        assert not (tmp_path / "LEADERBOARD.md").exists()
+
+    def test_tracker_cases_all_gone_fails(self, tmp_path: Path) -> None:
+        from typer.testing import CliRunner
+
+        from embedeval.cli import app
+
+        cases = tmp_path / "cases"
+        _case(cases, "other-001")
+        results = tmp_path / "results"
+        results.mkdir()
+        self._tracker_with(results, "deleted-001", passed=True)
+        out = CliRunner().invoke(
+            app, ["leaderboard", "--cases", str(cases), "--results", str(results)]
+        )
+        assert out.exit_code == 1
+        assert "No tracked model" in out.output

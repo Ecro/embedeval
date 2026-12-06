@@ -54,7 +54,8 @@ embedeval/
 | `uv run ruff format src/ tests/` | Format |
 | `uv run mypy src/` | Type check |
 | `uv run embedeval --help` | CLI help |
-| `uv run embedeval list --cases cases/` | List cases |
+| `uv run embedeval list --cases cases/` | List cases (with verification level) |
+| `uv run embedeval leaderboard --cases cases/ --private-cases ../embedeval-private/cases/` | Rebuild LEADERBOARD.md from tracker (no run) |
 | `uv run embedeval validate --cases cases/` | Validate cases |
 | `uv run embedeval run ... --private-cases ../embedeval-private/cases/ --include-private` | Include private cases |
 
