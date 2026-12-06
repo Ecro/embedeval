@@ -300,3 +300,39 @@ class TestEvaluatorRecordsLevel:
 
         monkeypatch.setattr("embedeval.verification.classify_case", boom)
         assert _verification_level_or_none(tmp_path) is None
+
+
+class TestCliShowsLevels:
+    def test_list_prints_level(self, tmp_path: Path) -> None:
+        from typer.testing import CliRunner
+
+        from embedeval.cli import app
+
+        _case(tmp_path, "run-001", expected_output=True)
+        result = CliRunner().invoke(app, ["list", "--cases", str(tmp_path)])
+        assert result.exit_code == 0, result.output
+        assert "executed_output" in result.output
+
+    def test_categories_counts_executed_cases(self, tmp_path: Path) -> None:
+        from typer.testing import CliRunner
+
+        from embedeval.cli import app
+
+        _case(tmp_path, "run-001")
+        _case(tmp_path, "cfg-001", cmake=False)
+        result = CliRunner().invoke(app, ["categories", "--cases", str(tmp_path)])
+        assert result.exit_code == 0, result.output
+        row = next(
+            ln for ln in result.output.splitlines() if ln.strip().startswith("timer")
+        )
+        assert row.split()[-1] == "1"  # Run column: only run-001 executes
+        assert "executed 1" in result.output and "static 1" in result.output
+
+    def test_categories_empty_dir(self, tmp_path: Path) -> None:
+        from typer.testing import CliRunner
+
+        from embedeval.cli import app
+
+        result = CliRunner().invoke(app, ["categories", "--cases", str(tmp_path)])
+        assert result.exit_code == 0
+        assert "No cases found" in result.output

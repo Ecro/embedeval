@@ -1079,25 +1079,39 @@ def list_categories(
         typer.echo("No cases found.")
         raise typer.Exit(code=0)
 
+    from embedeval.verification import classify_case, is_executed
+
     cat_counts: Counter[str] = Counter()
     diff_counts: dict[str, Counter[str]] = {}
-    for _, meta in cases:
+    executed_counts: Counter[str] = Counter()
+    level_counts: Counter[str] = Counter()
+    for case_dir, meta in cases:
         cat = meta.category.value
         cat_counts[cat] += 1
         diff_counts.setdefault(cat, Counter())[meta.difficulty.value] += 1
+        level = classify_case(case_dir)
+        level_counts[level.value] += 1
+        if is_executed(level):
+            executed_counts[cat] += 1
 
     typer.echo(f"{len(cat_counts)} categories, {len(cases)} total cases:\n")
     typer.echo(
         f"  {'Category':<20s} {'Cases':>5s}  {'Easy':>4s} {'Med':>4s} {'Hard':>4s}"
+        f"  {'Run':>4s}"
     )
-    typer.echo(f"  {'─' * 20} {'─' * 5}  {'─' * 4} {'─' * 4} {'─' * 4}")
+    typer.echo(f"  {'─' * 20} {'─' * 5}  {'─' * 4} {'─' * 4} {'─' * 4}  {'─' * 4}")
     for cat in sorted(cat_counts):
         dc = diff_counts[cat]
         typer.echo(
             f"  {cat:<20s} {cat_counts[cat]:>5d}"
             f"  {dc.get('easy', 0):>4d} {dc.get('medium', 0):>4d}"
-            f"  {dc.get('hard', 0):>4d}"
+            f"  {dc.get('hard', 0):>4d}  {executed_counts.get(cat, 0):>4d}"
         )
+    typer.echo("\n  Run = cases executed on native_sim (verification level D/E).")
+    typer.echo(
+        "  Verification levels: "
+        + ", ".join(f"{name} {level_counts[name]}" for name in sorted(level_counts))
+    )
 
 
 @app.command()
@@ -1405,9 +1419,13 @@ def list_cases(
         typer.echo("No cases found.")
         raise typer.Exit(code=0)
 
+    from embedeval.verification import classify_case
+
     typer.echo(f"Found {len(cases)} cases:\n")
-    for _case_dir, meta in cases:
+    for case_dir, meta in cases:
+        level = classify_case(case_dir)
         typer.echo(
             f"  [{meta.difficulty.value:6s}] {meta.id:20s} "
-            f"{meta.sdk.value:15s} {meta.category.value:15s} — {meta.title}"
+            f"{meta.sdk.value:15s} {meta.category.value:15s} "
+            f"{level.value:15s} — {meta.title}"
         )
