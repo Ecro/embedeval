@@ -34,7 +34,12 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     ))
 
     # Check 3: No large string literals (flash waste)
-    large_strings = re.findall(r'"([^"]{50,})"', stripped)
+    # Tokenize each literal from its opening quote: a bare "([^"]{50,})"
+    # search restarts at a closing quote after a short literal and reports
+    # the *code* between two short literals as one long string.
+    large_strings = [
+        s for s in re.findall(r'"((?:[^"\\\n]|\\.)*)"', stripped) if len(s) >= 50
+    ]
     details.append(CheckDetail(
         check_name="no_large_string_literals",
         passed=len(large_strings) == 0,

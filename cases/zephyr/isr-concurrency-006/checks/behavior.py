@@ -12,6 +12,31 @@ from embedeval.check_utils import (
 from embedeval.models import CheckDetail
 
 
+def _has_blocking_fifo_get(body: str) -> bool:
+    """True if ``body`` calls k_fifo_get with a timeout other than K_NO_WAIT.
+
+    The timeout is the last top-level argument, so a first argument such as
+    ``&pool[idx(a, b)]`` cannot be mistaken for it.
+    """
+    for match in re.finditer(r"\bk_fifo_get\s*\(", body):
+        depth, i = 1, match.end()
+        while i < len(body) and depth:
+            depth += {"(": 1, ")": -1}.get(body[i], 0)
+            i += 1
+        args = body[match.end() : i - 1]
+        depth, last_comma = 0, -1
+        for j, ch in enumerate(args):
+            if ch in "([":
+                depth += 1
+            elif ch in ")]":
+                depth -= 1
+            elif ch == "," and depth == 0:
+                last_comma = j
+        if args[last_comma + 1 :].strip() != "K_NO_WAIT":
+            return True
+    return False
+
+
 def run_checks(generated_code: str) -> list[CheckDetail]:
     """Validate k_fifo behavioral correctness for ISR-to-thread transfer."""
     details: list[CheckDetail] = []
@@ -31,10 +56,13 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
-    # Check 2: k_fifo_get NOT inside ISR handler body using find_isr_bodies
-    # LLM failure: calling blocking k_fifo_get inside the ISR
+    # Check 2: no *blocking* k_fifo_get inside an ISR handler body.
+    # LLM failure: calling blocking k_fifo_get inside the ISR.
+    # k_fifo_get(..., K_NO_WAIT) never blocks and is ISR-legal — taking an
+    # item from a static free-list pool in the ISR is a sound design, so
+    # only a get whose timeout is not K_NO_WAIT counts as the bug.
     isr_bodies = find_isr_bodies(stripped)
-    isr_has_get = any("k_fifo_get" in body for body in isr_bodies)
+    isr_has_get = any(_has_blocking_fifo_get(body) for body in isr_bodies)
     details.append(
         CheckDetail(
             check_name="k_fifo_get_not_in_isr",

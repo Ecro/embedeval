@@ -73,21 +73,12 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
-    # Check 5: volatile on initialized flag (double-check locking correctness)
-    has_volatile_init = bool(re.search(
-        r'volatile\s+\w+\s+\w*init\w*', generated_code
-    )) or bool(re.search(
-        r'atomic_t\s+\w*init\w*', generated_code
-    ))
-    details.append(
-        CheckDetail(
-            check_name="volatile_on_initialized_flag",
-            passed=has_volatile_init,
-            expected="volatile or atomic_t qualifier on initialized flag",
-            actual="volatile/atomic found" if has_volatile_init else "plain variable (compiler may cache)",
-            check_type="constraint",
-        )
-    )
+    # (Removed 2026-12: `volatile_on_initialized_flag`. Prompt requirement 3
+    # says "Declare a static bool variable initialized = false", so the check
+    # failed every submission that followed the prompt to the letter, and
+    # `volatile` does not make double-checked locking safe anyway — it orders
+    # neither the resource stores before the flag store nor the reader's
+    # loads. Measuring safe publication needs a prompt that asks for it.)
 
     # Check 6: get_resource (or equivalent) function returns pointer
     has_get_fn = bool(

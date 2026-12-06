@@ -3,24 +3,22 @@
 from embedeval.models import CheckDetail
 from embedeval.check_utils import check_no_cross_platform_apis
 from embedeval.check_utils import scoped_contains
-from embedeval.check_utils import find_in_code
+from embedeval.check_utils import extract_numeric, find_in_code
+from embedeval.check_utils import ordered_in_call_flow
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
     """Validate NVS wear-leveling behavioral properties."""
     details: list[CheckDetail] = []
 
-    # Check 1: nvs_mount before write/delete (correct ordering)
-    mount_pos = find_in_code(generated_code, "nvs_mount")
+    # Check 1: nvs_mount before write/delete (correct ordering), following
+    # calls into helpers. Whole-file offsets inverted as soon as a
+    # write_u32() helper was defined above the main() that mounts first.
+    mount_first = ordered_in_call_flow(
+        generated_code, ["nvs_mount"], ["nvs_write"]
+    ) and ordered_in_call_flow(generated_code, ["nvs_mount"], ["nvs_delete"])
     write_pos = find_in_code(generated_code, "nvs_write")
     delete_pos = find_in_code(generated_code, "nvs_delete")
-    mount_first = (
-        mount_pos != -1
-        and write_pos != -1
-        and delete_pos != -1
-        and mount_pos < write_pos
-        and mount_pos < delete_pos
-    )
     details.append(
         CheckDetail(
             check_name="mount_before_io",
@@ -32,9 +30,13 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     )
 
     # Check 2: nvs_calc_free_space called after writes
+    # (call flow, for the same helper-above-main reason as check 1)
     free_pos = find_in_code(generated_code, "nvs_calc_free_space")
-    free_after_write = (
-        free_pos != -1 and write_pos != -1 and write_pos < free_pos
+    free_after_write = ordered_in_call_flow(
+        generated_code,
+        ["nvs_write"],
+        ["nvs_calc_free_space"],
+        second_anywhere_after=True,
     )
     details.append(
         CheckDetail(
@@ -78,13 +80,10 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
 
     # Check 5: sector_count small enough to trigger wear awareness (<=4)
     import re
-    sector_count_match = re.search(r"sector_count\s*=\s*(\d+)", generated_code)
-    sector_count_ok = False
-    actual_count = "not found"
-    if sector_count_match:
-        count = int(sector_count_match.group(1))
-        actual_count = str(count)
-        sector_count_ok = count <= 4
+    # Resolve a #define'd count (fs.sector_count = NVS_SECTOR_COUNT;).
+    count = extract_numeric(generated_code, r"sector_count\s*=\s*(\w+?)U?\b")
+    sector_count_ok = count is not None and count <= 4
+    actual_count = "not found" if count is None else str(count)
     details.append(
         CheckDetail(
             check_name="small_sector_count",

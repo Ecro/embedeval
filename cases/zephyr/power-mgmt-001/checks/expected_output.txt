@@ -1,3 +1,2 @@
 Device suspended
 Device resumed
-Suspend OK

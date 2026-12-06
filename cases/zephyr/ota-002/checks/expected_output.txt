@@ -1,3 +1,5 @@
-Swap type: UNKNOWN (
-Boot status check complete
+Swap type: NONE
+Swap type: TEST
+Swap type: PERM
 Swap type: REVERT
+Boot status check complete

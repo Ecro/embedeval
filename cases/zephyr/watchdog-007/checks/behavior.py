@@ -3,7 +3,7 @@
 import re
 
 from embedeval.models import CheckDetail
-from embedeval.check_utils import strip_comments
+from embedeval.check_utils import strip_comments, strip_string_literals
 from embedeval.check_utils import check_no_cross_platform_apis
 from embedeval.check_utils import scoped_contains
 from embedeval.check_utils import find_in_code
@@ -13,29 +13,49 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     """Validate multi-thread WDT behavioral properties and domain invariants."""
     details: list[CheckDetail] = []
 
-    # Check 1: All 3 thread flags set before wdt_feed (supervisor checks all)
-    # Heuristic: atomic_get or atomic_set count >= 3 (one per thread)
-    stripped_code = strip_comments(generated_code)
-    atomic_set_count = stripped_code.count("atomic_set")
-    # One shared worker entry that atomic_set()s the flag handed to it reports
-    # for all three threads; counting atomic_set sites demanded three copies of
-    # the same function and failed the factored form.
-    flags = set(re.findall(r"atomic_t\s+(\w+)", stripped_code))
-    thread_flag_args = set(
-        re.findall(r"K_THREAD_DEFINE\s*\([^;]*?&(\w+)", stripped_code, re.DOTALL)
-    ) | set(
-        re.findall(r"k_thread_create\s*\([^;]*?&(\w+)", stripped_code, re.DOTALL)
+    # Check 1: every per-thread health flag is written by some thread.
+    # A flag counts as reported when it is written directly
+    # (atomic_set(&flag, ...)) or handed by address to anything other than a
+    # read-only atomic op — a shared worker_body(id, &flag) helper or a
+    # K_THREAD_DEFINE/k_thread_create argument — while the code writes
+    # through an atomic_t pointer somewhere. Counting `atomic_set` tokens
+    # demanded three copies of the same worker and failed the factored form,
+    # and counted tokens inside printk strings.
+    stripped_code = strip_string_literals(strip_comments(generated_code))
+    write_ops = r"atomic_(?:set|inc|add|or|cas|set_bit)"
+    read_only_ops = {"atomic_get", "atomic_clear", "atomic_test_bit", "atomic_ptr_get"}
+    flags = set(re.findall(r"\batomic_t\s+(\w+)", stripped_code))
+    writes_through_pointer = bool(
+        re.search(rf"\b{write_ops}\s*\(\s*(?!&)\w+\s*[,)]", stripped_code)
     )
-    flags_reported_by_threads = flags & thread_flag_args
-    all_threads_report = atomic_set_count >= 3 or (
-        atomic_set_count >= 1 and len(flags_reported_by_threads) >= 3
+    reported: set[str] = set()
+    for flag in flags:
+        if re.search(rf"\b{write_ops}\s*\(\s*&\s*{flag}\b", stripped_code):
+            reported.add(flag)
+            continue
+        if not writes_through_pointer:
+            continue
+        for ref in re.finditer(rf"&\s*{flag}\b", stripped_code):
+            callee = re.search(r"(\w+)\s*\([^()]*$", stripped_code[: ref.start()])
+            if callee and callee.group(1) not in read_only_ops:
+                reported.add(flag)
+                break
+    # One array or bitmap of per-thread flags (atomic_t health[N],
+    # ATOMIC_DEFINE(health, N)) indexed by worker id is the same design.
+    flag_sets = set(re.findall(r"\batomic_t\s+(\w+)\s*\[", stripped_code)) | set(
+        re.findall(r"\bATOMIC_DEFINE\s*\(\s*(\w+)", stripped_code)
     )
+    flag_set_written = any(
+        re.search(rf"\b{write_ops}\s*\(\s*&?\s*{name}\b", stripped_code)
+        for name in flag_sets
+    )
+    all_threads_report = len(reported) >= 3 or flag_set_written
     details.append(
         CheckDetail(
             check_name="all_threads_set_flags",
             passed=all_threads_report,
-            expected="atomic_set called at least 3 times (one per worker thread)",
-            actual=f"atomic_set called {atomic_set_count} time(s)",
+            expected="at least 3 per-thread atomic flags written by worker threads",
+            actual=f"flags written: {sorted(reported)}",
             check_type="constraint",
         )
     )

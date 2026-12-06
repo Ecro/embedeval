@@ -954,3 +954,69 @@ class TestL2SkipFlag:
     def test_l2_skip_not_present(self, tmp_path: Path):
         _write_full_metadata(tmp_path)
         assert _is_l2_skipped(tmp_path) is False
+
+
+class TestRemoveBuildDir:
+    """Docker builds leave root-owned trees that plain rmtree cannot delete."""
+
+    def test_plain_tree_removed_without_docker(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from embedeval import evaluator
+
+        build = tmp_path / "embedeval_build_x"
+        (build / "src").mkdir(parents=True)
+        (build / "src" / "main.c").write_text("int main(void) {}")
+        calls: list[list[str]] = []
+        monkeypatch.setattr(
+            evaluator.subprocess, "run", lambda cmd, **kw: calls.append(cmd)
+        )
+        evaluator._remove_build_dir(build)
+        assert not build.exists()
+        assert calls == []
+
+    def test_residue_is_removed_through_docker(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from embedeval import evaluator
+
+        build = tmp_path / "embedeval_build_y"
+        build.mkdir()
+        real_rmtree = shutil.rmtree
+        attempts = {"n": 0}
+
+        def stubborn_rmtree(path: Path, ignore_errors: bool = False) -> None:
+            attempts["n"] += 1
+            if attempts["n"] > 1:  # succeeds only after the container cleaned up
+                real_rmtree(path, ignore_errors=ignore_errors)
+
+        calls: list[list[str]] = []
+        monkeypatch.setattr(evaluator.shutil, "rmtree", stubborn_rmtree)
+        monkeypatch.setattr(
+            evaluator.subprocess, "run", lambda cmd, **kw: calls.append(cmd)
+        )
+        evaluator._remove_build_dir(build)
+        assert not build.exists()
+        assert len(calls) == 1
+        assert calls[0][:3] == ["docker", "run", "--rm"]
+        assert f"{build}:/workspace" in calls[0]
+
+    def test_docker_unavailable_logs_instead_of_raising(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        from embedeval import evaluator
+
+        build = tmp_path / "embedeval_build_z"
+        build.mkdir()
+        monkeypatch.setattr(evaluator.shutil, "rmtree", lambda p, ignore_errors=False: None)
+
+        def no_docker(cmd: list[str], **kw: object) -> None:
+            raise FileNotFoundError("docker")
+
+        monkeypatch.setattr(evaluator.subprocess, "run", no_docker)
+        with caplog.at_level("WARNING"):
+            evaluator._remove_build_dir(build)
+        assert "could not be removed" in caplog.text

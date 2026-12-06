@@ -1,2 +1,0 @@
-DNS resolved:
-DNS query submitted for

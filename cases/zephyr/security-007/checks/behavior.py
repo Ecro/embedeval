@@ -98,15 +98,44 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
-    # Check 6: Error paths return early on credential failure
-    # LLM failure: continuing after tls_credential_add fails, then using broken TLS config
-    error_blocks = extract_error_blocks(generated_code)
-    error_returns = any("return" in block for block in error_blocks)
+    # Check 6: a failed tls_credential_add never reaches the success verdict.
+    # LLM failure: continuing after tls_credential_add fails, then reporting
+    # (or using) a broken TLS config. Two correct shapes: return/goto out of
+    # the error block, or record the failure there and gate the
+    # "TLS CREDS OK" print on that record — which is what prompt item 10
+    # ('Print "TLS CREDS OK" if all ... loaded, "TLS CREDS FAILED"
+    # otherwise') describes. Demanding an early return failed the second.
+    code_only = strip_comments(generated_code)
+    error_blocks = extract_error_blocks(code_only)
+    error_returns = any("return" in b or "goto" in b for b in error_blocks)
+    recorded = {
+        var
+        for block in error_blocks
+        for var in re.findall(r"\b(\w+)\s*(?:[+|&-]?=(?!=)|\+\+|--)", block)
+        if var not in ("ret", "err", "rc")
+    }
+    ok_pos = code_only.find('"TLS CREDS OK')
+    gate_conditions: list[str] = []
+    if ok_pos != -1:
+        window = code_only[max(0, ok_pos - 300) : ok_pos]
+        gate_conditions = re.findall(r"\bif\s*\(([^)]*)\)", window)[-1:]
+        ternary = re.search(r"([^?;{}]+)\?\s*$", code_only[max(0, ok_pos - 120) : ok_pos])
+        if ternary:
+            gate_conditions.append(ternary.group(1))
+    failure_gates_ok = any(
+        re.search(rf"\b{re.escape(var)}\b", cond)
+        for var in recorded
+        for cond in gate_conditions
+    )
+    error_returns = error_returns or failure_gates_ok
     details.append(
         CheckDetail(
             check_name="error_path_returns_early",
             passed=error_returns,
-            expected="Error path returns early when tls_credential_add fails",
+            expected=(
+                "A failed tls_credential_add never reaches \"TLS CREDS OK\" "
+                "(early return, or failure recorded and the OK print gated on it)"
+            ),
             actual="present" if error_returns else "missing (may continue with failed credentials)",
             check_type="constraint",
         )

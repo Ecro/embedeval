@@ -6,27 +6,22 @@ from embedeval.models import CheckDetail
 from embedeval.check_utils import check_no_cross_platform_apis
 from embedeval.check_utils import scoped_contains
 from embedeval.check_utils import find_in_code
+from embedeval.check_utils import ordered_in_call_flow
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
     """Validate watchdog + NVS behavioral properties and domain invariants."""
     details: list[CheckDetail] = []
 
-    # Check 1: NVS read before watchdog setup (ordering)
-    nvs_read_pos = -1
-    for pattern in ["nvs_read", "settings_runtime_get", "settings_load"]:
-        pos = find_in_code(generated_code, pattern)
-        if pos != -1:
-            nvs_read_pos = pos
-            break
-
-    wdt_setup_pos = find_in_code(generated_code, "wdt_setup")
-    wdt_install_pos = find_in_code(generated_code, "wdt_install_timeout")
-    wdt_pos = min(
-        p for p in [wdt_setup_pos, wdt_install_pos] if p != -1
-    ) if any(p != -1 for p in [wdt_setup_pos, wdt_install_pos]) else -1
-
-    read_before_wdt = nvs_read_pos != -1 and wdt_pos != -1 and nvs_read_pos < wdt_pos
+    # Check 1: NVS read before watchdog setup (ordering), along the call flow.
+    # Whole-file offsets inverted when a watchdog helper was defined above
+    # main even though main reads NVS first; following calls into helpers
+    # compares what actually runs first.
+    read_before_wdt = ordered_in_call_flow(
+        generated_code,
+        ["nvs_read", "settings_runtime_get", "settings_load"],
+        ["wdt_setup", "wdt_install_timeout"],
+    )
     details.append(
         CheckDetail(
             check_name="nvs_read_before_watchdog_setup",

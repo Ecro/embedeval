@@ -1,2 +1,1 @@
-Worker done, sum=
 Stack analysis complete

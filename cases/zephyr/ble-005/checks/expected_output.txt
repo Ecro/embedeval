@@ -1,3 +1,2 @@
+Pairing cancelled
 Pairing complete, bonded=
-Confirm passkey:
-Passkey:

@@ -3,7 +3,13 @@
 import re
 
 from embedeval.models import CheckDetail
-from embedeval.check_utils import check_no_cross_platform_apis, strip_comments
+from embedeval.check_utils import (
+    api_called_repeatedly,
+    check_no_cross_platform_apis,
+    ordered_in_call_flow,
+    reached_in_same_loop,
+    strip_comments,
+)
 from embedeval.check_utils import scoped_contains
 
 
@@ -25,12 +31,16 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     )
 
     # Check 2: dma_config called after dma_stop (reconfigure before retry)
-    stop_pos = stripped.find("dma_stop")
-    # Find dma_config that appears AFTER dma_stop
-    config_after_stop = False
-    if stop_pos != -1:
-        remaining = stripped[stop_pos:]
-        config_after_stop = "dma_config" in remaining
+    # A dma_config() *call* must run after dma_stop(): later in the call
+    # flow, or in the same retry loop (configured at the top, aborted at
+    # the bottom, reconfigured on the next pass). The old text search
+    # matched `struct dma_config`, `setup_dma_config` and printk strings,
+    # and missed a stop helper defined below the code that reconfigures.
+    stop_apis = ["dma_stop"]
+    config_apis = ["dma_config"]
+    config_after_stop = ordered_in_call_flow(
+        generated_code, stop_apis, config_apis, second_anywhere_after=True
+    ) or reached_in_same_loop(generated_code, stop_apis, config_apis)
     details.append(
         CheckDetail(
             check_name="dma_config_after_stop",
@@ -98,15 +108,23 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
-    # Check 6: dma_start called at least twice (initial + retry after abort)
-    start_count = len(re.findall(r"dma_start\s*\(", generated_code))
-    has_multiple_starts = start_count >= 2
+    # Check 6: dma_start can run again after an abort (initial + retry).
+    # A control-flow property: a retry loop around a dma_setup_and_start()
+    # helper restarts the channel with a single dma_start( spelling, while
+    # two spellings on a path that runs once do not. Counting tokens got both
+    # wrong.
+    has_restart = api_called_repeatedly(generated_code, "dma_start")
     details.append(
         CheckDetail(
             check_name="dma_start_called_twice",
-            passed=has_multiple_starts,
-            expected="dma_start() called at least twice (initial + retry)",
-            actual=f"dma_start called {start_count} time(s)",
+            passed=has_restart,
+            expected=(
+                "dma_start() reachable more than once (retry loop, helper "
+                "called on retry, or separate initial + retry calls)"
+            ),
+            actual="restart path present"
+            if has_restart
+            else "dma_start runs at most once — no retry after abort",
             check_type="constraint",
         )
     )

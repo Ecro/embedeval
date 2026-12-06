@@ -1,3 +1,2 @@
-Suspend 2 (duplicate):
-Suspend 1:
-Resume:
+Device suspended
+Device resumed

@@ -204,6 +204,183 @@ def ordered_in_same_function(code: str, first: str, second: str) -> bool:
     )
 
 
+def _blank_code_noise(code: str) -> str:
+    """Blank comments and string-literal contents, preserving every offset."""
+
+    def _blank(match: "re.Match[str]") -> str:
+        return re.sub(r"[^\n]", " ", match.group(0))
+
+    code = blank_comments(code)
+    return re.sub(r'"(?:[^"\\\n]|\\.)*"', _blank, code)
+
+
+def _brace_span(code: str, open_brace: int) -> int:
+    """Index of the ``}`` matching the ``{`` at ``open_brace`` (or len(code))."""
+    depth = 0
+    for i in range(open_brace, len(code)):
+        if code[i] == "{":
+            depth += 1
+        elif code[i] == "}":
+            depth -= 1
+            if depth == 0:
+                return i
+    return len(code)
+
+
+def _loop_body_spans(code: str) -> list[tuple[int, int]]:
+    """``(start, end)`` of every for/while/do loop body in ``code``.
+
+    Brace-less bodies (``while (x) foo();``) run to the next ``;``.
+    """
+    spans: list[tuple[int, int]] = []
+    for match in re.finditer(r"\b(for|while)\s*\(|\bdo\b", code):
+        pos = match.end()
+        if match.group(1):  # skip the balanced (...) header
+            depth = 1
+            while pos < len(code) and depth:
+                depth += {"(": 1, ")": -1}.get(code[pos], 0)
+                pos += 1
+        while pos < len(code) and code[pos].isspace():
+            pos += 1
+        if pos >= len(code) or code[pos] == ";":
+            continue  # do-while tail or empty-statement loop
+        if code[pos] == "{":
+            spans.append((pos, _brace_span(code, pos)))
+        else:
+            end = code.find(";", pos)
+            spans.append((pos, len(code) if end == -1 else end))
+    return spans
+
+
+def _call_sites(code: str, name: str) -> list[int]:
+    """Offsets of real call sites of ``name`` (not its definition/prototype).
+
+    A name preceded by a type token (an identifier that is not a statement
+    keyword, or ``*``) is a declaration, not a call.
+    """
+    statement_keywords = {"return", "else", "do", "case"}
+    sites: list[int] = []
+    for match in re.finditer(rf"\b{re.escape(name)}\s*\(", code):
+        before = code[: match.start()].rstrip()
+        prev = re.search(r"(\w+|\S)$", before)
+        token = prev.group(1) if prev else ""
+        is_type_token = re.fullmatch(r"\w+", token) and token not in statement_keywords
+        if token == "*" or is_type_token:
+            continue
+        sites.append(match.start())
+    return sites
+
+
+def _enclosing_function(code: str, pos: int) -> str | None:
+    """Name of the function whose body contains offset ``pos``."""
+    signature = re.compile(
+        r"^[A-Za-z_][\w \t\*]*?\b(\w+)\s*\([^;{]*?\)\s*\{",
+        re.MULTILINE | re.DOTALL,
+    )
+    for match in signature.finditer(code):
+        open_brace = match.end() - 1
+        if open_brace < pos <= _brace_span(code, open_brace):
+            return match.group(1)
+    return None
+
+
+def api_called_repeatedly(code: str, api: str, depth: int = 2) -> bool:
+    """True when ``api`` can execute more than once along the program's flow.
+
+    "Retry after abort" or "restart the channel" is a property of control
+    flow, not of how many times the name is spelled. Counting ``api(`` tokens
+    failed a correct submission that called ``dma_start`` once inside a
+    ``dma_setup_and_start()`` helper invoked from a retry loop, and passed a
+    broken one that spelled the call twice on a path that runs once.
+
+    Accepts any of:
+    - two or more call sites;
+    - a call site inside a for/while/do loop body;
+    - a call inside a helper that is itself called repeatedly (followed up to
+      ``depth`` levels of helpers).
+    Comments and string literals are ignored.
+    """
+    blanked = _blank_code_noise(code)
+    sites = _call_sites(blanked, api)
+    if len(sites) >= 2:
+        return True
+    loops = _loop_body_spans(blanked)
+    for site in sites:
+        if any(start < site <= end for start, end in loops):
+            return True
+        if depth > 0:
+            func = _enclosing_function(blanked, site)
+            if func and func != "main" and func != api:
+                if api_called_repeatedly(code, func, depth - 1):
+                    return True
+    return False
+
+
+def ordered_in_call_flow(
+    code: str,
+    first: list[str],
+    second: list[str],
+    depth: int = 3,
+    *,
+    second_anywhere_after: bool = False,
+) -> bool:
+    """True when, following calls into helpers, ``first`` runs before ``second``.
+
+    Whole-file offsets invert as soon as a helper is defined above ``main``
+    (``static int wdt_setup(...)`` placed before the ``main`` that reads NVS
+    first), and :func:`ordered_in_same_function` misses the case where one or
+    both APIs live in helpers. This walks each function's calls in order,
+    treating a call to a helper as reaching every API that helper reaches (up
+    to ``depth`` levels), and asks whether some function reaches an API from
+    ``first`` strictly before one from ``second``. When a single helper call
+    reaches both, its own body decides.
+
+    ``first``/``second`` are API names (any one of each list counts).
+    Comments and string literals are ignored.
+
+    By default the *first* reach of each is compared, which is what "mount
+    before any write" needs: a single early write fails it. With
+    ``second_anywhere_after=True`` it is enough that some reach of ``second``
+    follows the first reach of ``first`` — "free space is checked after the
+    writes" still holds when it is also checked once before them.
+    """
+    blanked = _blank_code_noise(code)
+    bodies = dict(function_bodies(blanked))
+    call = re.compile(r"\b(\w+)\s*\(")
+
+    def reach(
+        body: str, targets: set[str], budget: int, seen: frozenset[str], start: int = 0
+    ) -> int:
+        for match in call.finditer(body, start):
+            name = match.group(1)
+            if name in targets:
+                return match.start()
+            if budget > 0 and name in bodies and name not in seen:
+                if reach(bodies[name], targets, budget - 1, seen | {name}) != -1:
+                    return match.start()
+        return -1
+
+    def ordered(body: str, budget: int, seen: frozenset[str]) -> bool:
+        p1 = reach(body, set(first), budget, seen)
+        p2 = reach(body, set(second), budget, seen)
+        if p1 == -1 or p2 == -1:
+            return False
+        if p1 < p2:
+            return True
+        if second_anywhere_after:
+            after = call.match(body, p1)
+            if after and reach(body, set(second), budget, seen, after.end()) != -1:
+                return True
+        if p1 == p2 and budget > 0:  # one helper call reaches both
+            name = call.match(body, p1)
+            helper = name.group(1) if name else ""
+            if helper in bodies and helper not in seen:
+                return ordered(bodies[helper], budget - 1, seen | {helper})
+        return False
+
+    return any(ordered(body, depth, frozenset({name})) for name, body in bodies.items())
+
+
 def find_isr_bodies(code: str) -> list[str]:
     """Extract all ISR/interrupt handler function bodies."""
     isr_patterns = [
@@ -511,6 +688,39 @@ def has_output_call(code: str) -> bool:
             r"|pr_info|pr_err|pr_warn|pr_debug)\s*\(",
             stripped,
         )
+    )
+
+
+def reached_in_same_loop(
+    code: str, first: list[str], second: list[str], depth: int = 3
+) -> bool:
+    """True when one for/while/do loop body reaches both ``first`` and ``second``.
+
+    A retry loop that configures at the top and aborts at the bottom runs the
+    configuration again *after* the abort on the next iteration, though the
+    abort is later in the text. Calls into helpers are followed up to
+    ``depth`` levels. Comments and string literals are ignored.
+    """
+    blanked = _blank_code_noise(code)
+    bodies = dict(function_bodies(blanked))
+    call = re.compile(r"\b(\w+)\s*\(")
+
+    def reaches(
+        text: str, targets: set[str], budget: int, seen: frozenset[str]
+    ) -> bool:
+        for match in call.finditer(text):
+            name = match.group(1)
+            if name in targets:
+                return True
+            if budget > 0 and name in bodies and name not in seen:
+                if reaches(bodies[name], targets, budget - 1, seen | {name}):
+                    return True
+        return False
+
+    return any(
+        reaches(blanked[start:end], set(first), depth, frozenset())
+        and reaches(blanked[start:end], set(second), depth, frozenset())
+        for start, end in _loop_body_spans(blanked)
     )
 
 

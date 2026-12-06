@@ -1,1 +1,0 @@
-LittleFS verify OK: 

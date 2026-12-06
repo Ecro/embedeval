@@ -4,32 +4,40 @@
   "models": [
     {
       "model": "claude-code://claude-sonnet-5-5",
-      "pass_at_1": 0.7265917602996255,
-      "pass_at_1_quality": 0.8389513108614233,
+      "pass_at_1": 0.7940074906367042,
+      "pass_at_1_quality": 0.8539325842696629,
       "pass_at_1_comparable": null,
-      "pass_at_3": 0.7265917602996255,
-      "pass_at_5": 0.7265917602996255,
-      "avg_score": 0.7265917602996255,
+      "pass_at_3": 0.7940074906367042,
+      "pass_at_5": 0.7940074906367042,
+      "avg_score": 0.7940074906367042,
       "total_cases": 267,
-      "passed_cases": 194,
-      "passed_cases_quality": 224,
+      "passed_cases": 212,
+      "passed_cases_quality": 228,
       "comparable_cases": null,
       "layer_pass_rates": {
-        "compile_gate": 0.9407114624505929,
-        "runtime_execution": 0.9369747899159664,
-        "static_analysis": 0.947565543071161,
-        "static_heuristic": 0.8699551569506726,
-        "test_quality_proof": 0.9587628865979382
+        "compile_gate": 0.9409448818897638,
+        "runtime_execution": 0.99581589958159,
+        "static_analysis": 0.951310861423221,
+        "static_heuristic": 0.8907563025210085,
+        "test_quality_proof": 0.9528301886792453
       },
       "pass_at_1_ci": [
-        0.6701983267564188,
-        0.7765572676574378
+        0.7414915801876272,
+        0.8381830340518399
       ],
       "n_samples": 1,
       "per_check_stats": [
         {
           "check_name": "abort_and_return_on_error",
           "category": "ota",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "abort_in_error_paths",
+          "category": "security",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -487,11 +495,9 @@
           "check_name": "all_threads_set_flags",
           "category": "watchdog",
           "total_runs": 1,
-          "fail_count": 1,
-          "pass_rate": 0.0,
-          "failing_tc_ids": [
-            "watchdog-007"
-          ]
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
         },
         {
           "check_name": "all_three_buses_present",
@@ -538,6 +544,22 @@
         {
           "check_name": "alldone_handled",
           "category": "networking",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "alloc_before_free",
+          "category": "memory-opt",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "alloc_error_check",
+          "category": "memory-opt",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -792,6 +814,16 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "atomic_counter_in_isr",
+          "category": "isr-concurrency",
+          "total_runs": 1,
+          "fail_count": 1,
+          "pass_rate": 0.0,
+          "failing_tc_ids": [
+            "isr-concurrency-005"
+          ]
+        },
+        {
           "check_name": "atomic_get_for_read",
           "category": "isr-concurrency",
           "total_runs": 1,
@@ -1024,6 +1056,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "balanced_alloc_free",
+          "category": "memory-opt",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "battery_level_printed",
           "category": "power-mgmt",
           "total_runs": 1,
@@ -1128,6 +1168,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "bitwise_crc_computation",
+          "category": "memory-opt",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "bitwise_mask_not_modulo",
           "category": "isr-concurrency",
           "total_runs": 1,
@@ -1160,6 +1208,14 @@
           "failing_tc_ids": [
             "dma-011"
           ]
+        },
+        {
+          "check_name": "block_size_defined",
+          "category": "memory-opt",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
         },
         {
           "check_name": "block_size_set",
@@ -1378,6 +1434,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "both_allocators_used",
+          "category": "memory-opt",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "both_attributes_set",
           "category": "sensor-driver",
           "total_runs": 1,
@@ -1394,8 +1458,24 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "both_buffers_verified",
+          "category": "dma",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "both_callbacks_defined",
           "category": "ble",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "both_channels_configured_before_start",
+          "category": "dma",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -1823,11 +1903,9 @@
           "check_name": "buffer_alignment",
           "category": "dma",
           "total_runs": 1,
-          "fail_count": 1,
-          "pass_rate": 0.0,
-          "failing_tc_ids": [
-            "dma-012"
-          ]
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
         },
         {
           "check_name": "buffer_data_aggregated",
@@ -1968,7 +2046,7 @@
         {
           "check_name": "build_env",
           "category": "dma",
-          "total_runs": 4,
+          "total_runs": 6,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -2952,6 +3030,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "completion_sync_for_both_channels",
+          "category": "dma",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "completion_synchronization",
           "category": "dma",
           "total_runs": 1,
@@ -3271,6 +3357,14 @@
         },
         {
           "check_name": "consumer_uses_k_forever",
+          "category": "isr-concurrency",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "consumer_uses_k_forever",
           "category": "threading",
           "total_runs": 1,
           "fail_count": 0,
@@ -3576,6 +3670,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "crc_result_printed",
+          "category": "memory-opt",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "credential_before_connect",
           "category": "networking",
           "total_runs": 1,
@@ -3680,6 +3782,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "data_before_flag",
+          "category": "threading",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "data_ready_trigger_type",
           "category": "sensor-driver",
           "total_runs": 1,
@@ -3705,6 +3815,22 @@
         },
         {
           "check_name": "deadline_constant_not_magic",
+          "category": "threading",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "deadline_miss_action",
+          "category": "threading",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "deadline_miss_detected",
           "category": "threading",
           "total_runs": 1,
           "fail_count": 0,
@@ -3904,6 +4030,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "delete_before_second_free_check",
+          "category": "storage",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "delimiter_present",
           "category": "linux-userspace",
           "total_runs": 1,
@@ -3937,6 +4071,14 @@
         },
         {
           "check_name": "derivation_aborted",
+          "category": "security",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "derived_key_buffer_adequate",
           "category": "security",
           "total_runs": 1,
           "fail_count": 0,
@@ -4009,6 +4151,14 @@
         },
         {
           "check_name": "device_is_ready_check",
+          "category": "dma",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "device_is_ready_check",
           "category": "spi-i2c",
           "total_runs": 1,
           "fail_count": 0,
@@ -4058,7 +4208,7 @@
         {
           "check_name": "device_ready_check",
           "category": "dma",
-          "total_runs": 1,
+          "total_runs": 2,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -4258,6 +4408,16 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "different_priority_values",
+          "category": "dma",
+          "total_runs": 1,
+          "fail_count": 1,
+          "pass_rate": 0.0,
+          "failing_tc_ids": [
+            "dma-007"
+          ]
+        },
+        {
           "check_name": "different_task_priorities",
           "category": "threading",
           "total_runs": 1,
@@ -4269,11 +4429,9 @@
           "check_name": "different_thread_priorities",
           "category": "threading",
           "total_runs": 1,
-          "fail_count": 1,
-          "pass_rate": 0.0,
-          "failing_tc_ids": [
-            "threading-001"
-          ]
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
         },
         {
           "check_name": "direction_memory_to_memory",
@@ -4625,11 +4783,9 @@
           "check_name": "dma_start_called_twice",
           "category": "dma",
           "total_runs": 1,
-          "fail_count": 1,
-          "pass_rate": 0.0,
-          "failing_tc_ids": [
-            "dma-009"
-          ]
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
         },
         {
           "check_name": "dma_start_it_used",
@@ -4784,6 +4940,14 @@
           "failing_tc_ids": [
             "ota-003"
           ]
+        },
+        {
+          "check_name": "double_check_pattern",
+          "category": "threading",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
         },
         {
           "check_name": "downgrade_protection_requires_slot0_validation",
@@ -5068,6 +5232,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "encrypt_decrypt_roundtrip",
+          "category": "security",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "encrypted_flag_per_image",
           "category": "ota",
           "total_runs": 1,
@@ -5118,6 +5290,14 @@
         {
           "check_name": "enomem_on_alloc_failure",
           "category": "linux-driver",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "enospc_graceful_handling",
+          "category": "storage",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -5246,7 +5426,7 @@
         {
           "check_name": "error_handling",
           "category": "storage",
-          "total_runs": 2,
+          "total_runs": 3,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -5302,7 +5482,7 @@
         {
           "check_name": "error_path_key_destroyed",
           "category": "security",
-          "total_runs": 1,
+          "total_runs": 3,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -5319,11 +5499,9 @@
           "check_name": "error_path_returns_early",
           "category": "security",
           "total_runs": 2,
-          "fail_count": 1,
-          "pass_rate": 0.5,
-          "failing_tc_ids": [
-            "security-007"
-          ]
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
         },
         {
           "check_name": "error_paths_return_early",
@@ -5836,6 +6014,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "fast_path_before_lock",
+          "category": "threading",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "fast_timer_100ms",
           "category": "timer",
           "total_runs": 1,
@@ -6045,6 +6231,14 @@
         },
         {
           "check_name": "first_reader_blocks_writer",
+          "category": "threading",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "flag_cleared_after_read",
           "category": "threading",
           "total_runs": 1,
           "fail_count": 0,
@@ -6290,6 +6484,14 @@
         {
           "check_name": "free_irq_in_exit",
           "category": "linux-driver",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "free_space_checked_after_write",
+          "category": "storage",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -6584,6 +6786,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "getter_function_present",
+          "category": "threading",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "gfp_kernel_flags",
           "category": "linux-driver",
           "total_runs": 1,
@@ -6860,6 +7070,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "handshake_mechanism",
+          "category": "threading",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "hardware_compatibility_keyword_present",
           "category": "ota",
           "total_runs": 3,
@@ -7012,6 +7230,22 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "heap_alloc_free_balanced",
+          "category": "memory-opt",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "heap_alloc_null_check",
+          "category": "memory-opt",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "heap_defined",
           "category": "memory-opt",
           "total_runs": 1,
@@ -7060,6 +7294,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "high_priority_thread",
+          "category": "threading",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "high_thread_priority",
           "category": "threading",
           "total_runs": 1,
@@ -7076,7 +7318,23 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "hkdf_input_order_correct",
+          "category": "security",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "hkdf_sha256_algorithm",
+          "category": "security",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "hmac_key_type",
           "category": "security",
           "total_runs": 1,
           "fail_count": 0,
@@ -7832,7 +8090,7 @@
         {
           "check_name": "init_before_import",
           "category": "security",
-          "total_runs": 1,
+          "total_runs": 2,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -7854,8 +8112,24 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "init_before_mac_setup",
+          "category": "security",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "init_before_ps_set",
           "category": "security",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "init_before_save_load",
+          "category": "storage",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -8000,7 +8274,23 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "initial_value_correct",
+          "category": "memory-opt",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "initialized_flag_present",
+          "category": "threading",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "initialized_flag_set",
           "category": "threading",
           "total_runs": 1,
           "fail_count": 0,
@@ -8308,6 +8598,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "isr_is_minimal",
+          "category": "isr-concurrency",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "isr_modifies_shared",
           "category": "isr-concurrency",
           "total_runs": 1,
@@ -8412,6 +8710,16 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "isr_submits_work",
+          "category": "isr-concurrency",
+          "total_runs": 1,
+          "fail_count": 1,
+          "pass_rate": 0.0,
+          "failing_tc_ids": [
+            "isr-concurrency-005"
+          ]
+        },
+        {
           "check_name": "isr_uses_gfp_atomic",
           "category": "linux-driver",
           "total_runs": 1,
@@ -8492,6 +8800,22 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "k_msgq_get_called",
+          "category": "isr-concurrency",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "k_msgq_put_called",
+          "category": "isr-concurrency",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "k_msgq_used",
           "category": "isr-concurrency",
           "total_runs": 1,
@@ -8566,6 +8890,24 @@
         {
           "check_name": "k_sem_take_in_main",
           "category": "threading",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "k_sleep_for_drain",
+          "category": "isr-concurrency",
+          "total_runs": 1,
+          "fail_count": 1,
+          "pass_rate": 0.0,
+          "failing_tc_ids": [
+            "isr-concurrency-005"
+          ]
+        },
+        {
+          "check_name": "k_sleep_in_main",
+          "category": "isr-concurrency",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -8978,7 +9320,7 @@
         {
           "check_name": "key_destroyed",
           "category": "security",
-          "total_runs": 1,
+          "total_runs": 3,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -9010,6 +9352,14 @@
         {
           "check_name": "key_passed_to_unlock",
           "category": "isr-concurrency",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "key_type_aes",
+          "category": "security",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -9512,6 +9862,30 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "mac_abort_in_error_paths",
+          "category": "security",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "mac_operation_initialized",
+          "category": "security",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "mac_setup_update_finish_order",
+          "category": "security",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "machine_features_defined",
           "category": "yocto",
           "total_runs": 1,
@@ -9872,6 +10246,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "memory_barrier_present",
+          "category": "threading",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "memory_sizing_configured",
           "category": "kconfig",
           "total_runs": 1,
@@ -9894,6 +10276,16 @@
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
+        },
+        {
+          "check_name": "message_struct_defined",
+          "category": "isr-concurrency",
+          "total_runs": 1,
+          "fail_count": 1,
+          "pass_rate": 0.0,
+          "failing_tc_ids": [
+            "isr-concurrency-002"
+          ]
         },
         {
           "check_name": "message_struct_with_data",
@@ -10092,7 +10484,7 @@
         {
           "check_name": "mount_before_io",
           "category": "storage",
-          "total_runs": 1,
+          "total_runs": 2,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -10194,6 +10586,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "msgq_adequate_depth",
+          "category": "isr-concurrency",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "msgq_defined",
           "category": "threading",
           "total_runs": 1,
@@ -10212,6 +10612,14 @@
         {
           "check_name": "msgq_put_called",
           "category": "threading",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "msgq_put_no_wait_in_isr",
+          "category": "isr-concurrency",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -10319,11 +10727,9 @@
           "check_name": "mutex_holder_sleeps_while_locked",
           "category": "threading",
           "total_runs": 1,
-          "fail_count": 1,
-          "pass_rate": 0.0,
-          "failing_tc_ids": [
-            "threading-004"
-          ]
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
         },
         {
           "check_name": "mutex_lock_blocks_forever",
@@ -10928,7 +11334,7 @@
         {
           "check_name": "no_cross_platform_apis",
           "category": "dma",
-          "total_runs": 7,
+          "total_runs": 8,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -10944,7 +11350,7 @@
         {
           "check_name": "no_cross_platform_apis",
           "category": "isr-concurrency",
-          "total_runs": 5,
+          "total_runs": 7,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -10968,7 +11374,7 @@
         {
           "check_name": "no_cross_platform_apis",
           "category": "memory-opt",
-          "total_runs": 7,
+          "total_runs": 10,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -11008,7 +11414,7 @@
         {
           "check_name": "no_cross_platform_apis",
           "category": "security",
-          "total_runs": 6,
+          "total_runs": 8,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -11032,7 +11438,7 @@
         {
           "check_name": "no_cross_platform_apis",
           "category": "storage",
-          "total_runs": 9,
+          "total_runs": 11,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -11040,7 +11446,7 @@
         {
           "check_name": "no_cross_platform_apis",
           "category": "threading",
-          "total_runs": 10,
+          "total_runs": 13,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -11304,7 +11710,7 @@
         {
           "check_name": "no_ecb_mode",
           "category": "security",
-          "total_runs": 1,
+          "total_runs": 2,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -11374,9 +11780,27 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "no_floating_point",
+          "category": "memory-opt",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "no_forbidden_apis_in_isr",
           "category": "isr-concurrency",
-          "total_runs": 3,
+          "total_runs": 4,
+          "fail_count": 1,
+          "pass_rate": 0.75,
+          "failing_tc_ids": [
+            "isr-concurrency-002"
+          ]
+        },
+        {
+          "check_name": "no_forbidden_apis_in_isr_body",
+          "category": "isr-concurrency",
+          "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -11646,6 +12070,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "no_heap_behavioral",
+          "category": "memory-opt",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "no_inherit_module",
           "category": "yocto",
           "total_runs": 1,
@@ -11688,7 +12120,7 @@
         {
           "check_name": "no_insecure_rand",
           "category": "security",
-          "total_runs": 5,
+          "total_runs": 6,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -11808,6 +12240,14 @@
         {
           "check_name": "no_l2cap_connect",
           "category": "ble",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "no_large_string_literals",
+          "category": "memory-opt",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -11952,6 +12392,14 @@
         {
           "check_name": "no_make_test_in_install_ptest",
           "category": "yocto",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "no_malloc_free_in_loop",
+          "category": "memory-opt",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -12104,7 +12552,7 @@
         {
           "check_name": "no_openssl_apis",
           "category": "security",
-          "total_runs": 1,
+          "total_runs": 2,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -12282,6 +12730,14 @@
         {
           "check_name": "no_raw_i2c_access",
           "category": "spi-i2c",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "no_raw_malloc",
+          "category": "memory-opt",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -12674,6 +13130,14 @@
         {
           "check_name": "no_weak_hash_algorithms",
           "category": "boot",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "no_work_access_after_submit",
+          "category": "isr-concurrency",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -13193,11 +13657,9 @@
           "check_name": "nvs_read_before_watchdog_setup",
           "category": "watchdog",
           "total_runs": 1,
-          "fail_count": 1,
-          "pass_rate": 0.0,
-          "failing_tc_ids": [
-            "watchdog-010"
-          ]
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
         },
         {
           "check_name": "nvs_read_called",
@@ -13416,7 +13878,23 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "output_before_final_abort",
+          "category": "security",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "output_buffer_adequate_size",
+          "category": "security",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "output_bytes_called",
           "category": "security",
           "total_runs": 1,
           "fail_count": 0,
@@ -13434,75 +13912,47 @@
         {
           "check_name": "output_validation",
           "category": "dma",
-          "total_runs": 5,
-          "fail_count": 1,
-          "pass_rate": 0.8,
-          "failing_tc_ids": [
-            "dma-007"
-          ]
+          "total_runs": 3,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
         },
         {
           "check_name": "output_validation",
           "category": "isr-concurrency",
-          "total_runs": 4,
-          "fail_count": 2,
-          "pass_rate": 0.5,
-          "failing_tc_ids": [
-            "isr-concurrency-002",
-            "isr-concurrency-005"
-          ]
-        },
-        {
-          "check_name": "output_validation",
-          "category": "memory-opt",
-          "total_runs": 4,
-          "fail_count": 3,
-          "pass_rate": 0.25,
-          "failing_tc_ids": [
-            "memory-opt-001",
-            "memory-opt-003",
-            "memory-opt-012"
-          ]
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
         },
         {
           "check_name": "output_validation",
           "category": "security",
-          "total_runs": 6,
-          "fail_count": 3,
-          "pass_rate": 0.5,
-          "failing_tc_ids": [
-            "security-001",
-            "security-004",
-            "security-008"
-          ]
+          "total_runs": 5,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
         },
         {
           "check_name": "output_validation",
           "category": "storage",
-          "total_runs": 6,
-          "fail_count": 2,
-          "pass_rate": 0.6666666666666666,
-          "failing_tc_ids": [
-            "storage-002",
-            "storage-005"
-          ]
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
         },
         {
           "check_name": "output_validation",
           "category": "threading",
-          "total_runs": 10,
-          "fail_count": 3,
-          "pass_rate": 0.7,
-          "failing_tc_ids": [
-            "threading-007",
-            "threading-011",
-            "threading-013"
-          ]
+          "total_runs": 5,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
         },
         {
           "check_name": "output_validation",
           "category": "timer",
-          "total_runs": 5,
+          "total_runs": 3,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -13670,6 +14120,14 @@
         {
           "check_name": "period_20ms",
           "category": "device-tree",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "period_defined_as_constant",
+          "category": "threading",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -14508,7 +14966,7 @@
         {
           "check_name": "psa_success_checked",
           "category": "security",
-          "total_runs": 4,
+          "total_runs": 6,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -14637,11 +15095,9 @@
           "check_name": "queue_capacity_positive",
           "category": "threading",
           "total_runs": 1,
-          "fail_count": 1,
-          "pass_rate": 0.0,
-          "failing_tc_ids": [
-            "threading-001"
-          ]
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
         },
         {
           "check_name": "queue_created",
@@ -15038,6 +15494,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "register_before_load",
+          "category": "storage",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "register_netdevice_notifier_in_init",
           "category": "networking",
           "total_runs": 1,
@@ -15344,7 +15808,7 @@
         {
           "check_name": "result_printed",
           "category": "security",
-          "total_runs": 4,
+          "total_runs": 5,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -15936,6 +16400,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "save_before_load",
+          "category": "storage",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "save_not_unconditional_in_loop",
           "category": "storage",
           "total_runs": 1,
@@ -16130,6 +16602,14 @@
         {
           "check_name": "sec_tag_set_on_socket",
           "category": "networking",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "second_check_under_lock",
+          "category": "threading",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -16684,6 +17164,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "settings_handler_defined",
+          "category": "storage",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "settings_handler_registered",
           "category": "storage",
           "total_runs": 1,
@@ -16796,6 +17284,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "setup_before_inputs",
+          "category": "security",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "setup_before_read",
           "category": "adc",
           "total_runs": 1,
@@ -16860,6 +17356,22 @@
           "failing_tc_ids": [
             "threading-014"
           ]
+        },
+        {
+          "check_name": "shared_memory_aligned",
+          "category": "threading",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "shared_memory_struct",
+          "category": "threading",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
         },
         {
           "check_name": "shared_state_static",
@@ -17158,6 +17670,22 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "slab_alloc_error_check",
+          "category": "memory-opt",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "slab_alloc_free_balanced",
+          "category": "memory-opt",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "slab_defined",
           "category": "memory-opt",
           "total_runs": 1,
@@ -17296,6 +17824,14 @@
         {
           "check_name": "slow_timer_1000ms",
           "category": "timer",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "small_sector_count",
+          "category": "storage",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -18768,6 +19304,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "test_buffer_present",
+          "category": "memory-opt",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "this_module_owner",
           "category": "linux-driver",
           "total_runs": 1,
@@ -19322,6 +19866,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "timing_measurement_used",
+          "category": "threading",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "tls_credential_add_called",
           "category": "networking",
           "total_runs": 1,
@@ -19686,7 +20238,7 @@
         {
           "check_name": "two_threads_defined",
           "category": "threading",
-          "total_runs": 4,
+          "total_runs": 5,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -20008,6 +20560,14 @@
         {
           "check_name": "uri_path_option",
           "category": "networking",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "usage_flags_both_directions",
+          "category": "security",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -20510,6 +21070,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "volatile_on_shared_flags",
+          "category": "threading",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "voltage_in_realistic_range",
           "category": "device-tree",
           "total_runs": 1,
@@ -20536,6 +21104,14 @@
         {
           "check_name": "wait_event_interruptible_in_read",
           "category": "linux-driver",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "wait_for_completion",
+          "category": "dma",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -21149,6 +21725,16 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "work_handler_does_processing",
+          "category": "isr-concurrency",
+          "total_runs": 1,
+          "fail_count": 1,
+          "pass_rate": 0.0,
+          "failing_tc_ids": [
+            "isr-concurrency-005"
+          ]
+        },
+        {
           "check_name": "work_handler_process_context",
           "category": "linux-driver",
           "total_runs": 1,
@@ -21586,9 +22172,9 @@
     },
     {
       "category": "dma",
-      "pass_at_1": 0.38461538461538464,
+      "pass_at_1": 0.5384615384615384,
       "total_cases": 13,
-      "passed_cases": 5
+      "passed_cases": 7
     },
     {
       "category": "gpio-basic",
@@ -21622,9 +22208,9 @@
     },
     {
       "category": "memory-opt",
-      "pass_at_1": 0.5833333333333334,
+      "pass_at_1": 0.8333333333333334,
       "total_cases": 12,
-      "passed_cases": 7
+      "passed_cases": 10
     },
     {
       "category": "networking",
@@ -21652,9 +22238,9 @@
     },
     {
       "category": "security",
-      "pass_at_1": 0.5,
+      "pass_at_1": 0.9,
       "total_cases": 10,
-      "passed_cases": 5
+      "passed_cases": 9
     },
     {
       "category": "sensor-driver",
@@ -21670,15 +22256,15 @@
     },
     {
       "category": "storage",
-      "pass_at_1": 0.6923076923076923,
+      "pass_at_1": 0.8461538461538461,
       "total_cases": 13,
-      "passed_cases": 9
+      "passed_cases": 11
     },
     {
       "category": "threading",
-      "pass_at_1": 0.5333333333333333,
+      "pass_at_1": 0.8666666666666667,
       "total_cases": 15,
-      "passed_cases": 8
+      "passed_cases": 13
     },
     {
       "category": "timer",
@@ -21694,9 +22280,9 @@
     },
     {
       "category": "watchdog",
-      "pass_at_1": 0.6,
+      "pass_at_1": 0.8,
       "total_cases": 10,
-      "passed_cases": 6
+      "passed_cases": 8
     },
     {
       "category": "yocto",
@@ -21714,49 +22300,49 @@
     },
     {
       "tier": "core",
-      "pass_at_1": 0.762962962962963,
+      "pass_at_1": 0.8148148148148148,
       "total_cases": 135,
-      "passed_cases": 103
+      "passed_cases": 110
     },
     {
       "tier": "challenge",
-      "pass_at_1": 0.6796875,
+      "pass_at_1": 0.765625,
       "total_cases": 128,
-      "passed_cases": 87
+      "passed_cases": 98
     }
   ],
   "reasoning_scores": [
     {
       "reasoning_type": "api_recall",
-      "pass_at_1": 0.7666666666666667,
+      "pass_at_1": 0.8166666666666667,
       "total_cases": 240,
-      "passed_cases": 184
+      "passed_cases": 196
     },
     {
       "reasoning_type": "rule_application",
-      "pass_at_1": 0.7771084337349398,
+      "pass_at_1": 0.8192771084337349,
       "total_cases": 166,
-      "passed_cases": 129
+      "passed_cases": 136
     },
     {
       "reasoning_type": "cross_domain",
-      "pass_at_1": 0.5357142857142857,
+      "pass_at_1": 0.6428571428571429,
       "total_cases": 56,
-      "passed_cases": 30
+      "passed_cases": 36
     },
     {
       "reasoning_type": "system_reasoning",
-      "pass_at_1": 0.6666666666666666,
+      "pass_at_1": 0.7753623188405797,
       "total_cases": 138,
-      "passed_cases": 92
+      "passed_cases": 107
     }
   ],
   "sdk_scores": [
     {
       "sdk": "zephyr",
-      "pass_at_1": 0.6875,
+      "pass_at_1": 0.78125,
       "total_cases": 192,
-      "passed_cases": 132
+      "passed_cases": 150
     },
     {
       "sdk": "embedded-linux",
@@ -21787,7 +22373,7 @@
     "total_cases": 267,
     "total_models": 1,
     "best_model": "claude-code://claude-sonnet-5-5",
-    "best_pass_at_1": 0.7265917602996255,
+    "best_pass_at_1": 0.7940074906367042,
     "common_cases": null,
     "case_set_warning": null
   },

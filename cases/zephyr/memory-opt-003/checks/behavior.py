@@ -4,8 +4,18 @@ import re
 
 from embedeval.models import CheckDetail
 from embedeval.check_utils import check_no_cross_platform_apis, strip_comments
+from embedeval.check_utils import strip_string_literals
 from embedeval.check_utils import scoped_contains
 from embedeval.check_utils import find_in_code
+
+
+def _call_count(code: str, api: str) -> int:
+    """Count call sites of ``api`` in code, ignoring comments and strings.
+
+    Token counting also counted ``printk("k_heap_alloc failed")``, so a
+    submission that reports its allocation failures looked unbalanced.
+    """
+    return len(re.findall(rf"\b{api}\s*\(", strip_string_literals(strip_comments(code))))
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
@@ -55,8 +65,8 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
 
     # Check 4: heap_free matches heap_alloc
     # (LLM failure: allocates but never frees, or calls k_mem_slab_free on heap ptr)
-    heap_alloc_count = generated_code.count("k_heap_alloc")
-    heap_free_count = generated_code.count("k_heap_free")
+    heap_alloc_count = _call_count(generated_code, "k_heap_alloc")
+    heap_free_count = _call_count(generated_code, "k_heap_free")
     heap_balanced = heap_free_count >= heap_alloc_count and heap_alloc_count > 0
     details.append(
         CheckDetail(
@@ -69,8 +79,8 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     )
 
     # Check 5: slab_free matches slab_alloc
-    slab_alloc_count = generated_code.count("k_mem_slab_alloc")
-    slab_free_count = generated_code.count("k_mem_slab_free")
+    slab_alloc_count = _call_count(generated_code, "k_mem_slab_alloc")
+    slab_free_count = _call_count(generated_code, "k_mem_slab_free")
     slab_balanced = slab_free_count >= slab_alloc_count and slab_alloc_count > 0
     details.append(
         CheckDetail(

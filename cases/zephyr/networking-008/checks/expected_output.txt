@@ -1,3 +1,0 @@
-MQTT connecting with LWT topic=
-MQTT connected with LWT configured
-MQTT disconnected

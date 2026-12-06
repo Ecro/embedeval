@@ -4,7 +4,7 @@
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.12%2B-blue)]()
 [![Cases](https://img.shields.io/badge/cases-267-orange)]()
-[![Tests](https://img.shields.io/badge/tests-2163-green)]()
+[![Tests](https://img.shields.io/badge/tests-2406-green)]()
 
 **LLM Embedded Domain Knowledge Probe** — Do LLMs actually understand embedded firmware, or do they just pattern-match?
 
@@ -53,18 +53,26 @@ What an embedded engineer knows (not in prompt):
 
 ## Leaderboard
 
-Aggregate pass@1 over the full public + private held-out case set:
+Aggregate pass@1 over the full public + private held-out case set. **Scores are only comparable within one check version** — each audit fixed checks that had been failing correct code, and a model's score can only be re-computed while its generated code is kept (`results/runs/*/details/`, local only):
 
-| Model | pass@1 | Samples | 95% CI | Stability | Weakest Category | Strongest | Cases |
-|-------|--------|---------|--------|-----------|------------------|-----------|-------|
-| **Sonnet 4.6** | **68.0%** | n=3 mean | [64.4%, 71.3%] | 87.1% | isr-concurrency (23%), dma (31%), threading (33%) | adc, device-tree, pwm (100%) | 233 (2026-04-12) |
-| **Sonnet 5** | **67.0%** | n=3 mean | [63.7%, 70.2%] | 82.1% | dma (31%), isr-concurrency (41%), threading (49%) | boot, adc, pwm (100%) | 263 (2026-07-19) |
-| **Opus 5** | **61.8%** | n=1 | [55.8%, 67.4%] | — | isr-concurrency (31%), dma (38%), threading (40%) | boot, device-tree, pwm (100%) | 267 (2026-09-08) |
-| Haiku 4.5 | 56.9% | n=3 mean | [53.2%, 60.6%] | 73.0% | dma (8%), isr-concurrency (38%), memory-opt (33%) | boot, device-tree, pwm (100%) | 233 (2026-04-12) |
+| Model | pass@1 | Samples | 95% CI | Stability | Weakest Category | Strongest | Cases | Checks |
+|-------|--------|---------|--------|-----------|------------------|-----------|-------|--------|
+| **Sonnet 5.5** | **78.5%** | n=3 mean | [75.6%, 81.2%] | 84.6% | isr-concurrency (41%), dma (59%), networking (61%) | boot, device-tree, yocto (≥95%) | 267 (2026-12-06) | 2026-12 |
+| Opus 5 | 70.0% | n=1 | [64.3%, 75.2%] | — | isr-concurrency (31%), dma (38%), threading (40%) | boot, device-tree, pwm (100%) | 267 (2026-09-08) | 2026-09 |
+| Sonnet 4.6 | 68.0% | n=3 mean | [64.4%, 71.3%] | 87.1% | isr-concurrency (23%), dma (31%), threading (33%) | adc, device-tree, pwm (100%) | 233 (2026-04-12) | pre-audit |
+| Sonnet 5 | 67.0% | n=3 mean | [63.7%, 70.2%] | 82.1% | dma (31%), isr-concurrency (41%), threading (49%) | boot, adc, pwm (100%) | 263 (2026-07-19) | pre-audit |
+| Haiku 4.5 | 56.9% | n=3 mean | [53.2%, 60.6%] | 73.0% | dma (8%), isr-concurrency (38%), memory-opt (33%) | boot, device-tree, pwm (100%) | 233 (2026-04-12) | pre-audit |
+
+**Sonnet 5.5 — 78.5%, but most of the lead over the older rows is the checks, not the model.** Scored with the 2026-09 checks it was 71.7% (n=3, [68.4%, 74.7%]). The [2026-12 check audit](docs/CHECK-QUALITY-AUDIT-2026-12.md) moved 55 run-results from fail to pass and none from pass to fail. 34 of the 55 were runtime (L2) failures: the firmware worked but printed different words than the reference, e.g. `HMAC OK %02x…` where the check wanted `HMAC OK:`. The other 21 were L3/L0 checks that rejected valid code. The older models were never scored with those fixes, so the 8.5–11.5%p gap to Opus 5 and Sonnet 5 is not a capability measurement. Their generations are gone, so only re-running them would settle it. **The one like-for-like comparison:** on the same 2026-09 checks, Sonnet 5.5 scores 71.7% (n=3) and Opus 5 scores 70.0% (n=1). The difference is inside both confidence intervals. Two more caveats:
+
+- **Graded by regex vs. actually run.** Sonnet 5.5 scores 85.7% on the 182 cases graded by regex alone (no build files, or `l1_skip`), and 69.2% on the 65 it compiles *and* runs on `native_sim`. The headline mixes both.
+- **The private slice is depressed by broken cases.** It reads 59.7% against 82.6% for the public slice. 12 of its 48 references do not build in the benchmark image, so no model can pass those cases.
+
+Raw and re-scored aggregates are in [`docs/BENCHMARK-n3-sonnet55.md`](docs/BENCHMARK-n3-sonnet55.md) and [`docs/BENCHMARK-n3-sonnet55-rescored.md`](docs/BENCHMARK-n3-sonnet55-rescored.md).
 
 **Sonnet 5 vs Sonnet 4.6 — no measurable improvement.** On the 232 cases common to both runs (isolating model change from the case-set growth), majority-vote pass@1 is 68.1% → 67.2% = **−0.9%p**: statistically tied, inside 4.6's own 66.1–70.4% run range. Sonnet 5 is the most *stable* model measured (stdev 0.29%p) but not more capable on embedded firmware; the weakest categories (dma, isr-concurrency, threading) are unchanged.
 
-**Opus 5 does not top this benchmark — and the gap is partly measurement, not capability.** On the 263 cases common to both, Opus 5 scores 61.2% against Sonnet 5's 67.7% (−6.5%p). Two things qualify that number. Opus 5 is **n=1**, so it carries the full run-to-run flakiness the n=3 models average out. More importantly, spot-checking 8 cases where Opus 5 fails L3 and Sonnet 5 passes found **zero real code defects** — every one was a brittle check (ordering checks that scan comments as if they were code, or checks demanding one literal idiom over an equivalent). Opus 5 comments its code more heavily, which is exactly what those checks punish. Treat L3 pass rates as non-comparable across models until the failures are inspected; see the caveats in the delta report.
+**Opus 5 (2026-09 checks).** First published at 61.8%. Spot-checking the L3 failures where Opus 5 failed and Sonnet 5 passed found brittle checks, not code defects: ordering checks that scanned comments as code, and checks demanding one literal idiom over an equivalent. Re-scored with the fixed checks it reads 70.0%; see the [2026-09 audit](docs/CHECK-QUALITY-AUDIT-2026-09.md). It is n=1, so it still carries the run-to-run flakiness that n=3 averages out.
 
 **Sonnet vs Haiku:** 11.1%p overall (CIs don't overlap — statistically significant).
 

@@ -1,3 +1,7 @@
-Released device reference
-Doing work with device
+Runtime: suspended
+Runtime: resumed
+Runtime PM enabled
 Got device reference
+Doing work with device
+Released device reference
+Runtime PM disabled

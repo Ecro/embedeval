@@ -4,14 +4,74 @@ import re
 
 from embedeval.check_utils import (
     check_no_cross_platform_apis,
+    function_bodies,
     strip_comments,
+    strip_string_literals,
 )
 from embedeval.models import CheckDetail
+
+_LHS = r"\w+(?:\s*(?:\.|->)\s*\w+|\s*\[[^\]]*\])*"
+# `x.y = v;` (not ==, <=, >=, !=)
+_ASSIGN = re.compile(rf"(?<![=!<>])\b(?P<lhs>{_LHS})\s*=(?!=)\s*(?P<rhs>[^;]+);")
+# store through a call: atomic_set(&s->state, V), __atomic_store_n(&x, V, ...),
+# or a model's own wrapper such as shm_flag_store_release(&shm.state, V)
+_CALL_STORE = re.compile(
+    rf"\b\w+\s*\(\s*&\s*(?P<lhs>{_LHS})\s*,\s*(?P<rhs>[^,();]+(?:\([^()]*\))?)\s*[,)]"
+)
+
+
+def _parts(lhs: str) -> tuple[str, str]:
+    names = re.findall(r"\w+", re.sub(r"\[[^\]]*\]", "", lhs))
+    return names[0], names[-1]
+
+
+def _stores(code: str) -> list[tuple[str, str, str, str, int]]:
+    """(function, root, field, value, offset) for every store in a function."""
+    out = []
+    for func, body in function_bodies(code):
+        for pattern in (_ASSIGN, _CALL_STORE):
+            for m in pattern.finditer(body):
+                root, field = _parts(m.group("lhs"))
+                out.append((func, root, field, " ".join(m.group("rhs").split()), m.start()))
+    return out
+
+
+def _handshake_fields(code: str) -> set[str]:
+    """Fields stored with 2+ distinct values and tested in a while/if condition.
+
+    Names and values are the model's own. The checks used to demand a field
+    called flag/ready/valid set to 1/true and cleared to 0/false, which failed
+    enum state machines (SHM_EMPTY/SHM_WRITING/SHM_READY) and atomic_set().
+    """
+    # A state flag takes constant values (0/1, true/false, SHM_READY, ...)
+    # and is tested for equality; a counter takes computed values and is
+    # range-compared. Without both filters loop counters qualified.
+    constant = re.compile(r"-?\d+[uU]?|true|false|[A-Z][A-Z0-9_]*")
+    values: dict[str, set[str]] = {}
+    for _func, _root, field, value, _pos in _stores(code):
+        if constant.fullmatch(value):
+            values.setdefault(field, set()).add(value)
+    conditions = [
+        m.group(1).replace("->", ".")
+        for m in re.finditer(r"\b(?:while|if)\s*\(([^;{]*)\)\s*[{\w]", code)
+    ]
+    return {
+        field
+        for field, vals in values.items()
+        if len(vals) >= 2
+        and any(
+            re.search(rf"\b{field}\b", cond) and not re.search(r"[<>]", cond)
+            for cond in conditions
+        )
+    }
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
     details: list[CheckDetail] = []
     stripped = strip_comments(generated_code)
+    clean = strip_string_literals(stripped)
+    handshake = _handshake_fields(clean)
+    stores = _stores(clean)
 
     # Check 1: Shared memory struct defined with data + flag
     has_shared_struct = bool(re.search(
@@ -30,7 +90,12 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         r'volatile\s+\w+\s+\w*(?:flag|ready|valid|new_data|status)', stripped, re.IGNORECASE
     )) or bool(re.search(
         r'atomic_t\s+\w*(?:flag|ready|valid|new_data|status)', stripped, re.IGNORECASE
-    ))
+    )) or any(
+        re.search(rf"volatile\s+[\w\s]*?\b{f}\s*[;=\[]", clean)
+        or re.search(rf"\batomic_t\s+{f}\b", clean)
+        or re.search(rf"\b(?:atomic_\w+|__atomic_\w+)\s*\(\s*&?[\w.>\s-]*\b{f}\b", clean)
+        for f in handshake
+    ) or (bool(handshake) and bool(re.search(r"volatile\s+struct\s+\w+\s*\*", clean)))
     details.append(CheckDetail(
         check_name="volatile_on_shared_flags",
         passed=has_volatile_shared,
@@ -44,14 +109,20 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     has_flag_check = bool(re.search(r'(?:while|if)\s*\([^)]*(?:flag|ready|valid|new_data)', stripped, re.IGNORECASE))
     details.append(CheckDetail(
         check_name="handshake_mechanism",
-        passed=has_flag_set and has_flag_check,
+        passed=(has_flag_set and has_flag_check) or bool(handshake),
         expected="Flag-based handshake: producer sets flag, consumer checks flag",
-        actual=f"set={has_flag_set}, check={has_flag_check}",
+        actual=f"set={has_flag_set}, check={has_flag_check}, fields={sorted(handshake)}",
         check_type="constraint",
     ))
 
     # Check 4: Consumer clears flag after reading (prevents re-read of stale data)
     has_flag_clear = bool(re.search(r'(?:flag|ready|valid|new_data)\s*=\s*(?:0|false)', stripped, re.IGNORECASE))
+    # or: the handshake field is stored by both sides (producer publishes,
+    # consumer hands the slot back), whatever the state values are called
+    has_flag_clear = has_flag_clear or any(
+        len({func for func, _r, field, _v, _p in stores if field == f and func != "main"}) >= 2
+        for f in handshake
+    )
     details.append(CheckDetail(
         check_name="flag_cleared_after_read",
         passed=has_flag_clear,
@@ -85,6 +156,19 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
             if dm.start() < flag_pos:
                 data_before_flag = True
                 break
+    # or: in a function that publishes the handshake field, a write to the
+    # same shared object precedes the field's last store there
+    if not data_before_flag:
+        for f in handshake:
+            for func in {fn for fn, _r, field, _v, _p in stores if field == f}:
+                own = [st for st in stores if st[0] == func]
+                flag_stores = [st for st in own if st[2] == f]
+                last = max(flag_stores, key=lambda st: st[4])
+                roots = {st[1] for st in flag_stores}
+                if any(
+                    st[1] in roots and st[2] != f and st[4] < last[4] for st in own
+                ):
+                    data_before_flag = True
     details.append(CheckDetail(
         check_name="data_before_flag",
         passed=data_before_flag,

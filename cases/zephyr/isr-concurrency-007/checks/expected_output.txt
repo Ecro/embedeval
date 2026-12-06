@@ -1,3 +1,4 @@
-Both IRQs enabled: low priority=
-High priority ISR running
 Low priority ISR running
+Low priority ISR done
+High priority ISR running
+High priority ISR done

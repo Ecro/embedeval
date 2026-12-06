@@ -179,7 +179,10 @@ def build_reference_docker(
             "error": f"Build timed out after {timeout}s",
         }
     finally:
-        shutil.rmtree(tmpdir, ignore_errors=True)
+        # Docker leaves build/ owned by root; plain rmtree leaked every tree.
+        from embedeval.evaluator import _remove_build_dir
+
+        _remove_build_dir(tmpdir)
 
 
 def main():

@@ -11,6 +11,26 @@ from embedeval.models import CheckDetail
 from embedeval.check_utils import find_in_code
 
 
+def _label_tail(code: str, label: str) -> str:
+    """Text from ``label:`` to the first return (or the end of its function)."""
+    match = re.search(rf"^\s*{re.escape(label)}\s*:(?!:)", code, re.MULTILINE)
+    if not match:
+        return ""
+    depth = 0
+    for i in range(match.end(), len(code)):
+        ch = code[i]
+        if ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth < 0:
+                return code[match.end() : i]
+        elif depth == 0 and code.startswith("return", i):
+            end = code.find(";", i)
+            return code[match.end() : end + 1 if end != -1 else len(code)]
+    return code[match.end() :]
+
+
 def _extract_psa_error_blocks(code: str) -> list[str]:
     """Extract PSA-style error blocks: if (status != PSA_SUCCESS) { ... }"""
     blocks = []
@@ -26,7 +46,14 @@ def _extract_psa_error_blocks(code: str) -> list[str]:
             elif code[i] == "}":
                 depth -= 1
             if depth == 0:
-                blocks.append(code[start:i])
+                block = code[start:i]
+                # A `goto fail;` error path does its cleanup under the label:
+                # count the label's tail as part of the block. Without this the
+                # single-exit cleanup idiom never matched and failed both
+                # cleanup checks while doing exactly what they ask.
+                for label in re.findall(r"\bgoto\s+(\w+)\s*;", block):
+                    block += "\n" + _label_tail(code, label)
+                blocks.append(block)
                 break
     return blocks
 

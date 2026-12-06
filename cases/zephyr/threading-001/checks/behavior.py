@@ -4,7 +4,37 @@ import re
 
 from embedeval.models import CheckDetail
 from embedeval.check_utils import check_no_cross_platform_apis, strip_comments
-from embedeval.check_utils import scoped_contains
+from embedeval.check_utils import resolve_define, scoped_contains
+
+
+def _macro_args(code: str, macro: str) -> list[list[str]]:
+    """Top-level arguments of every ``macro(...)`` invocation."""
+    calls = []
+    for match in re.finditer(rf"\b{macro}\s*\(", code):
+        depth, i, start, args = 1, match.end(), match.end(), []
+        while i < len(code) and depth:
+            ch = code[i]
+            if ch == "(":
+                depth += 1
+            elif ch == ")":
+                depth -= 1
+            elif ch == "," and depth == 1:
+                args.append(code[start:i].strip())
+                start = i + 1
+            i += 1
+        args.append(code[start : i - 1].strip())
+        calls.append(args)
+    return calls
+
+
+def _int_value(code: str, token: str) -> int | None:
+    """An integer literal (with optional U suffix) or a #define'd one."""
+    token = token.strip().rstrip("uU")
+    if re.fullmatch(r"-?\d+", token):
+        return int(token)
+    if re.fullmatch(r"\w+", token):
+        return resolve_define(code, token)
+    return None
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
@@ -14,18 +44,18 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
 
     # Check 1: Producer and consumer have different priorities
     # (LLM failure: same priority for both threads)
-    priority_matches = re.findall(
-        r"K_THREAD_DEFINE\s*\([^,]+,\s*\d+,\s*\w+,"
-        r"[^,]*,[^,]*,[^,]*,\s*(\d+)",
-        generated_code,
-    )
+    # Arguments are resolved through #define: STACK_SIZE / PRODUCER_PRIORITY
+    # macros are the normal way to write this and used to fail a \d+ regex.
+    priority_matches = [
+        str(v)
+        for args in _macro_args(stripped, "K_THREAD_DEFINE")
+        if len(args) >= 7 and (v := _int_value(stripped, args[6])) is not None
+    ]
     if len(priority_matches) < 2:
-        priority_matches = re.findall(
-            r"\.prio\s*=\s*(\d+)|priority\s*[=,]\s*(\d+)",
-            generated_code,
-        )
         priority_matches = [
-            m[0] or m[1] for m in priority_matches
+            str(v)
+            for tok in re.findall(r"\.prio\s*=\s*(\w+)|priority\s*[=,]\s*(\w+)", stripped)
+            if (v := _int_value(stripped, tok[0] or tok[1])) is not None
         ]
     different_prio = (
         len(priority_matches) >= 2
@@ -95,19 +125,15 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     )
 
     # Check 5: Queue capacity > 0
-    cap_match = re.search(
-        r"K_MSGQ_DEFINE\s*\(\s*\w+\s*,\s*[^,]+,\s*(\d+)",
-        generated_code,
-    )
-    capacity_ok = False
-    if cap_match:
-        capacity_ok = int(cap_match.group(1)) > 0
+    msgq = [args for args in _macro_args(stripped, "K_MSGQ_DEFINE") if len(args) >= 3]
+    capacity = _int_value(stripped, msgq[0][2]) if msgq else None
+    capacity_ok = capacity is not None and capacity > 0
     details.append(
         CheckDetail(
             check_name="queue_capacity_positive",
             passed=capacity_ok,
             expected="Message queue capacity > 0",
-            actual=f"capacity={cap_match.group(1)}" if cap_match else "not found",
+            actual=f"capacity={capacity}" if msgq else "not found",
             check_type="constraint",
         )
     )

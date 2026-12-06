@@ -4,6 +4,46 @@ import re
 
 from embedeval.models import CheckDetail
 from embedeval.check_utils import check_no_cross_platform_apis
+from embedeval.check_utils import strip_comments, strip_string_literals
+
+
+_TIMING_API = r"(?:k_uptime_get(?:_32)?|k_uptime_ticks|k_cycle_get(?:_32|_64)?|sys_clock_gettime)"
+
+
+def _timing_branches(code: str) -> list[str]:
+    """Bodies of ``if`` statements that compare a time sample.
+
+    A time sample is a variable assigned from a Zephyr timing API, or the
+    expression ``k_uptime_get() - start`` itself. The variable names are the
+    model's: the check used to list them (elapsed, duration, delta, ...), and
+    an absolute-deadline loop (`if (now >= next_wake)`) failed both checks.
+    """
+    clean = strip_string_literals(strip_comments(code))
+    samples = set(
+        re.findall(rf"\b(\w+)\s*=\s*(?:\(\s*\w+\s*\)\s*)?{_TIMING_API}\s*\(", clean)
+    )
+    bodies = []
+    for match in re.finditer(r"\bif\s*\(", clean):
+        depth, i = 1, match.end()
+        while i < len(clean) and depth:
+            depth += {"(": 1, ")": -1}.get(clean[i], 0)
+            i += 1
+        cond = clean[match.end() : i - 1]
+        if not re.search(r"[<>]=?", cond):
+            continue
+        uses_sample = any(re.search(rf"\b{name}\b", cond) for name in samples)
+        if not (uses_sample or re.search(rf"{_TIMING_API}\s*\(", cond)):
+            continue
+        rest = clean[i:].lstrip()
+        if rest.startswith("{"):
+            depth, j = 1, 1
+            while j < len(rest) and depth:
+                depth += {"{": 1, "}": -1}.get(rest[j], 0)
+                j += 1
+            bodies.append(rest[1 : j - 1])
+        else:
+            bodies.append(rest.split(";", 1)[0])
+    return bodies
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
@@ -31,9 +71,10 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         r'(PERIOD|DEADLINE|period|deadline|K_MSEC|10|CONTROL)',
         generated_code,
     )) or bool(re.search(
-        r'(deadline_miss|overrun_count|over_time|missed.*deadline'
-        r'|deadline.*overrun)',
-        generated_code, re.IGNORECASE,
+        # A miss/overrun counter that is actually incremented — merely
+        # declaring `deadline_misses` used to be enough.
+        r'\b\w*(?:deadline_miss|overrun|miss_count|over_time)\w*\s*(?:\+\+|\+=)',
+        strip_string_literals(strip_comments(generated_code)), re.IGNORECASE,
     )) or bool(re.search(
         r'remaining\s*<=?\s*0',
         generated_code,
@@ -41,6 +82,8 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         r'if\s*\([^)]*remaining\s*>\s*0[^)]*\)\s*\{[^}]*\}\s*else\b',
         generated_code, re.DOTALL,
     ))
+    timing_branches = _timing_branches(generated_code)
+    has_deadline_check = has_deadline_check or bool(timing_branches)
     details.append(
         CheckDetail(
             check_name="deadline_miss_detected",
@@ -58,15 +101,17 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         r'if\s*\([^)]*(?:elapsed|duration|delta|overrun|miss)[^)]*\)\s*\{',
         generated_code,
     )) or bool(re.search(
-        r'(?:deadline_miss(?:es)?|overrun_count|miss_count)\s*[+][+]',
-        generated_code,
+        r'\b\w*(?:deadline_miss|overrun|miss_count)\w*\s*(?:\+\+|\+=)',
+        strip_string_literals(strip_comments(generated_code)), re.IGNORECASE,
     )) or bool(re.search(
-        r'if\s*\([^)]*remaining\s*[<>]=?\s*0[^)]*\)\s*\{',
+        # `remaining > 0` guards the sleep, not a miss: only <= / < counts here
+        # (the `> 0 {...} else {...}` form below covers the else-branch action)
+        r'if\s*\([^)]*remaining\s*<=?\s*0[^)]*\)\s*\{',
         generated_code,
     )) or bool(re.search(
         r'if\s*\([^)]*remaining\s*>\s*0[^)]*\)\s*\{[^}]*\}\s*else\s*\{',
         generated_code, re.DOTALL,
-    ))
+    )) or any(body.strip() for body in timing_branches)
     details.append(
         CheckDetail(
             check_name="deadline_miss_action",

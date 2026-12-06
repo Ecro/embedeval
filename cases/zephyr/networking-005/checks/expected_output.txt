@@ -1,3 +1,0 @@
-HTTP response complete, status:
-HTTP request sent
-Received

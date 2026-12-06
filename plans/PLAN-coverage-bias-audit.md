@@ -1,0 +1,157 @@
+---
+type: plan
+task_slug: coverage-bias-audit
+status: in-progress
+created: 2026-12-06
+tags: [embedeval, plan, methodology, coverage, bias, verification]
+---
+
+# PLAN: 커버리지·편향 감사(2026-12) 대응 — 채점 신뢰성 먼저, 커버리지는 그 다음
+
+**Task:** 2026-12 커버리지·편향 감사가 지적한 문제를, 재실행 비용이 작고 점수 해석을
+가장 크게 바꾸는 것부터 순서대로 고친다.
+**Created:** 2026-12-06
+
+## Executive summary
+
+**TL;DR:** 헤드라인 pass@1은 검증 수준이 다른 다섯 가지 slice를 한 숫자로 섞고, 검증하지
+않은 단계는 통과로 센다. 그래서 (1) 검증 레벨별로 쪼개 보고하고, (2) 싸게 올릴 수 있는
+케이스를 실행 검증으로 올리고, (3) L2를 문구 매칭에서 숨겨진 assert로 바꾸고,
+(4) 비-Claude 대조군으로 자기선호·하네스 효과를 분리한 **다음에** 커버리지를 넓힌다.
+
+### 감사의 핵심 사실 (267 케이스, main b67d20d 기준)
+
+| 검증 레벨 | 실제 하는 일 | 케이스 |
+|---|---|---|
+| A. 정적만 | 빌드 파일 없음 또는 비-Zephyr SDK → L1/L2 자동 통과, L0/L3 regex만 | 104 |
+| B. l1_skip | 참조가 안 빌드돼 L1/L2 자동 통과 | 78 |
+| C. 컴파일만 | nrf52840dk 등 하드웨어 보드 또는 l2_skip | 20 |
+| D. 실행 | native_sim 실행, 종료 코드만 | 18 |
+| E. 실행+출력 | native_sim 실행 + stdout 키워드 | 47 |
+
+- 68%(A+B)가 컴파일·실행 없이 regex로만 채점된다. 같은 모델(Opus 5)이 정적 slice에서
+  77–91%, E slice에서 36%를 받는다 — 카테고리 순위는 역량보다 검증 레벨을 반영한다.
+- skip = pass: 미검증과 통과가 구분되지 않는다.
+- 결과 4개가 모두 Claude, 케이스 작성도 Claude와 함께 했다 — 대조군이 없다.
+- 커버리지: Zephyr 72%, 100% 단일 파일 C 신규 생성, CAN·Modbus·USB·DSP·MISRA·디버깅·
+  테스트 작성·레지스터 레벨 0–3건.
+
+### 이 계획이 감사 권고와 다른 점
+
+- **skip/pass 분리를 1순위로.** 검증 레벨은 결과가 아니라 케이스 메타데이터의 성질이라,
+  기존 tracker만으로 모든 모델에 소급 적용된다(재실행 0). 이후 단계의 효과를 재는
+  기준선도 된다.
+- **L2는 단기안(프롬프트에 출력 문자열 명시)을 건너뛰고 숨겨진 Ztest 하네스로 직행.**
+  단기안도 프롬프트 해시를 바꿔 전 모델 재실행이 필요하고, 모델이 문구를 맞추는 게임이
+  남는다. 어차피 재실행할 거면 오탐·미탐을 한 번에 없애는 쪽으로.
+- **비-Claude 대조군을 P0 끝에서 2단계 직후로 당김.** 인프라가 거의 필요 없고(litellm),
+  1–3단계를 아무리 해도 자기선호·하네스 문제는 풀리지 않는다.
+- **플랫폼 목표 분포는 설문 점유율이 아니라 "실행 검증 가능한 플랫폼마다 최소 N건".**
+  실행 인프라 없는 플랫폼에 케이스를 늘리면 정적 slice만 커진다.
+- **저자 편향 대응을 대조군 하나에 맡기지 않음.** 체크 수정의 근거를 대조군 모델의 정답
+  변형까지 넓히고, 케이스 표본(20건)을 사람 전문가가 리뷰한다.
+
+## 단계
+
+### 0단계 — 2026-12 체크 수정과 Sonnet 5.5 재채점 (완료)
+
+결과와 근거는 [`docs/CHECK-QUALITY-AUDIT-2026-12.md`](../docs/CHECK-QUALITY-AUDIT-2026-12.md).
+L2 문구 수정으로 L3까지 처음 도달한 10건도 전부 체크 결함이어서 2차로 고쳤다(9케이스).
+
+이미 한 것: L2 `expected_output.txt`를 프롬프트가 인용한 문자열 ∩ 참조가 실제 출력하는
+문자열로 재생성(37 재작성, 65 삭제), L3 체크 6개 수정 + negatives, Dockerfile의
+`|| true` 마스킹 제거, Sonnet 5.5 n=3 재채점.
+
+**알려진 부작용:** 키워드가 빠진 65 케이스는 E→D(실행만)로 내려가 미탐이 늘었다.
+security-001은 `psa_import_key failed`를 출력해도 L2를 통과한다. 3단계가 메운다.
+
+### 1단계 — skip과 pass 분리, 검증 레벨별 보고 (재실행 0)
+
+**What**
+- `src/embedeval/verification.py`: 케이스 디렉터리 → `VerificationLevel`
+  (`static`, `l1_skipped`, `compile_only`, `executed`, `executed_output`).
+  evaluator와 같은 판정 함수(`_is_esp_idf_case`, `_is_stm32_case`, `_is_l1_skipped`,
+  `_is_l2_skipped`, `_get_build_board`, `_is_native_sim_board`)를 재사용해 판정이
+  evaluator와 어긋나지 않게 한다.
+- 스코어러: 모델별 레벨별 (passed, total, pass@1) 집계. "실행 검증 slice"(D+E)와
+  "정적 slice"(A+B) pass@1을 함께 보고.
+- 리더보드: 레벨별 pass@1 표 + 모델 비교 표에 실행 검증 slice 칼럼, 체크 기준 버전
+  칼럼(2026-12 / 2026-09 / 그 이전).
+- `embedeval list`/`categories`에 레벨 분포 표시(케이스 작성 시 즉시 보이게).
+
+**Acceptance**
+- 레벨 분포가 감사 표와 일치(0단계로 E→D 이동분 반영해 재계산).
+- tracker 기반으로 5개 모델 전부 레벨별 pass@1이 나온다(재실행 없이).
+- 테스트: 레벨별 판정 각 1건 이상 + 경계(ESP/STM32, l1_skip+l2_skip 동시, 메타데이터
+  누락).
+
+### 2단계 — 싸게 실행 검증으로 올리기
+
+**재확인(2026-12-06):** 앞서 "l1_skip 88건 중 36건은 참조가 이미 빌드된다"고 했던 것은
+틀렸다. 그 36건 중 10건(linux-userspace 4, ota-rauc/swupdate 6)은 빌드 파일이 아예 없어
+빌드 대상이 아니었다. 실제로 참조가 빌드되는 건 **26건**이고, 그중 23건은 nrf52840dk +
+`l2_skip`이라 해제해도 **C(컴파일만)** 로 올라갈 뿐 실행되지 않는다. native_sim은 3건뿐
+(그중 2건도 `l2_skip`).
+
+그래서 2단계는 두 갈래다.
+
+**2a. l1_skip 해제 (B→C, 26건)**
+- 참조가 빌드되는 26건의 `l1_skip` 제거 → 참조 L0–L3 통과 확인 → 레벨 재계산.
+- 효과: 컴파일 오류·이름 충돌(예: watchdog-010에서 Sonnet 5.5가 정의한 `wdt_setup()`이
+  Zephyr syscall과 충돌)이 잡힌다. 실행 검증 slice는 거의 늘지 않는다.
+- 빌드 파일 없는 10건은 `l1_skip`이 의미 없으므로 플래그를 지운다(레벨은 이미 A).
+- 같은 정리: nrf52840dk + `l2_skip` 케이스에 남은 `expected_output.txt`(실행되지 않으므로
+  죽은 파일) 삭제.
+
+**2b. native_sim으로 옮겨 실행 (C→D/E)**
+- 실행 slice를 실제로 키우는 건 이쪽이다. nrf 전용 주변장치를 native_sim의 에뮬레이터
+  (`zephyr,gpio-emul`, `zephyr,i2c-emul`/`spi-emul` + 센서 emul, `zephyr,counter-...`,
+  `zephyr,adc-emul`, wdt는 `zephyr,native-sim` counter 기반 등)와 DT overlay로 대체할 수
+  있는 케이스부터 옮긴다.
+- 참조가 안 빌드되는 52건(nrf DT alias 부재 등)도 이쪽으로 같이 처리하거나, 못 고치면
+  헤드라인에서 제외. private 빌드 불가 12건도 같은 처리.
+
+**Acceptance:** 해제·이동한 케이스마다 참조 통과. 재채점은 Sonnet 5.5만(디테일 보유).
+
+### 3단계 — L2를 숨겨진 Ztest 하네스로
+
+**What**
+- 대상: 0단계에서 출력 검사가 빠진 65건 + E 레벨 37건부터.
+- 프롬프트를 "이 시그니처의 함수/모듈을 구현"으로 바꾸고, 케이스에 숨겨진 `tests/`
+  (Ztest)를 둬 L2가 assert 결과로 판정. stdout 문구 매칭 제거.
+- 실패 메시지 부재 검사 등 임시 보강은 하지 않는다(문구 게임이 남음).
+
+**Acceptance:** 케이스마다 참조 통과 + negatives 변이가 assert에서 실패. 프롬프트가
+바뀐 케이스는 기존 모델 결과와 비교 불가로 표시.
+
+### 4단계 — 비-Claude 대조군
+
+**What**
+- litellm 직접 API로 최소 2계열(GPT, Gemini 또는 Qwen·DeepSeek) n=3.
+- Claude도 raw API로 1회 → claude-code CLI 하네스 효과 분리.
+- 체크 수정 근거를 대조군 정답 변형까지 확대. 케이스 20건 사람 리뷰.
+
+**결정 필요:** 사용할 모델·API 키·예산.
+
+### 5단계 이후 — 재보정과 커버리지
+
+1. 난이도 재보정: 4단계 결과 포함 경험적 통과율로 easy/medium/hard 재지정. 전원 통과
+   정적 케이스는 sanity로 내리거나 은퇴.
+2. 비-Zephyr 실행 인프라 먼저: FreeRTOS(POSIX 포트 또는 QEMU mps2-an385), ESP-IDF(QEMU),
+   STM32·베어메탈(arm-none-eabi + Renode), Linux 커널 모듈(kbuild + QEMU insmod).
+3. 공백 도메인(각 8–10건): CAN/ISO-TP, Modbus RTU, USB device, 제어·DSP 폐루프,
+   디버깅 진단, 테스트 작성, 레지스터 맵→드라이버, 실시간 타이밍.
+4. 과대표 축소(Kconfig·DT·Yocto·boot, OTA)와 기본 주변장치 보강(UART·ADC·PWM 각 8+).
+5. 과제 형식 다양화(수정·멀티파일·디버깅·포팅), 암묵 프롬프트 비중 확대.
+6. P2: C++/Rust 소트랙, RISC-V·M33, ROM/RAM 실측, MISRA 보조 지표, HIL.
+
+## 진행 상황
+
+| 단계 | 상태 | 비고 |
+|---|---|---|
+| 0 | 완료 (2026-12-07) | 체크 15케이스 수정 + L2 키워드 재생성, Sonnet 5.5 재채점 78.5% (기존 체크 71.7%). /tmp 빌드 디렉터리 누수 수정 |
+| 1 | 구현 완료, main 머지 대기 | `feat/verification-levels` — 0단계 커밋 직후 머지 |
+| 2 | 대기 | |
+| 3 | 대기 | |
+| 4 | 결정 대기 | 모델·키·예산 |
+| 5+ | 대기 | |

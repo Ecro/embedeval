@@ -3,7 +3,7 @@
 import re
 
 from embedeval.models import CheckDetail
-from embedeval.check_utils import scoped_contains
+from embedeval.check_utils import scoped_contains, strip_comments
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
@@ -67,7 +67,19 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
-    has_aligned = bool(re.search(r"__aligned\s*\(\s*\d+\s*\)", generated_code))
+    # Any explicit alignment attribute on a buffer counts. The alignment value
+    # may be a literal, a #define (BUF_ALIGN) or a Kconfig symbol
+    # (CONFIG_DCACHE_LINE_SIZE); demanding a literal digit failed
+    # `__aligned(BUF_ALIGN)` with `#define BUF_ALIGN 32`.
+    code_only = strip_comments(generated_code)
+    has_aligned = bool(
+        re.search(
+            r"__aligned\s*\(\s*\w+\s*\)"
+            r"|__attribute__\s*\(\(\s*(?:__)?aligned(?:__)?\s*\(\s*\w+"
+            r"|\b(?:_Alignas|alignas)\s*\(\s*\w+",
+            code_only,
+        )
+    )
     details.append(
         CheckDetail(
             check_name="buffer_alignment",

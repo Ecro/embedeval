@@ -13,9 +13,12 @@ Mutation strategy
 * no_dma_stop : removes the dma_stop call entirely.
   The check dma_stop_called looks for "dma_stop" in stripped code — will fail.
 
-* single_dma_start : collapses the final standalone dma_start call so only one
-  dma_start token remains in the source.  The check dma_start_called_twice
-  requires at least 2 occurrences — will fail.
+* single_dma_start : removes the dma_start call inside the retry loop, leaving
+  only the one-shot final transfer. dma_start_called_twice requires dma_start
+  to be reachable more than once (loop, repeated helper, or two call sites) —
+  will fail. (The previous mutation removed the *final* call instead, which
+  left the retry loop restarting the channel correctly: it never described a
+  real bug, and only failed because the check counted tokens.)
 """
 
 
@@ -36,16 +39,40 @@ NEGATIVES = [
     {
         "name": "single_dma_start",
         "description": (
-            "Only one dma_start() call present — the retry loop never re-starts "
-            "the channel, so DMA recovery after timeout does not work"
+            "The retry loop no longer calls dma_start(): after an abort the "
+            "channel is reconfigured but never restarted, so every retry "
+            "silently times out and only the one-shot final transfer starts"
         ),
-        # The reference has dma_start twice: once in the loop and once in the
-        # final channel-reuse block.  Replace the second occurrence with a
-        # comment so the token count drops to 1.
+        # Only the retry-loop dma_start is indented two tabs; the final
+        # channel-reuse call sits outside the loop and stays.
         "mutation": lambda code: code.replace(
-            "ret = dma_start(dma_dev, DMA_CHANNEL);\n\t\tif (ret == 0) {",
-            "/* dma_start skipped */\n\t\tif (0 == 0) {",
+            "\t\tret = dma_start(dma_dev, DMA_CHANNEL);\n\t\tif (ret < 0) {",
+            "\t\tret = 0;\n\t\tif (ret < 0) {",
+            1,
         ),
         "must_fail": ["dma_start_called_twice"],
+    },
+    {
+        # Configured once before the retry loop and never again after an
+        # abort: the retry restarts a stopped, unconfigured channel.
+        "name": "no_reconfigure_after_stop",
+        "mutation": lambda code: code.replace(
+            "\t\tret = dma_config(dma_dev, DMA_CHANNEL, &dma_cfg);\n"
+            "\t\tif (ret < 0) {\n\t\t\tprintk(\"DMA config failed",
+            "\t\tret = 0;\n\t\tif (ret < 0) {\n\t\t\tprintk(\"DMA config failed",
+            1,
+        ).replace(
+            "\tret = dma_config(dma_dev, DMA_CHANNEL, &dma_cfg);\n"
+            "\tif (ret < 0) {\n\t\tprintk(\"Final DMA config failed",
+            "\tret = 0;\n\tif (ret < 0) {\n\t\tprintk(\"Final DMA config failed",
+            1,
+        ).replace(
+            "\tfor (attempt = 0;",
+            "\tsetup_dma_config();\n"
+            "\tret = dma_config(dma_dev, DMA_CHANNEL, &dma_cfg);\n"
+            "\tfor (attempt = 0;",
+            1,
+        ),
+        "must_fail": ["dma_config_after_stop"],
     },
 ]

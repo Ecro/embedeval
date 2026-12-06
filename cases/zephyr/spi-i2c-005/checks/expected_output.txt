@@ -1,2 +1,1 @@
-Scan complete:
-Scanning I2C bus...
+Found device at 0x

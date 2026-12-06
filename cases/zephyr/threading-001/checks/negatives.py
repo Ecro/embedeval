@@ -63,4 +63,21 @@ NEGATIVES = [
         "should_fail": ["producer_sleeps_between_sends"],
         "bug_description": "Producer sleep removed — tight send loop starves consumer thread on cooperative schedulers",
     },
+    {
+        "name": "zero_capacity_queue",
+        "mutation": lambda code: code.replace(
+            "sizeof(struct data_item), 10, 4)", "sizeof(struct data_item), 0, 4)", 1
+        ),
+        "must_fail": ["queue_capacity_positive"],
+    },
+    {
+        # Same priority hidden behind macros must still be caught.
+        "name": "same_priority_via_macros",
+        "mutation": lambda code: code.replace(
+            "NULL, NULL, NULL, 5, 0, 0);", "NULL, NULL, NULL, PRIO, 0, 0);"
+        ).replace(
+            "NULL, NULL, NULL, 6, 0, 0);", "NULL, NULL, NULL, PRIO, 0, 0);"
+        ).replace("K_MSGQ_DEFINE", "#define PRIO 5\n\nK_MSGQ_DEFINE", 1),
+        "must_fail": ["different_thread_priorities"],
+    },
 ]

@@ -171,7 +171,7 @@ def evaluate(
 
     finally:
         if build_dir is not None:
-            shutil.rmtree(build_dir, ignore_errors=True)
+            _remove_build_dir(build_dir)
 
     elapsed = time.monotonic() - start
     all_passed = failed_at_layer is None
@@ -372,6 +372,46 @@ def _alias_native_sim_overlay(boards_dir: Path, board: str) -> None:
         shutil.copy2(source, alias)
 
 
+def _remove_build_dir(build_dir: Path) -> None:
+    """Delete a build directory, including files a Docker build left as root.
+
+    `west build` inside the container writes ``build/`` as root, so a plain
+    ``shutil.rmtree(..., ignore_errors=True)`` silently left every tree
+    behind. On 2026-12-06 ~600 of them (13 MB each) filled the 7.7 GB /tmp
+    tmpfs mid-rescore; from then on every build failed L1 with "No space
+    left on device", which reads as a model compile error. Whatever rmtree
+    cannot delete is removed from inside a container; residue is logged.
+    """
+    shutil.rmtree(build_dir, ignore_errors=True)
+    if not build_dir.exists():
+        return
+    try:
+        subprocess.run(
+            [
+                "docker",
+                "run",
+                "--rm",
+                "--entrypoint",
+                "sh",
+                "-v",
+                f"{build_dir}:/workspace",
+                _get_docker_image(),
+                "-c",
+                "rm -rf /workspace/* /workspace/.[!.]* /workspace/..?*",
+            ],
+            capture_output=True,
+            timeout=120,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        logger.warning("Could not clean %s through Docker: %s", build_dir, exc)
+    shutil.rmtree(build_dir, ignore_errors=True)
+    if build_dir.exists():
+        logger.warning(
+            "Build directory %s could not be removed; /tmp may fill up", build_dir
+        )
+
+
 def _prepare_build_dir(case_dir: Path, generated_code: str) -> Path:
     """Prepare a temporary build directory with case files + generated code.
 
@@ -483,7 +523,7 @@ def _run_compile_docker(
     finally:
         if own_build_dir:
             assert build_dir is not None
-            shutil.rmtree(build_dir, ignore_errors=True)
+            _remove_build_dir(build_dir)
 
 
 def _run_compile_local(
@@ -541,7 +581,7 @@ def _run_compile_local(
     finally:
         if own_build_dir:
             assert build_dir is not None
-            shutil.rmtree(build_dir, ignore_errors=True)
+            _remove_build_dir(build_dir)
 
 
 def _run_runtime(

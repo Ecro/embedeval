@@ -7,6 +7,7 @@ from embedeval.models import CheckDetail
 from embedeval.check_utils import check_no_cross_platform_apis
 from embedeval.check_utils import scoped_contains
 from embedeval.check_utils import find_in_code
+from embedeval.check_utils import function_bodies
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
@@ -58,19 +59,27 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
-    # Check 3: Low priority thread holds mutex (locks before sleeping)
+    # Check 3: Low priority thread holds mutex (sleeps/works while locked)
     # (LLM failure: high priority thread is the one holding the mutex)
-    has_lock = scoped_contains(generated_code, 'k_mutex_lock', scope='code_only')
-    has_sleep_after_lock = False
-    if has_lock:
-        lock_pos = find_in_code(generated_code, "k_mutex_lock")
-        after_lock = generated_code[lock_pos:lock_pos + 500]
-        has_sleep_after_lock = "k_sleep" in after_lock
+    # Scope: inside one function, a sleep or busy-wait between k_mutex_lock
+    # and the k_mutex_unlock that follows it. The old 500-char window after
+    # the first lock only accepted the literal `k_sleep`, so `k_msleep(300)`
+    # under the lock failed while an unrelated k_sleep in the next thread
+    # function passed.
+    hold_pattern = re.compile(
+        r"\bk_mutex_lock\s*\((?:(?!\bk_mutex_unlock\b).)*?"
+        r"\b(?:k_sleep|k_msleep|k_usleep|k_busy_wait)\s*\("
+        r"(?:(?!\bk_mutex_lock\b).)*?\bk_mutex_unlock\s*\(",
+        re.DOTALL,
+    )
+    has_sleep_after_lock = any(
+        hold_pattern.search(body) for _name, body in function_bodies(generated_code)
+    )
     details.append(
         CheckDetail(
             check_name="mutex_holder_sleeps_while_locked",
             passed=has_sleep_after_lock,
-            expected="Thread holding mutex calls k_sleep (simulates work under lock)",
+            expected="Thread holding the mutex sleeps or busy-waits before unlocking",
             actual="present" if has_sleep_after_lock else "missing",
             check_type="constraint",
         )
