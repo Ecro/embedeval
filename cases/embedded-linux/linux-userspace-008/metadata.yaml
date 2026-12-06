@@ -16,7 +16,6 @@ estimated_tokens: 580
 sdk_version: '5.15'
 created_date: '2026-04-19'
 tier: challenge
-l1_skip: true
 reasoning_types:
 - rule_application
 - cross_domain

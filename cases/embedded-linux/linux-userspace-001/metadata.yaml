@@ -15,7 +15,6 @@ estimated_tokens: 500
 sdk_version: '2.0'
 created_date: '2026-04-19'
 tier: core
-l1_skip: true
 reasoning_types:
 - rule_application
 - api_recall

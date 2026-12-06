@@ -1,23 +1,23 @@
 # EmbedEval Test Results
 
-*Last updated: 2026-12-06 15:41 UTC*
+*Last updated: 2026-12-06 22:58 UTC*
 
 ## Summary
 
-> **749 case(s) need retesting** — run `/test <model> --retest-only`
+> **775 case(s) need retesting** — run `/test <model> --retest-only`
 
 | Model | Cases | Passed | Failed | pass@1 | Retest |
 |-------|-------|--------|--------|--------|--------|
-| claude-code://claude-opus-5 | 267 | 187 | 80 | 70.0% | 132 |
-| claude-code://claude-sonnet-5 | 263 | 177 | 86 | 67.3% | 143 |
-| claude-code://claude-sonnet-5-5 | 267 | 212 | 55 | 79.4% | - |
+| claude-code://claude-opus-5 | 267 | 187 | 80 | 70.0% | 147 |
+| claude-code://claude-sonnet-5 | 263 | 177 | 86 | 67.3% | 154 |
+| claude-code://claude-sonnet-5-5 | 267 | 211 | 56 | 79.0% | - |
 | claude-code://haiku | 233 | 133 | 100 | 57.1% | 233 |
 | claude-code://sonnet | 239 | 163 | 76 | 68.2% | 233 |
 | mock | 8 | 0 | 8 | 0.0% | 8 |
 
 ## claude-code://claude-opus-5
 
-### Needs Retest (132)
+### Needs Retest (147)
 
 - **adc-001** (was PASS, tested 2026-09-09)
 - **adc-002** (was PASS, tested 2026-09-09)
@@ -27,6 +27,7 @@
 - **ble-004** (was PASS, tested 2026-09-09)
 - **ble-005** (was PASS, tested 2026-09-09)
 - **ble-006** (was PASS, tested 2026-09-09)
+- **ble-007** (was PASS, tested 2026-09-09)
 - **ble-008** (was FAIL, tested 2026-09-09)
 - **ble-009** (was FAIL, tested 2026-09-09)
 - **ble-010** (was FAIL, tested 2026-09-09)
@@ -42,6 +43,9 @@
 - **esp-nvs-001** (was PASS, tested 2026-09-09)
 - **esp-ota-001** (was PASS, tested 2026-09-09)
 - **esp-sleep-001** (was FAIL, tested 2026-09-09)
+- **gpio-basic-001** (was PASS, tested 2026-09-09)
+- **gpio-basic-005** (was PASS, tested 2026-09-09)
+- **gpio-basic-006** (was PASS, tested 2026-09-09)
 - **gpio-basic-010** (was FAIL, tested 2026-09-09)
 - **isr-concurrency-002** (was FAIL, tested 2026-09-09)
 - **isr-concurrency-003** (was FAIL, tested 2026-09-09)
@@ -53,6 +57,10 @@
 - **isr-concurrency-011** (was FAIL, tested 2026-09-09)
 - **isr-concurrency-012** (was PASS, tested 2026-09-09)
 - **linux-driver-018** (was PASS, tested 2026-09-09)
+- **linux-userspace-001** (was FAIL, tested 2026-09-09)
+- **linux-userspace-002** (was PASS, tested 2026-09-09)
+- **linux-userspace-007** (was PASS, tested 2026-09-09)
+- **linux-userspace-008** (was PASS, tested 2026-09-09)
 - **memory-opt-001** (was PASS, tested 2026-09-09)
 - **memory-opt-003** (was FAIL, tested 2026-09-09)
 - **memory-opt-004** (was PASS, tested 2026-09-09)
@@ -81,6 +89,12 @@
 - **ota-009** (was PASS, tested 2026-09-09)
 - **ota-010** (was FAIL, tested 2026-09-09)
 - **ota-011** (was FAIL, tested 2026-09-09)
+- **ota-rauc-001** (was PASS, tested 2026-09-09)
+- **ota-rauc-002** (was PASS, tested 2026-09-09)
+- **ota-swupdate-001** (was FAIL, tested 2026-09-09)
+- **ota-swupdate-002** (was FAIL, tested 2026-09-09)
+- **ota-swupdate-003** (was PASS, tested 2026-09-09)
+- **ota-swupdate-004** (was FAIL, tested 2026-09-09)
 - **power-mgmt-001** (was PASS, tested 2026-09-09)
 - **power-mgmt-002** (was PASS, tested 2026-09-09)
 - **power-mgmt-003** (was PASS, tested 2026-09-09)
@@ -106,6 +120,7 @@
 - **spi-i2c-003** (was PASS, tested 2026-09-09)
 - **spi-i2c-004** (was PASS, tested 2026-09-09)
 - **spi-i2c-005** (was PASS, tested 2026-09-09)
+- **spi-i2c-006** (was PASS, tested 2026-09-09)
 - **spi-i2c-007** (was PASS, tested 2026-09-09)
 - **spi-i2c-008** (was PASS, tested 2026-09-09)
 - **spi-i2c-010** (was PASS, tested 2026-09-09)
@@ -232,7 +247,7 @@
 | linux-driver-010 | L0 | module_platform_driver_macro | 2026-09-09 | - |
 | linux-driver-011 | L3 | free_irq_before_cancel_work | 2026-09-09 | - |
 | linux-driver-016 | L3 | is_err_guards_reset_control_get | 2026-09-09 | - |
-| linux-userspace-001 | L3 | nonzero_exit_on_error | 2026-09-09 | - |
+| linux-userspace-001 | L3 | nonzero_exit_on_error | 2026-09-09 | RETEST |
 | memory-opt-003 | L2 | output_validation | 2026-09-09 | RETEST |
 | memory-opt-006 | L0 | config_thread_stack_info_enabled | 2026-09-09 | RETEST |
 | memory-opt-007 | L2 | output_validation | 2026-09-09 | RETEST |
@@ -244,9 +259,9 @@
 | networking-kernel-004 | L3 | genl_family_has_name_field | 2026-09-09 | - |
 | ota-010 | L1 | west_build_docker | 2026-09-09 | RETEST |
 | ota-011 | L3 | self_test_failure_branch | 2026-09-09 | RETEST |
-| ota-swupdate-001 | L3 | hardware_compatibility_list_nonempty | 2026-09-09 | - |
-| ota-swupdate-002 | L3 | hardware_compatibility_list_nonempty | 2026-09-09 | - |
-| ota-swupdate-004 | L3 | hardware_compatibility_list_nonempty | 2026-09-09 | - |
+| ota-swupdate-001 | L3 | hardware_compatibility_list_nonempty | 2026-09-09 | RETEST |
+| ota-swupdate-002 | L3 | hardware_compatibility_list_nonempty | 2026-09-09 | RETEST |
+| ota-swupdate-004 | L3 | hardware_compatibility_list_nonempty | 2026-09-09 | RETEST |
 | power-mgmt-009 | L1 | west_build_docker | 2026-09-09 | RETEST |
 | security-001 | L2 | output_validation | 2026-09-09 | RETEST |
 | security-003 | L2 | output_validation | 2026-09-09 | RETEST |
@@ -289,7 +304,7 @@
 
 ## claude-code://claude-sonnet-5
 
-### Needs Retest (143)
+### Needs Retest (154)
 
 - **adc-001** (was PASS, tested 2026-07-19)
 - **adc-002** (was PASS, tested 2026-07-19)
@@ -317,6 +332,7 @@
 - **esp-wifi-001** (was FAIL, tested 2026-07-19)
 - **gpio-basic-001** (was PASS, tested 2026-07-19)
 - **gpio-basic-005** (was PASS, tested 2026-07-19)
+- **gpio-basic-006** (was PASS, tested 2026-07-19)
 - **isr-concurrency-002** (was FAIL, tested 2026-07-19)
 - **isr-concurrency-003** (was FAIL, tested 2026-07-19)
 - **isr-concurrency-004** (was PASS, tested 2026-07-19)
@@ -329,9 +345,12 @@
 - **linux-driver-004** (was PASS, tested 2026-07-19)
 - **linux-driver-009** (was FAIL, tested 2026-07-19)
 - **linux-driver-010** (was PASS, tested 2026-07-19)
+- **linux-userspace-001** (was FAIL, tested 2026-07-19)
+- **linux-userspace-002** (was PASS, tested 2026-07-19)
 - **linux-userspace-003** (was PASS, tested 2026-07-19)
 - **linux-userspace-006** (was PASS, tested 2026-07-19)
 - **linux-userspace-007** (was PASS, tested 2026-07-19)
+- **linux-userspace-008** (was FAIL, tested 2026-07-19)
 - **memory-opt-001** (was FAIL, tested 2026-07-19)
 - **memory-opt-003** (was FAIL, tested 2026-07-19)
 - **memory-opt-004** (was PASS, tested 2026-07-19)
@@ -357,6 +376,12 @@
 - **ota-007** (was PASS, tested 2026-07-19)
 - **ota-008** (was PASS, tested 2026-07-19)
 - **ota-011** (was FAIL, tested 2026-07-19)
+- **ota-rauc-001** (was PASS, tested 2026-07-19)
+- **ota-rauc-002** (was PASS, tested 2026-07-19)
+- **ota-swupdate-001** (was FAIL, tested 2026-07-19)
+- **ota-swupdate-002** (was FAIL, tested 2026-07-19)
+- **ota-swupdate-003** (was PASS, tested 2026-07-19)
+- **ota-swupdate-004** (was FAIL, tested 2026-07-19)
 - **power-mgmt-001** (was PASS, tested 2026-07-19)
 - **power-mgmt-002** (was PASS, tested 2026-07-19)
 - **power-mgmt-003** (was PASS, tested 2026-07-19)
@@ -386,6 +411,7 @@
 - **spi-i2c-003** (was PASS, tested 2026-07-19)
 - **spi-i2c-004** (was PASS, tested 2026-07-19)
 - **spi-i2c-005** (was PASS, tested 2026-07-19)
+- **spi-i2c-006** (was PASS, tested 2026-07-19)
 - **spi-i2c-007** (was PASS, tested 2026-07-19)
 - **spi-i2c-008** (was PASS, tested 2026-07-19)
 - **stm32-freertos-001** (was PASS, tested 2026-07-19)
@@ -518,8 +544,8 @@
 | linux-driver-011 | L3 | free_irq_before_cancel_work | 2026-07-19 | - |
 | linux-driver-013 | L0 | mod_devicetable_header_included | 2026-07-19 | - |
 | linux-driver-016 | L3 | is_err_guards_reset_control_get | 2026-07-19 | - |
-| linux-userspace-001 | L3 | nonzero_exit_on_error | 2026-07-19 | - |
-| linux-userspace-008 | L3 | comm_array_size_16_bytes | 2026-07-19 | - |
+| linux-userspace-001 | L3 | nonzero_exit_on_error | 2026-07-19 | RETEST |
+| linux-userspace-008 | L3 | comm_array_size_16_bytes | 2026-07-19 | RETEST |
 | memory-opt-001 | L2 | output_validation | 2026-07-19 | RETEST |
 | memory-opt-003 | L2 | output_validation | 2026-07-19 | RETEST |
 | memory-opt-006 | L0 | config_thread_stack_info_enabled | 2026-07-19 | RETEST |
@@ -535,9 +561,9 @@
 | ota-005 | L3 | rollback_abort_on_download_error, rollback_on_error | 2026-07-19 | RETEST |
 | ota-010 | L1 | west_build_docker | 2026-07-19 | - |
 | ota-011 | L3 | self_test_failure_branch | 2026-07-19 | RETEST |
-| ota-swupdate-001 | L3 | hardware_compatibility_list_nonempty | 2026-07-19 | - |
-| ota-swupdate-002 | L3 | hardware_compatibility_list_nonempty, two_selection_groups_copy_1_copy_2, copy_1_has_three_images, copy_2_has_three_images (+2) | 2026-07-19 | - |
-| ota-swupdate-004 | L3 | hardware_compatibility_list_nonempty | 2026-07-19 | - |
+| ota-swupdate-001 | L3 | hardware_compatibility_list_nonempty | 2026-07-19 | RETEST |
+| ota-swupdate-002 | L3 | hardware_compatibility_list_nonempty, two_selection_groups_copy_1_copy_2, copy_1_has_three_images, copy_2_has_three_images (+2) | 2026-07-19 | RETEST |
+| ota-swupdate-004 | L3 | hardware_compatibility_list_nonempty | 2026-07-19 | RETEST |
 | power-mgmt-009 | L3 | periodic_battery_check, multiple_sleep_depths | 2026-07-19 | - |
 | power-mgmt-010 | L3 | state_get_return_checked | 2026-07-19 | - |
 | security-001 | L2 | output_validation | 2026-07-19 | RETEST |
@@ -625,10 +651,10 @@
 | threading | 14 | 12 | 86% | west_build_docker, explicit_memory_barrier, shared_flag_volatile, consumer_waits_for_flag |
 | timer | 10 | 9 | 90% | timer_period_less_than_wdt_timeout |
 | uart | 3 | 2 | 67% | west_build_docker |
-| watchdog | 10 | 8 | 80% | two_channels_installed, separate_channel_ids, window_min_greater_than_zero, window_max_greater_than_zero, window_min_less_than_max |
+| watchdog | 10 | 7 | 70% | two_channels_installed, separate_channel_ids, west_build_docker, window_min_greater_than_zero, window_max_greater_than_zero (+1) |
 | yocto | 14 | 14 | 100% | - |
 
-### Failed Cases (55)
+### Failed Cases (56)
 
 | Case | Layer | Failed Checks | Tested |
 |------|-------|---------------|--------|
@@ -686,6 +712,7 @@
 | timer-007 | L3 | timer_period_less_than_wdt_timeout | 2026-12-06 |
 | uart-003 | L1 | west_build_docker | 2026-12-06 |
 | watchdog-004 | L0 | two_channels_installed, separate_channel_ids | 2026-12-06 |
+| watchdog-006 | L1 | west_build_docker | 2026-12-06 |
 | watchdog-009 | L0 | window_min_greater_than_zero, window_max_greater_than_zero, window_min_less_than_max | 2026-12-06 |
 
 ## claude-code://haiku

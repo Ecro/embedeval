@@ -2,7 +2,7 @@
 
 <!-- SCHEMA_VERSION: 1 -->
 
-**Run ID:** `n3-rescored`
+**Run ID:** `n3-rescored-2a`
 
 Per-(TC, check_name, model) pass_rate. Sorted by pass_rate ascending — the most-failed checks are at the top.
 
@@ -73,6 +73,7 @@ Per-(TC, check_name, model) pass_rate. Sorted by pass_rate ascending — the mos
 | uart-003 | uart | west_build_docker | claude-code://claude-sonnet-5-5 | 0.000 | 0/1 |
 | watchdog-004 | watchdog | separate_channel_ids | claude-code://claude-sonnet-5-5 | 0.000 | 0/1 |
 | watchdog-004 | watchdog | two_channels_installed | claude-code://claude-sonnet-5-5 | 0.000 | 0/1 |
+| watchdog-006 | watchdog | west_build_docker | claude-code://claude-sonnet-5-5 | 0.000 | 0/1 |
 | watchdog-009 | watchdog | window_max_greater_than_zero | claude-code://claude-sonnet-5-5 | 0.000 | 0/1 |
 | watchdog-009 | watchdog | window_min_greater_than_zero | claude-code://claude-sonnet-5-5 | 0.000 | 0/1 |
 | watchdog-009 | watchdog | window_min_less_than_max | claude-code://claude-sonnet-5-5 | 0.000 | 0/1 |
@@ -157,7 +158,6 @@ Per-(TC, check_name, model) pass_rate. Sorted by pass_rate ascending — the mos
 | ble-004 | ble | both_callbacks_defined | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | ble-004 | ble | bt_conn_cb_defined | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | ble-004 | ble | bt_enable_error_checked | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
-| ble-004 | ble | build_env | claude-code://claude-sonnet-5-5 | 1.000 | 2/2 |
 | ble-004 | ble | conn_cb_registered | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | ble-004 | ble | conn_cb_struct_static | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | ble-004 | ble | conn_header | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
@@ -169,6 +169,8 @@ Per-(TC, check_name, model) pass_rate. Sorted by pass_rate ascending — the mos
 | ble-004 | ble | no_cross_platform_ble_apis | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | ble-004 | ble | peer_address_printed | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | ble-004 | ble | register_after_enable | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
+| ble-004 | ble | runtime_skip | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
+| ble-004 | ble | west_build_docker | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | ble-005 | ble | auth_cb_before_advertising | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | ble-005 | ble | auth_cb_registered | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | ble-005 | ble | auth_cb_struct_defined | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
@@ -209,13 +211,14 @@ Per-(TC, check_name, model) pass_rate. Sorted by pass_rate ascending — the mos
 | ble-007 | ble | bt_enable_before_adv | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | ble-007 | ble | bt_enable_called | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | ble-007 | ble | bt_le_adv_start_called | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
-| ble-007 | ble | build_env | claude-code://claude-sonnet-5-5 | 1.000 | 2/2 |
 | ble-007 | ble | company_id_two_bytes | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | ble-007 | ble | error_handling | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | ble-007 | ble | manufacturer_data_type_correct | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | ble-007 | ble | manufacturer_data_type_used | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | ble-007 | ble | manufacturer_payload_fits_ad | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | ble-007 | ble | no_cross_platform_ble_apis | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
+| ble-007 | ble | runtime_skip | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
+| ble-007 | ble | west_build_docker | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | ble-008 | ble | bluetooth_header | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | ble-008 | ble | bt_conn_le_create_called | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | ble-008 | ble | bt_enable_error_checked | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
@@ -842,7 +845,6 @@ Per-(TC, check_name, model) pass_rate. Sorted by pass_rate ascending — the mos
 | esp-wifi-001 | networking | runtime_skip | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-wifi-001 | networking | wifi_init_config_default | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-wifi-001 | networking | wifi_mode_sta | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
-| gpio-basic-001 | gpio-basic | build_env | claude-code://claude-sonnet-5-5 | 1.000 | 2/2 |
 | gpio-basic-001 | gpio-basic | button_configured_input | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | gpio-basic-001 | gpio-basic | callback_before_sleep | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | gpio-basic-001 | gpio-basic | device_ready_check | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
@@ -855,10 +857,11 @@ Per-(TC, check_name, model) pass_rate. Sorted by pass_rate ascending — the mos
 | gpio-basic-001 | gpio-basic | led_toggle_in_callback | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | gpio-basic-001 | gpio-basic | no_cross_platform_apis | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | gpio-basic-001 | gpio-basic | no_raw_register_access | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
+| gpio-basic-001 | gpio-basic | runtime_skip | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | gpio-basic-001 | gpio-basic | uses_dt_spec | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
+| gpio-basic-001 | gpio-basic | west_build_docker | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | gpio-basic-005 | gpio-basic | all_four_leds_referenced | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | gpio-basic-005 | gpio-basic | all_leds_driven | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
-| gpio-basic-005 | gpio-basic | build_env | claude-code://claude-sonnet-5-5 | 1.000 | 2/2 |
 | gpio-basic-005 | gpio-basic | delay_between_leds | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | gpio-basic-005 | gpio-basic | device_ready_check | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | gpio-basic-005 | gpio-basic | gpio_header_included | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
@@ -868,9 +871,10 @@ Per-(TC, check_name, model) pass_rate. Sorted by pass_rate ascending — the mos
 | gpio-basic-005 | gpio-basic | no_cross_platform_apis | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | gpio-basic-005 | gpio-basic | no_raw_register_access | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | gpio-basic-005 | gpio-basic | pins_configured_as_output_before_drive | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
+| gpio-basic-005 | gpio-basic | runtime_skip | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | gpio-basic-005 | gpio-basic | uses_gpio_dt_spec | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | gpio-basic-005 | gpio-basic | uses_gpio_pin_set_api | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
-| gpio-basic-006 | gpio-basic | build_env | claude-code://claude-sonnet-5-5 | 1.000 | 2/2 |
+| gpio-basic-005 | gpio-basic | west_build_docker | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | gpio-basic-006 | gpio-basic | callback_registered_before_sleep | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | gpio-basic-006 | gpio-basic | debounce_50ms_window | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | gpio-basic-006 | gpio-basic | device_ready_checks | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
@@ -882,9 +886,11 @@ Per-(TC, check_name, model) pass_rate. Sorted by pass_rate ascending — the mos
 | gpio-basic-006 | gpio-basic | no_freertos_timer_apis | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | gpio-basic-006 | gpio-basic | no_gpio_debounce_hallucination | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | gpio-basic-006 | gpio-basic | no_gpio_int_debounce_flag | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
+| gpio-basic-006 | gpio-basic | runtime_skip | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | gpio-basic-006 | gpio-basic | stable_state_read_in_callback | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | gpio-basic-006 | gpio-basic | uses_dt_spec | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | gpio-basic-006 | gpio-basic | uses_k_timer_for_debounce | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
+| gpio-basic-006 | gpio-basic | west_build_docker | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | gpio-basic-010 | gpio-basic | gpio_header_included | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | gpio-basic-010 | gpio-basic | no_deepsleep_hallucination | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | gpio-basic-010 | gpio-basic | no_gpio_wakeup_enable_hallucination | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
@@ -911,7 +917,6 @@ Per-(TC, check_name, model) pass_rate. Sorted by pass_rate ascending — the mos
 | isr-concurrency-002 | isr-concurrency | no_printk_in_isr | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | isr-concurrency-002 | isr-concurrency | runtime_started | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | isr-concurrency-002 | isr-concurrency | west_build_docker | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
-| isr-concurrency-003 | isr-concurrency | build_env | claude-code://claude-sonnet-5-5 | 1.000 | 2/2 |
 | isr-concurrency-003 | isr-concurrency | isr_modifies_shared | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | isr-concurrency-003 | isr-concurrency | k_spin_lock_called | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | isr-concurrency-003 | isr-concurrency | k_spin_unlock_called | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
@@ -923,11 +928,13 @@ Per-(TC, check_name, model) pass_rate. Sorted by pass_rate ascending — the mos
 | isr-concurrency-003 | isr-concurrency | no_k_mutex | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | isr-concurrency-003 | isr-concurrency | no_mutex_in_isr | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | isr-concurrency-003 | isr-concurrency | reader_thread_defined | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
+| isr-concurrency-003 | isr-concurrency | runtime_started | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | isr-concurrency-003 | isr-concurrency | shared_variable_declared | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | isr-concurrency-003 | isr-concurrency | spinlock_balanced | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | isr-concurrency-003 | isr-concurrency | spinlock_key_saved | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | isr-concurrency-003 | isr-concurrency | spinlock_used_in_both_contexts | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | isr-concurrency-003 | isr-concurrency | thread_reads_under_lock | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
+| isr-concurrency-003 | isr-concurrency | west_build_docker | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | isr-concurrency-004 | isr-concurrency | atomic_get_for_read | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | isr-concurrency-004 | isr-concurrency | atomic_header_included | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | isr-concurrency-004 | isr-concurrency | atomic_set_for_swap | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
@@ -1993,7 +2000,6 @@ Per-(TC, check_name, model) pass_rate. Sorted by pass_rate ascending — the mos
 | networking-kernel-005 | networking | notifier_header_included | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | networking-kernel-005 | networking | register_netdevice_notifier_in_init | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | networking-kernel-005 | networking | unregister_netdevice_notifier_in_exit | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
-| ota-001 | ota | build_env | claude-code://claude-sonnet-5-5 | 1.000 | 2/2 |
 | ota-001 | ota | check_before_confirm | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | ota-001 | ota | conditional_confirmation | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | ota-001 | ota | confirm_error_handling | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
@@ -2003,9 +2009,10 @@ Per-(TC, check_name, model) pass_rate. Sorted by pass_rate ascending — the mos
 | ota-001 | ota | kernel_header | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | ota-001 | ota | mcuboot_dfu_header | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | ota-001 | ota | no_cross_platform_apis | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
+| ota-001 | ota | runtime_skip | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | ota-001 | ota | self_test_before_confirm | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
+| ota-001 | ota | west_build_docker | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | ota-002 | ota | all_swap_types_covered | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
-| ota-002 | ota | build_env | claude-code://claude-sonnet-5-5 | 1.000 | 2/2 |
 | ota-002 | ota | completion_message | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | ota-002 | ota | conditional_dispatch | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | ota-002 | ota | default_case_handled | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
@@ -2014,12 +2021,14 @@ Per-(TC, check_name, model) pass_rate. Sorted by pass_rate ascending — the mos
 | ota-002 | ota | mcuboot_header | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | ota-002 | ota | mcuboot_swap_type_call | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | ota-002 | ota | no_cross_platform_apis | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
+| ota-002 | ota | runtime_skip | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | ota-002 | ota | swap_type_called_once | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | ota-002 | ota | swap_type_none | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | ota-002 | ota | swap_type_perm | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | ota-002 | ota | swap_type_result_stored | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | ota-002 | ota | swap_type_revert | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | ota-002 | ota | swap_type_test | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
+| ota-002 | ota | west_build_docker | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | ota-003 | ota | abort_and_return_on_error | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | ota-003 | ota | abort_on_error | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | ota-003 | ota | build_env | claude-code://claude-sonnet-5-5 | 1.000 | 2/2 |
@@ -2275,7 +2284,6 @@ Per-(TC, check_name, model) pass_rate. Sorted by pass_rate ascending — the mos
 | ota-swupdate-004 | ota | type_keyword_present | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | power-mgmt-001 | power-mgmt | action_dispatch | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | power-mgmt-001 | power-mgmt | both_transitions_handled | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
-| power-mgmt-001 | power-mgmt | build_env | claude-code://claude-sonnet-5-5 | 1.000 | 2/2 |
 | power-mgmt-001 | power-mgmt | callback_returns_zero_on_success | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | power-mgmt-001 | power-mgmt | no_cross_platform_apis | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | power-mgmt-001 | power-mgmt | pm_action_callback | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
@@ -2283,10 +2291,11 @@ Per-(TC, check_name, model) pass_rate. Sorted by pass_rate ascending — the mos
 | power-mgmt-001 | power-mgmt | pm_device_header | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | power-mgmt-001 | power-mgmt | pm_error_handling | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | power-mgmt-001 | power-mgmt | resume_action | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
+| power-mgmt-001 | power-mgmt | runtime_skip | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | power-mgmt-001 | power-mgmt | suspend_action | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | power-mgmt-001 | power-mgmt | suspend_resume_both_handled | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | power-mgmt-001 | power-mgmt | unsupported_action_error | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
-| power-mgmt-002 | power-mgmt | build_env | claude-code://claude-sonnet-5-5 | 1.000 | 2/2 |
+| power-mgmt-001 | power-mgmt | west_build_docker | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | power-mgmt-002 | power-mgmt | elapsed_time_computed | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | power-mgmt-002 | power-mgmt | k_msec_time_macro | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | power-mgmt-002 | power-mgmt | k_sleep_used | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
@@ -2297,9 +2306,10 @@ Per-(TC, check_name, model) pass_rate. Sorted by pass_rate ascending — the mos
 | power-mgmt-002 | power-mgmt | no_busy_wait | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | power-mgmt-002 | power-mgmt | no_busy_wait_loop | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | power-mgmt-002 | power-mgmt | no_cross_platform_apis | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
+| power-mgmt-002 | power-mgmt | runtime_skip | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | power-mgmt-002 | power-mgmt | two_uptime_calls | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
+| power-mgmt-002 | power-mgmt | west_build_docker | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | power-mgmt-003 | power-mgmt | both_transitions_update_state | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
-| power-mgmt-003 | power-mgmt | build_env | claude-code://claude-sonnet-5-5 | 1.000 | 2/2 |
 | power-mgmt-003 | power-mgmt | duplicate_transition_tested | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | power-mgmt-003 | power-mgmt | ealready_error_code | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | power-mgmt-003 | power-mgmt | ealready_returned_for_duplicate | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
@@ -2308,9 +2318,11 @@ Per-(TC, check_name, model) pass_rate. Sorted by pass_rate ascending — the mos
 | power-mgmt-003 | power-mgmt | pm_action_callback | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | power-mgmt-003 | power-mgmt | pm_device_header | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | power-mgmt-003 | power-mgmt | resume_action_handled | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
+| power-mgmt-003 | power-mgmt | runtime_skip | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | power-mgmt-003 | power-mgmt | state_checked_before_transition | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | power-mgmt-003 | power-mgmt | state_tracking_variable | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | power-mgmt-003 | power-mgmt | suspend_action_handled | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
+| power-mgmt-003 | power-mgmt | west_build_docker | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | power-mgmt-004 | power-mgmt | build_env | claude-code://claude-sonnet-5-5 | 1.000 | 2/2 |
 | power-mgmt-004 | power-mgmt | enable_before_get | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | power-mgmt-004 | power-mgmt | get_put_balanced | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
@@ -2335,7 +2347,6 @@ Per-(TC, check_name, model) pass_rate. Sorted by pass_rate ascending — the mos
 | power-mgmt-005 | power-mgmt | state_checked_before_resume | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | power-mgmt-005 | power-mgmt | suspend_action_used | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | power-mgmt-005 | power-mgmt | three_devices_referenced | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
-| power-mgmt-006 | power-mgmt | build_env | claude-code://claude-sonnet-5-5 | 1.000 | 2/2 |
 | power-mgmt-006 | power-mgmt | no_cross_platform_apis | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | power-mgmt-006 | power-mgmt | no_hallucinated_apis | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | power-mgmt-006 | power-mgmt | periodic_use_demonstrated | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
@@ -2345,10 +2356,11 @@ Per-(TC, check_name, model) pass_rate. Sorted by pass_rate ascending — the mos
 | power-mgmt-006 | power-mgmt | pm_device_header | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | power-mgmt-006 | power-mgmt | resume_action_used | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | power-mgmt-006 | power-mgmt | resume_before_suspend | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
+| power-mgmt-006 | power-mgmt | runtime_skip | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | power-mgmt-006 | power-mgmt | state_checked_before_resume | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | power-mgmt-006 | power-mgmt | state_tracking_present | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | power-mgmt-006 | power-mgmt | suspend_action_used | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
-| power-mgmt-007 | power-mgmt | build_env | claude-code://claude-sonnet-5-5 | 1.000 | 2/2 |
+| power-mgmt-006 | power-mgmt | west_build_docker | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | power-mgmt-007 | power-mgmt | lock_acquired_before_released | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | power-mgmt-007 | power-mgmt | lock_get_called | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | power-mgmt-007 | power-mgmt | lock_not_leaked | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
@@ -2356,9 +2368,11 @@ Per-(TC, check_name, model) pass_rate. Sorted by pass_rate ascending — the mos
 | power-mgmt-007 | power-mgmt | no_cross_platform_apis | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | power-mgmt-007 | power-mgmt | no_pm_state_force | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | power-mgmt-007 | power-mgmt | pm_policy_header | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
+| power-mgmt-007 | power-mgmt | runtime_skip | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | power-mgmt-007 | power-mgmt | start_stop_functions | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | power-mgmt-007 | power-mgmt | status_message_printed | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | power-mgmt-007 | power-mgmt | suspend_to_ram_state | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
+| power-mgmt-007 | power-mgmt | west_build_docker | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | power-mgmt-007 | power-mgmt | work_between_lock_and_unlock | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | power-mgmt-008 | power-mgmt | build_env | claude-code://claude-sonnet-5-5 | 1.000 | 2/2 |
 | power-mgmt-008 | power-mgmt | k_timer_declared | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
@@ -2572,7 +2586,6 @@ Per-(TC, check_name, model) pass_rate. Sorted by pass_rate ascending — the mos
 | security-010 | security | psa_generate_key_called | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | security-010 | security | public_key_exported | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | security-010 | security | secp_r1_curve_family | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
-| sensor-driver-001 | sensor-driver | build_env | claude-code://claude-sonnet-5-5 | 1.000 | 2/2 |
 | sensor-driver-001 | sensor-driver | channel_get | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | sensor-driver-001 | sensor-driver | correct_temp_channel | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | sensor-driver-001 | sensor-driver | device_ready_check | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
@@ -2580,11 +2593,13 @@ Per-(TC, check_name, model) pass_rate. Sorted by pass_rate ascending — the mos
 | sensor-driver-001 | sensor-driver | no_cross_platform_apis | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | sensor-driver-001 | sensor-driver | periodic_read_loop | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | sensor-driver-001 | sensor-driver | raw_to_physical_conversion | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
+| sensor-driver-001 | sensor-driver | runtime_skip | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | sensor-driver-001 | sensor-driver | sample_fetch | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | sensor-driver-001 | sensor-driver | sensor_channel_enum | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | sensor-driver-001 | sensor-driver | sensor_error_handling | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | sensor-driver-001 | sensor-driver | sensor_header | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | sensor-driver-001 | sensor-driver | sensor_value_struct | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
+| sensor-driver-001 | sensor-driver | west_build_docker | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | sensor-driver-002 | sensor-driver | build_env | claude-code://claude-sonnet-5-5 | 1.000 | 2/2 |
 | sensor-driver-002 | sensor-driver | callback_signature | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | sensor-driver-002 | sensor-driver | correct_trigger_type | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
@@ -2700,7 +2715,6 @@ Per-(TC, check_name, model) pass_rate. Sorted by pass_rate ascending — the mos
 | sensor-driver-010 | sensor-driver | sensor_attr_offset_used | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | sensor-driver-010 | sensor-driver | sensor_attr_set_for_offset | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | sensor-driver-010 | sensor-driver | sensor_header | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
-| spi-i2c-001 | spi-i2c | build_env | claude-code://claude-sonnet-5-5 | 1.000 | 2/2 |
 | spi-i2c-001 | spi-i2c | device_binding | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | spi-i2c-001 | spi-i2c | i2c_address_7bit_range | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | spi-i2c-001 | spi-i2c | i2c_address_defined | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
@@ -2712,6 +2726,8 @@ Per-(TC, check_name, model) pass_rate. Sorted by pass_rate ascending — the mos
 | spi-i2c-001 | spi-i2c | read_result_stored | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | spi-i2c-001 | spi-i2c | ready_check_before_io | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | spi-i2c-001 | spi-i2c | register_address_defined | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
+| spi-i2c-001 | spi-i2c | runtime_skip | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
+| spi-i2c-001 | spi-i2c | west_build_docker | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | spi-i2c-002 | spi-i2c | build_env | claude-code://claude-sonnet-5-5 | 1.000 | 2/2 |
 | spi-i2c-002 | spi-i2c | device_binding | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | spi-i2c-002 | spi-i2c | loopback_comparison | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
@@ -2724,7 +2740,6 @@ Per-(TC, check_name, model) pass_rate. Sorted by pass_rate ascending — the mos
 | spi-i2c-002 | spi-i2c | spi_frequency_configured | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | spi-i2c-002 | spi-i2c | spi_header_included | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | spi-i2c-002 | spi-i2c | spi_transceive_called | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
-| spi-i2c-003 | spi-i2c | build_env | claude-code://claude-sonnet-5-5 | 1.000 | 2/2 |
 | spi-i2c-003 | spi-i2c | burst_read_api_used | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | spi-i2c-003 | spi-i2c | burst_read_error_handling | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | spi-i2c-003 | spi-i2c | device_binding | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
@@ -2732,10 +2747,12 @@ Per-(TC, check_name, model) pass_rate. Sorted by pass_rate ascending — the mos
 | spi-i2c-003 | spi-i2c | little_endian_reconstruction | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | spi-i2c-003 | spi-i2c | no_cross_platform_apis | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | spi-i2c-003 | spi-i2c | ready_check_before_burst | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
+| spi-i2c-003 | spi-i2c | runtime_skip | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | spi-i2c-003 | spi-i2c | six_byte_buffer | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | spi-i2c-003 | spi-i2c | start_register_0x28 | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | spi-i2c-003 | spi-i2c | three_axes_parsed | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | spi-i2c-003 | spi-i2c | valid_i2c_address | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
+| spi-i2c-003 | spi-i2c | west_build_docker | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | spi-i2c-004 | spi-i2c | build_env | claude-code://claude-sonnet-5-5 | 1.000 | 2/2 |
 | spi-i2c-004 | spi-i2c | busy_wait_between_write_read | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | spi-i2c-004 | spi-i2c | busy_wait_polling | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
@@ -2749,7 +2766,6 @@ Per-(TC, check_name, model) pass_rate. Sorted by pass_rate ascending — the mos
 | spi-i2c-004 | spi-i2c | write_enable_before_write | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | spi-i2c-004 | spi-i2c | write_enable_command | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | spi-i2c-005 | spi-i2c | ack_check_on_probe | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
-| spi-i2c-005 | spi-i2c | build_env | claude-code://claude-sonnet-5-5 | 1.000 | 2/2 |
 | spi-i2c-005 | spi-i2c | device_binding | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | spi-i2c-005 | spi-i2c | i2c_header_included | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | spi-i2c-005 | spi-i2c | i2c_probe_api_used | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
@@ -2758,8 +2774,9 @@ Per-(TC, check_name, model) pass_rate. Sorted by pass_rate ascending — the mos
 | spi-i2c-005 | spi-i2c | ready_check_before_scan | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | spi-i2c-005 | spi-i2c | reserved_high_addresses_skipped | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | spi-i2c-005 | spi-i2c | reserved_low_addresses_skipped | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
+| spi-i2c-005 | spi-i2c | runtime_skip | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | spi-i2c-005 | spi-i2c | scan_loop_present | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
-| spi-i2c-006 | spi-i2c | build_env | claude-code://claude-sonnet-5-5 | 1.000 | 2/2 |
+| spi-i2c-005 | spi-i2c | west_build_docker | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | spi-i2c-006 | spi-i2c | device_dt_get_used | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | spi-i2c-006 | spi-i2c | device_is_ready_check | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | spi-i2c-006 | spi-i2c | error_message_printed | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
@@ -2769,8 +2786,10 @@ Per-(TC, check_name, model) pass_rate. Sorted by pass_rate ascending — the mos
 | spi-i2c-006 | spi-i2c | no_cross_platform_apis | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | spi-i2c-006 | spi-i2c | no_fake_i2c_set_timeout | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | spi-i2c-006 | spi-i2c | no_k_forever_timeout | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
+| spi-i2c-006 | spi-i2c | runtime_skip | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | spi-i2c-006 | spi-i2c | sensor_address_0x48 | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | spi-i2c-006 | spi-i2c | timeout_error_handled | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
+| spi-i2c-006 | spi-i2c | west_build_docker | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | spi-i2c-007 | spi-i2c | both_tx_rx_buf_sets_populated | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | spi-i2c-007 | spi-i2c | build_env | claude-code://claude-sonnet-5-5 | 1.000 | 2/2 |
 | spi-i2c-007 | spi-i2c | device_dt_get_used | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
@@ -2785,7 +2804,6 @@ Per-(TC, check_name, model) pass_rate. Sorted by pass_rate ascending — the mos
 | spi-i2c-007 | spi-i2c | transceive_return_checked | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | spi-i2c-007 | spi-i2c | tx_rx_buffers_separate | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | spi-i2c-008 | spi-i2c | all_four_callbacks_implemented | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
-| spi-i2c-008 | spi-i2c | build_env | claude-code://claude-sonnet-5-5 | 1.000 | 2/2 |
 | spi-i2c-008 | spi-i2c | callbacks_assigned_in_struct | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | spi-i2c-008 | spi-i2c | device_dt_get_used | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | spi-i2c-008 | spi-i2c | device_ready_before_register | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
@@ -2798,7 +2816,9 @@ Per-(TC, check_name, model) pass_rate. Sorted by pass_rate ascending — the mos
 | spi-i2c-008 | spi-i2c | no_deprecated_slave_api | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | spi-i2c-008 | spi-i2c | read_processed_callback | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | spi-i2c-008 | spi-i2c | read_requested_callback | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
+| spi-i2c-008 | spi-i2c | runtime_skip | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | spi-i2c-008 | spi-i2c | target_address_set | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
+| spi-i2c-008 | spi-i2c | west_build_docker | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | spi-i2c-008 | spi-i2c | write_received_callback | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | spi-i2c-008 | spi-i2c | write_requested_callback | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | spi-i2c-009 | spi-i2c | cs_gpio_in_spi_config | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
@@ -3479,7 +3499,6 @@ Per-(TC, check_name, model) pass_rate. Sorted by pass_rate ascending — the mos
 | uart-003 | uart | uart_config_struct_used | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | uart-003 | uart | uart_configure_called | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | uart-003 | uart | uart_header_included | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
-| watchdog-001 | watchdog | build_env | claude-code://claude-sonnet-5-5 | 1.000 | 2/2 |
 | watchdog-001 | watchdog | device_ready_check | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | watchdog-001 | watchdog | error_handling | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | watchdog-001 | watchdog | install_before_setup | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
@@ -3487,11 +3506,13 @@ Per-(TC, check_name, model) pass_rate. Sorted by pass_rate ascending — the mos
 | watchdog-001 | watchdog | no_cross_platform_apis | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | watchdog-001 | watchdog | periodic_feed_in_loop | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | watchdog-001 | watchdog | reset_soc_flag | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
+| watchdog-001 | watchdog | runtime_skip | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | watchdog-001 | watchdog | setup_before_feed | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | watchdog-001 | watchdog | watchdog_header_included | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | watchdog-001 | watchdog | wdt_feed_called | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | watchdog-001 | watchdog | wdt_install_timeout_called | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | watchdog-001 | watchdog | wdt_setup_called | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
+| watchdog-001 | watchdog | west_build_docker | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | watchdog-002 | watchdog | build_env | claude-code://claude-sonnet-5-5 | 1.000 | 2/2 |
 | watchdog-002 | watchdog | channel_id_stored | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | watchdog-002 | watchdog | feed_from_worker_thread | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
@@ -3505,7 +3526,6 @@ Per-(TC, check_name, model) pass_rate. Sorted by pass_rate ascending — the mos
 | watchdog-002 | watchdog | worker_sleeps_between_feeds | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | watchdog-002 | watchdog | worker_thread_created | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | watchdog-002 | watchdog | worker_thread_loops | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
-| watchdog-003 | watchdog | build_env | claude-code://claude-sonnet-5-5 | 1.000 | 2/2 |
 | watchdog-003 | watchdog | callback_assigned | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | watchdog-003 | watchdog | callback_does_not_block | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | watchdog-003 | watchdog | callback_function_defined | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
@@ -3515,15 +3535,16 @@ Per-(TC, check_name, model) pass_rate. Sorted by pass_rate ascending — the mos
 | watchdog-003 | watchdog | kernel_header_included | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | watchdog-003 | watchdog | no_cross_platform_apis | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | watchdog-003 | watchdog | reset_soc_flag | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
+| watchdog-003 | watchdog | runtime_skip | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | watchdog-003 | watchdog | watchdog_header_included | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | watchdog-003 | watchdog | wdt_feed_called | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | watchdog-003 | watchdog | wdt_install_timeout_called | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | watchdog-003 | watchdog | wdt_setup_called | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
+| watchdog-003 | watchdog | west_build_docker | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | watchdog-004 | watchdog | both_channels_fed | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | watchdog-004 | watchdog | device_ready_check | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | watchdog-004 | watchdog | watchdog_header_included | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | watchdog-004 | watchdog | wdt_setup_called | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
-| watchdog-005 | watchdog | build_env | claude-code://claude-sonnet-5-5 | 1.000 | 2/2 |
 | watchdog-005 | watchdog | device_ready_check | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | watchdog-005 | watchdog | feed_interval_less_than_wdt_timeout | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | watchdog-005 | watchdog | flag_reset_after_check | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
@@ -3532,33 +3553,27 @@ Per-(TC, check_name, model) pass_rate. Sorted by pass_rate ascending — the mos
 | watchdog-005 | watchdog | install_before_setup | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | watchdog-005 | watchdog | kernel_header_included | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | watchdog-005 | watchdog | no_cross_platform_apis | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
+| watchdog-005 | watchdog | runtime_skip | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | watchdog-005 | watchdog | watchdog_header_included | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | watchdog-005 | watchdog | wdt_feed_is_conditional | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | watchdog-005 | watchdog | wdt_install_timeout_called | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | watchdog-005 | watchdog | wdt_setup_called | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
+| watchdog-005 | watchdog | west_build_docker | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | watchdog-005 | watchdog | worker_sets_flag_in_loop | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | watchdog-005 | watchdog | worker_thread_created | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
-| watchdog-006 | watchdog | build_env | claude-code://claude-sonnet-5-5 | 1.000 | 2/2 |
 | watchdog-006 | watchdog | callback_correct_signature | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | watchdog-006 | watchdog | callback_registered_non_null | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
-| watchdog-006 | watchdog | device_ready_check | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
-| watchdog-006 | watchdog | error_handling_present | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
-| watchdog-006 | watchdog | install_before_setup | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
-| watchdog-006 | watchdog | isr_no_k_sleep | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
-| watchdog-006 | watchdog | isr_no_wdt_feed | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | watchdog-006 | watchdog | kernel_header_included | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
-| watchdog-006 | watchdog | no_cross_platform_apis | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | watchdog-006 | watchdog | reset_soc_flag | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | watchdog-006 | watchdog | watchdog_header_included | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
-| watchdog-006 | watchdog | wdt_feed_called_in_main | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | watchdog-006 | watchdog | wdt_install_and_setup | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | watchdog-007 | watchdog | all_threads_set_flags | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | watchdog-007 | watchdog | atomic_header_included | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
-| watchdog-007 | watchdog | build_env | claude-code://claude-sonnet-5-5 | 1.000 | 2/2 |
 | watchdog-007 | watchdog | device_ready_check | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | watchdog-007 | watchdog | flags_cleared_after_check | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | watchdog-007 | watchdog | no_cross_platform_apis | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | watchdog-007 | watchdog | no_freertos_apis | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
+| watchdog-007 | watchdog | runtime_skip | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | watchdog-007 | watchdog | supervisor_checks_all_flags | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | watchdog-007 | watchdog | threads_defined | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | watchdog-007 | watchdog | uses_atomic_set | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
@@ -3566,7 +3581,7 @@ Per-(TC, check_name, model) pass_rate. Sorted by pass_rate ascending — the mos
 | watchdog-007 | watchdog | watchdog_header_included | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | watchdog-007 | watchdog | wdt_configured | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | watchdog-007 | watchdog | wdt_feed_after_flag_check | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
-| watchdog-008 | watchdog | build_env | claude-code://claude-sonnet-5-5 | 1.000 | 2/2 |
+| watchdog-007 | watchdog | west_build_docker | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | watchdog-008 | watchdog | device_ready_check | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | watchdog-008 | watchdog | error_handling_present | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | watchdog-008 | watchdog | install_before_setup | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
@@ -3574,12 +3589,14 @@ Per-(TC, check_name, model) pass_rate. Sorted by pass_rate ascending — the mos
 | watchdog-008 | watchdog | no_wdt_disable_called | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | watchdog-008 | watchdog | only_safe_wdt_options | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | watchdog-008 | watchdog | reset_soc_flag | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
+| watchdog-008 | watchdog | runtime_skip | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | watchdog-008 | watchdog | setup_before_feed | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | watchdog-008 | watchdog | watchdog_header_included | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | watchdog-008 | watchdog | wdt_feed_called | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | watchdog-008 | watchdog | wdt_feed_in_loop | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | watchdog-008 | watchdog | wdt_install_timeout_called | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | watchdog-008 | watchdog | wdt_setup_called | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
+| watchdog-008 | watchdog | west_build_docker | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | watchdog-009 | watchdog | watchdog_header_included | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | watchdog-009 | watchdog | wdt_configured | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | watchdog-009 | watchdog | wdt_feed_called | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |

@@ -131,11 +131,13 @@ security-001은 `psa_import_key failed`를 출력해도 L2를 통과한다. 3단
 - Claude도 raw API로 1회 → claude-code CLI 하네스 효과 분리.
 - 체크 수정 근거를 대조군 정답 변형까지 확대. 케이스 20건 사람 리뷰.
 
-**결정 필요:** 사용할 모델·API 키·예산.
+**결정 (2026-12-07, 사용자):** 진행하지 않는다. 비-Claude 대조군 없이 Claude 모델만으로 간다.
+자기선호·하네스 효과는 측정되지 않은 채 남으므로, 리더보드와 문서는 "Claude 모델 간 비교"로만
+읽히게 쓴다.
 
 ### 5단계 이후 — 재보정과 커버리지
 
-1. 난이도 재보정: 4단계 결과 포함 경험적 통과율로 easy/medium/hard 재지정. 전원 통과
+1. 난이도 재보정: Claude 모델들의 경험적 통과율로 easy/medium/hard 재지정. 전원 통과
    정적 케이스는 sanity로 내리거나 은퇴.
 2. 비-Zephyr 실행 인프라 먼저: FreeRTOS(POSIX 포트 또는 QEMU mps2-an385), ESP-IDF(QEMU),
    STM32·베어메탈(arm-none-eabi + Renode), Linux 커널 모듈(kbuild + QEMU insmod).
@@ -151,7 +153,7 @@ security-001은 `psa_import_key failed`를 출력해도 L2를 통과한다. 3단
 |---|---|---|
 | 0 | 완료 (2026-12-07) | 체크 15케이스 수정 + L2 키워드 재생성, Sonnet 5.5 재채점 78.5% (기존 체크 71.7%). /tmp 빌드 디렉터리 누수 수정 |
 | 1 | 완료 (2026-12-07) | `verification.py`, 리더보드 "Verification Level Breakdown", `list`/`categories` 레벨 표시, `embedeval leaderboard`(tracker만으로 재생성). 5개 모델 전부 소급 적용. 주의: 예전 모델의 D 레벨 판정은 문구 키워드가 있던 시절 결과라 실행 slice가 특히 낮게 나온다 |
-| 2 | 다음 | 2a(l1_skip 26건 해제)부터 |
+| 2 | 진행 중 | 2a 완료: `l1_skip` 36건 제거(참조 빌드 26 + 빌드 파일 없는 10), 참조 36건 Docker 전 레이어 통과. Sonnet 5.5 재채점 78.7/77.5/79.0% (평균 78.4%), 바뀐 결과는 watchdog-006 n3 하나(`log_ctrl.h` 없이 `LOG_PANIC()` → 링크 실패, 실제 결함) |
 | 3 | 대기 | |
-| 4 | 결정 대기 | 모델·키·예산 |
+| 4 | 하지 않음 | 사용자 결정 (2026-12-07): 비-Claude 대조군 없이 진행 |
 | 5+ | 대기 | |

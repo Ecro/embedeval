@@ -23,5 +23,4 @@ reasoning_types:
 - system_reasoning
 - rule_application
 - api_recall
-l1_skip: true
 l2_skip: true

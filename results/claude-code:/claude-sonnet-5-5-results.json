@@ -4,26 +4,26 @@
   "models": [
     {
       "model": "claude-code://claude-sonnet-5-5",
-      "pass_at_1": 0.7940074906367042,
+      "pass_at_1": 0.7902621722846442,
       "pass_at_1_quality": 0.8539325842696629,
       "pass_at_1_comparable": null,
-      "pass_at_3": 0.7940074906367042,
-      "pass_at_5": 0.7940074906367042,
-      "avg_score": 0.7940074906367042,
+      "pass_at_3": 0.7902621722846442,
+      "pass_at_5": 0.7902621722846442,
+      "avg_score": 0.7902621722846442,
       "total_cases": 267,
-      "passed_cases": 212,
+      "passed_cases": 211,
       "passed_cases_quality": 228,
       "comparable_cases": null,
       "layer_pass_rates": {
-        "compile_gate": 0.9409448818897638,
-        "runtime_execution": 0.99581589958159,
+        "compile_gate": 0.937007874015748,
+        "runtime_execution": 0.9957983193277311,
         "static_analysis": 0.951310861423221,
-        "static_heuristic": 0.8907563025210085,
-        "test_quality_proof": 0.9528301886792453
+        "static_heuristic": 0.890295358649789,
+        "test_quality_proof": 0.95260663507109
       },
       "pass_at_1_ci": [
-        0.7414915801876272,
-        0.8381830340518399
+        0.7374839630195494,
+        0.8348062612296058
       ],
       "n_samples": 1,
       "per_check_stats": [
@@ -2022,7 +2022,7 @@
         {
           "check_name": "build_env",
           "category": "ble",
-          "total_runs": 12,
+          "total_runs": 8,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -2047,22 +2047,6 @@
           "check_name": "build_env",
           "category": "dma",
           "total_runs": 6,
-          "fail_count": 0,
-          "pass_rate": 1.0,
-          "failing_tc_ids": []
-        },
-        {
-          "check_name": "build_env",
-          "category": "gpio-basic",
-          "total_runs": 6,
-          "fail_count": 0,
-          "pass_rate": 1.0,
-          "failing_tc_ids": []
-        },
-        {
-          "check_name": "build_env",
-          "category": "isr-concurrency",
-          "total_runs": 2,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -2110,7 +2094,7 @@
         {
           "check_name": "build_env",
           "category": "ota",
-          "total_runs": 30,
+          "total_runs": 26,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -2118,7 +2102,7 @@
         {
           "check_name": "build_env",
           "category": "power-mgmt",
-          "total_runs": 16,
+          "total_runs": 6,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -2142,7 +2126,7 @@
         {
           "check_name": "build_env",
           "category": "sensor-driver",
-          "total_runs": 16,
+          "total_runs": 14,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -2150,7 +2134,7 @@
         {
           "check_name": "build_env",
           "category": "spi-i2c",
-          "total_runs": 16,
+          "total_runs": 6,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -2182,7 +2166,7 @@
         {
           "check_name": "build_env",
           "category": "watchdog",
-          "total_runs": 16,
+          "total_runs": 4,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -4264,7 +4248,7 @@
         {
           "check_name": "device_ready_check",
           "category": "watchdog",
-          "total_runs": 7,
+          "total_runs": 6,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -5458,7 +5442,7 @@
         {
           "check_name": "error_handling_present",
           "category": "watchdog",
-          "total_runs": 2,
+          "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -8358,7 +8342,7 @@
         {
           "check_name": "install_before_setup",
           "category": "watchdog",
-          "total_runs": 5,
+          "total_runs": 4,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -8622,14 +8606,6 @@
           "failing_tc_ids": []
         },
         {
-          "check_name": "isr_no_k_sleep",
-          "category": "watchdog",
-          "total_runs": 1,
-          "fail_count": 0,
-          "pass_rate": 1.0,
-          "failing_tc_ids": []
-        },
-        {
           "check_name": "isr_no_logging",
           "category": "linux-driver",
           "total_runs": 1,
@@ -8641,14 +8617,6 @@
           "check_name": "isr_no_sleepable_calls",
           "category": "linux-driver",
           "total_runs": 2,
-          "fail_count": 0,
-          "pass_rate": 1.0,
-          "failing_tc_ids": []
-        },
-        {
-          "check_name": "isr_no_wdt_feed",
-          "category": "watchdog",
-          "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -11470,7 +11438,7 @@
         {
           "check_name": "no_cross_platform_apis",
           "category": "watchdog",
-          "total_runs": 8,
+          "total_runs": 7,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -16104,7 +16072,7 @@
         {
           "check_name": "runtime_skip",
           "category": "ble",
-          "total_runs": 3,
+          "total_runs": 5,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -16120,7 +16088,7 @@
         {
           "check_name": "runtime_skip",
           "category": "gpio-basic",
-          "total_runs": 2,
+          "total_runs": 5,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -16144,14 +16112,6 @@
         {
           "check_name": "runtime_skip",
           "category": "ota",
-          "total_runs": 2,
-          "fail_count": 0,
-          "pass_rate": 1.0,
-          "failing_tc_ids": []
-        },
-        {
-          "check_name": "runtime_skip",
-          "category": "power-mgmt",
           "total_runs": 4,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -16159,8 +16119,16 @@
         },
         {
           "check_name": "runtime_skip",
+          "category": "power-mgmt",
+          "total_runs": 9,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "runtime_skip",
           "category": "sensor-driver",
-          "total_runs": 2,
+          "total_runs": 3,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -16168,7 +16136,7 @@
         {
           "check_name": "runtime_skip",
           "category": "spi-i2c",
-          "total_runs": 5,
+          "total_runs": 10,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -16198,6 +16166,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "runtime_skip",
+          "category": "watchdog",
+          "total_runs": 5,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "runtime_started",
           "category": "dma",
           "total_runs": 6,
@@ -16210,7 +16186,7 @@
         {
           "check_name": "runtime_started",
           "category": "isr-concurrency",
-          "total_runs": 5,
+          "total_runs": 6,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -21302,14 +21278,6 @@
           "failing_tc_ids": []
         },
         {
-          "check_name": "wdt_feed_called_in_main",
-          "category": "watchdog",
-          "total_runs": 1,
-          "fail_count": 0,
-          "pass_rate": 1.0,
-          "failing_tc_ids": []
-        },
-        {
           "check_name": "wdt_feed_in_loop",
           "category": "watchdog",
           "total_runs": 1,
@@ -21400,9 +21368,9 @@
         {
           "check_name": "west_build_docker",
           "category": "ble",
-          "total_runs": 4,
+          "total_runs": 6,
           "fail_count": 2,
-          "pass_rate": 0.5,
+          "pass_rate": 0.6666666666666666,
           "failing_tc_ids": [
             "ble-009",
             "ble-010"
@@ -21419,9 +21387,9 @@
         {
           "check_name": "west_build_docker",
           "category": "gpio-basic",
-          "total_runs": 1,
+          "total_runs": 4,
           "fail_count": 1,
-          "pass_rate": 0.0,
+          "pass_rate": 0.75,
           "failing_tc_ids": [
             "gpio-basic-010"
           ]
@@ -21429,9 +21397,9 @@
         {
           "check_name": "west_build_docker",
           "category": "isr-concurrency",
-          "total_runs": 10,
+          "total_runs": 11,
           "fail_count": 4,
-          "pass_rate": 0.6,
+          "pass_rate": 0.6363636363636364,
           "failing_tc_ids": [
             "isr-concurrency-006",
             "isr-concurrency-008",
@@ -21460,9 +21428,9 @@
         {
           "check_name": "west_build_docker",
           "category": "ota",
-          "total_runs": 2,
+          "total_runs": 4,
           "fail_count": 1,
-          "pass_rate": 0.5,
+          "pass_rate": 0.75,
           "failing_tc_ids": [
             "ota-010"
           ]
@@ -21470,7 +21438,7 @@
         {
           "check_name": "west_build_docker",
           "category": "power-mgmt",
-          "total_runs": 2,
+          "total_runs": 7,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -21486,9 +21454,9 @@
         {
           "check_name": "west_build_docker",
           "category": "sensor-driver",
-          "total_runs": 2,
+          "total_runs": 3,
           "fail_count": 2,
-          "pass_rate": 0.0,
+          "pass_rate": 0.3333333333333333,
           "failing_tc_ids": [
             "sensor-driver-009",
             "sensor-driver-010"
@@ -21497,9 +21465,9 @@
         {
           "check_name": "west_build_docker",
           "category": "spi-i2c",
-          "total_runs": 2,
+          "total_runs": 7,
           "fail_count": 1,
-          "pass_rate": 0.5,
+          "pass_rate": 0.8571428571428571,
           "failing_tc_ids": [
             "spi-i2c-009"
           ]
@@ -21540,6 +21508,16 @@
           "pass_rate": 0.0,
           "failing_tc_ids": [
             "uart-003"
+          ]
+        },
+        {
+          "check_name": "west_build_docker",
+          "category": "watchdog",
+          "total_runs": 6,
+          "fail_count": 1,
+          "pass_rate": 0.8333333333333334,
+          "failing_tc_ids": [
+            "watchdog-006"
           ]
         },
         {
@@ -22280,9 +22258,9 @@
     },
     {
       "category": "watchdog",
-      "pass_at_1": 0.8,
+      "pass_at_1": 0.7,
       "total_cases": 10,
-      "passed_cases": 8
+      "passed_cases": 7
     },
     {
       "category": "yocto",
@@ -22306,23 +22284,23 @@
     },
     {
       "tier": "challenge",
-      "pass_at_1": 0.765625,
+      "pass_at_1": 0.7578125,
       "total_cases": 128,
-      "passed_cases": 98
+      "passed_cases": 97
     }
   ],
   "reasoning_scores": [
     {
       "reasoning_type": "api_recall",
-      "pass_at_1": 0.8166666666666667,
+      "pass_at_1": 0.8125,
       "total_cases": 240,
-      "passed_cases": 196
+      "passed_cases": 195
     },
     {
       "reasoning_type": "rule_application",
-      "pass_at_1": 0.8192771084337349,
+      "pass_at_1": 0.8132530120481928,
       "total_cases": 166,
-      "passed_cases": 136
+      "passed_cases": 135
     },
     {
       "reasoning_type": "cross_domain",
@@ -22332,17 +22310,17 @@
     },
     {
       "reasoning_type": "system_reasoning",
-      "pass_at_1": 0.7753623188405797,
+      "pass_at_1": 0.7681159420289855,
       "total_cases": 138,
-      "passed_cases": 107
+      "passed_cases": 106
     }
   ],
   "sdk_scores": [
     {
       "sdk": "zephyr",
-      "pass_at_1": 0.78125,
+      "pass_at_1": 0.7760416666666666,
       "total_cases": 192,
-      "passed_cases": 150
+      "passed_cases": 149
     },
     {
       "sdk": "embedded-linux",
@@ -22369,11 +22347,55 @@
       "passed_cases": 5
     }
   ],
+  "verification_scores": [
+    {
+      "level": "static",
+      "pass_at_1": 0.8653846153846154,
+      "total_cases": 104,
+      "passed_cases": 90
+    },
+    {
+      "level": "l1_skipped",
+      "pass_at_1": 0.8269230769230769,
+      "total_cases": 52,
+      "passed_cases": 43
+    },
+    {
+      "level": "compile_only",
+      "pass_at_1": 0.7111111111111111,
+      "total_cases": 45,
+      "passed_cases": 32
+    },
+    {
+      "level": "executed",
+      "pass_at_1": 0.6041666666666666,
+      "total_cases": 48,
+      "passed_cases": 29
+    },
+    {
+      "level": "executed_output",
+      "pass_at_1": 0.9444444444444444,
+      "total_cases": 18,
+      "passed_cases": 17
+    },
+    {
+      "level": "executed_slice",
+      "pass_at_1": 0.696969696969697,
+      "total_cases": 66,
+      "passed_cases": 46
+    },
+    {
+      "level": "static_slice",
+      "pass_at_1": 0.8525641025641025,
+      "total_cases": 156,
+      "passed_cases": 133
+    }
+  ],
   "overall": {
     "total_cases": 267,
     "total_models": 1,
     "best_model": "claude-code://claude-sonnet-5-5",
-    "best_pass_at_1": 0.7940074906367042,
+    "best_pass_at_1": 0.7902621722846442,
     "common_cases": null,
     "case_set_warning": null
   },

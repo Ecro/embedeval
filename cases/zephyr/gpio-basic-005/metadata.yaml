@@ -20,5 +20,4 @@ tier: core
 reasoning_types:
 - rule_application
 - api_recall
-l1_skip: true
 l2_skip: true
