@@ -4,7 +4,7 @@
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.12%2B-blue)]()
 [![Cases](https://img.shields.io/badge/cases-267-orange)]()
-[![Tests](https://img.shields.io/badge/tests-1496-green)]()
+[![Tests](https://img.shields.io/badge/tests-2163-green)]()
 
 **LLM Embedded Domain Knowledge Probe** — Do LLMs actually understand embedded firmware, or do they just pattern-match?
 
@@ -404,6 +404,7 @@ Documented in [LLM-EMBEDDED-CONSIDERATIONS.md](docs/LLM-EMBEDDED-CONSIDERATIONS.
 ## Known Limitations
 
 - **Platform bias** — 81% Zephyr, with ESP-IDF and STM32 at 5 cases each
+- **ESP-IDF / STM32 L1 is usually skipped** — their compile gates only run when `IDF_PATH` / `STM32_HAL_PATH` are set in the evaluator's environment, which the Docker-mode Zephyr run does not do (the 2026-09-08 Opus 5 run records `esp_idf_available` / `stm32_available` auto-passes). ESP-IDF cases also ship no `idf.py` project skeleton, and STM32 L1 is compile-only (`gcc -c`, no link). Read their scores as L0 + L3 results.
 - **L3 precision** — Static heuristic checks are regex-based; true semantic verification needs L1/L2
 - **Single-file scope** — Cases test single-file code generation, not multi-file project scaffolding
 - **Difficulty calibration** — Assigned labels may not match empirical difficulty (IRT calibration module in `src/embedeval/difficulty.py`)
