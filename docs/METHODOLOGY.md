@@ -331,7 +331,7 @@ All Zephyr compilation uses temporary directories (copied from case files + gene
 
 **Board target selection:** Each case declares `build_board` in metadata.yaml (default: `native_sim`). The board target is included in the LLM prompt (`Target board: {board}`). L1 compiles every Zephyr case that ships a `CMakeLists.txt` for its board, hardware boards included. L2 executes only boards that run without hardware: `native_sim` and QEMU boards (`qemu_*`, using the QEMU binaries in the Zephyr SDK of the benchmark image). See `scripts/verify_references_build.py` for reference solution build validation.
 
-**L1/L2 scope (verification levels):** How much of a case's grading actually executes is recorded per case as a verification level (`src/embedeval/verification.py`), reported per model in the leaderboard's *Verification Level Breakdown* and per case by `embedeval list` / `embedeval categories`. Of the 219 public cases: 84 are graded statically only (A: no build files, or an SDK the image has no toolchain for), 44 still carry `l1_skip` because their reference does not build (B), 27 compile but do not run (C: hardware board or `l2_skip`), 40 run with only a clean exit checked (D), and 24 run with stdout checked against `checks/expected_output.txt` (E). A case is promoted to D/E only when the reference's main path actually executes in the emulated environment; where the emulator sends it straight to an error path (no BT controller, no network interface, no SPI target, a counter-based watchdog that rejects `WDT_OPT_PAUSE_HALTED_BY_DBG`), it stays compile-only.
+**L1/L2 scope (verification levels):** How much of a case's grading actually executes is recorded per case as a verification level (`src/embedeval/verification.py`), reported per model in the leaderboard's *Verification Level Breakdown* and per case by `embedeval list` / `embedeval categories`. Of the 219 public cases: 84 are graded statically only (A: no build files, or an SDK the image has no toolchain for), 14 still carry `l1_skip` because their reference does not build (B), 49 compile but do not run (C: hardware board or `l2_skip`), 45 run with only a clean exit checked (D), and 27 run with stdout checked against `checks/expected_output.txt` (E). A case is promoted to D/E only when the reference's main path actually executes in the emulated environment; where the emulator sends it straight to an error path (no BT controller, no network interface, no SPI target, a counter-based watchdog that rejects `WDT_OPT_PAUSE_HALTED_BY_DBG`), it stays compile-only.
 
 #### Metadata Field Semantics: `platform` vs `build_board`
 
@@ -353,32 +353,32 @@ Verification level per category (public cases):
 | Category | Cases | Static (A) | l1_skip (B) | Compile only (C) | Run (D) | Run + output (E) | Zephyr boards |
 |----------|------:|-----------:|------------:|-----------------:|--------:|-----------------:|---------------|
 | adc | 2 | · | · | · | 2 | · | native_sim 2 |
-| ble | 8 | · | 2 | 6 | · | · | native_sim 8 |
+| ble | 8 | · | · | 8 | · | · | native_sim 8 |
 | boot | 11 | 11 | · | · | · | · | — |
 | device-tree | 8 | 8 | · | · | · | · | — |
 | dma | 11 | · | · | · | 6 | 5 | native_sim 11 |
-| gpio-basic | 5 | 2 | 3 | · | · | · | nrf52840dk 3 |
-| isr-concurrency | 10 | · | 1 | 1 | 7 | 1 | native_sim 10 |
+| gpio-basic | 5 | 2 | · | · | 3 | · | native_sim 3 |
+| isr-concurrency | 10 | · | · | 1 | 8 | 1 | native_sim 10 |
 | kconfig | 8 | 8 | · | · | · | · | — |
 | linux-driver | 16 | 16 | · | · | · | · | — |
 | linux-userspace | 8 | 8 | · | · | · | · | — |
 | memory-opt | 10 | · | 3 | · | 6 | 1 | native_sim 8, qemu_cortex_m3 1, qemu_x86 1 |
 | networking | 15 | 7 | · | 8 | · | · | native_sim 8 |
-| ota | 15 | 6 | 6 | 3 | · | · | nrf52840dk 9 |
-| power-mgmt | 8 | · | 8 | · | · | · | nrf52840dk 8 |
+| ota | 15 | 6 | 4 | 5 | · | · | nrf52840dk 9 |
+| power-mgmt | 8 | · | 3 | 5 | · | · | nrf52840dk 8 |
 | pwm | 1 | · | · | 1 | · | · | nrf52840dk 1 |
-| security | 8 | · | 1 | · | 1 | 6 | native_sim 8 |
-| sensor-driver | 8 | · | 8 | · | · | · | nrf52840dk 8 |
-| spi-i2c | 12 | 4 | 5 | 3 | · | · | nrf52840dk 5, native_sim 3 |
+| security | 8 | · | · | · | 1 | 7 | native_sim 8 |
+| sensor-driver | 8 | · | 4 | 1 | 1 | 2 | nrf52840dk 5, native_sim 3 |
+| spi-i2c | 12 | 4 | · | 8 | · | · | nrf52840dk 5, native_sim 3 |
 | storage | 10 | · | · | 1 | 7 | 2 | native_sim 10 |
 | threading | 13 | 1 | · | 1 | 6 | 5 | native_sim 12 |
 | timer | 9 | 1 | · | 1 | 3 | 4 | native_sim 7, nrf52840dk 1 |
 | uart | 2 | · | · | · | 2 | · | native_sim 2 |
-| watchdog | 9 | · | 7 | 2 | · | · | nrf52840dk 9 |
+| watchdog | 9 | · | · | 9 | · | · | nrf52840dk 9 |
 | yocto | 12 | 12 | · | · | · | · | — |
-| **Total** | **219** | **84** | **44** | **27** | **40** | **24** | |
+| **Total** | **219** | **84** | **14** | **49** | **45** | **27** | |
 
-**Legend:** counts per verification level (see `src/embedeval/verification.py`). "Zephyr boards" counts the build targets of Zephyr cases that compile. Regenerate this table from case metadata rather than editing it by hand.
+**Legend:** counts per verification level (see `src/embedeval/verification.py`). "Zephyr boards" counts the build targets of Zephyr cases that ship build files. Regenerate this table from case metadata rather than editing it by hand.
 
 ### Layer 2: Runtime Execution
 
@@ -386,7 +386,7 @@ Verification level per category (public cases):
 
 **Implementation:** `west build -t run` on native_sim or a QEMU board, stopped by a 10-second `timeout` inside the container. Embedded firmware runs forever (`while(1)` + `k_sleep`), so timeout is the expected exit — the process is killed and captured stdout is validated against `checks/expected_output.txt` keyword lines. A run also fails when stdout contains `>>> ZEPHYR FATAL ERROR`: under QEMU a fatal error halts the CPU and the emulator idles until the timeout, and a fault in a non-essential thread aborts only that thread, so the exit code alone would read both as a clean run. Hardware-only boards (nrf52840dk, etc.) and ESP-IDF/STM32 cases auto-skip runtime.
 
-**Output validation coverage:** 24 public cases have `checks/expected_output.txt`. Since 2026-12 a keyword must be a string the prompt quotes and the reference prints at runtime (`scripts/generate_expected_output.py --verify-runtime`); see `docs/CHECK-QUALITY-AUDIT-2026-12.md`.
+**Output validation coverage:** 27 public cases have `checks/expected_output.txt`. Since 2026-12 a keyword must be a string the prompt quotes and the reference prints at runtime (`scripts/generate_expected_output.py --verify-runtime`); see `docs/CHECK-QUALITY-AUDIT-2026-12.md`.
 
 ### Layer 3: Static Heuristic
 
