@@ -150,8 +150,8 @@ security-001은 `psa_import_key failed`를 출력해도 L2를 통과한다. 3단
 | 단계 | 상태 | 비고 |
 |---|---|---|
 | 0 | 완료 (2026-12-07) | 체크 15케이스 수정 + L2 키워드 재생성, Sonnet 5.5 재채점 78.5% (기존 체크 71.7%). /tmp 빌드 디렉터리 누수 수정 |
-| 1 | 구현 완료, main 머지 대기 | `feat/verification-levels` — 0단계 커밋 직후 머지 |
-| 2 | 대기 | |
+| 1 | 완료 (2026-12-07) | `verification.py`, 리더보드 "Verification Level Breakdown", `list`/`categories` 레벨 표시, `embedeval leaderboard`(tracker만으로 재생성). 5개 모델 전부 소급 적용. 주의: 예전 모델의 D 레벨 판정은 문구 키워드가 있던 시절 결과라 실행 slice가 특히 낮게 나온다 |
+| 2 | 다음 | 2a(l1_skip 26건 해제)부터 |
 | 3 | 대기 | |
 | 4 | 결정 대기 | 모델·키·예산 |
 | 5+ | 대기 | |
