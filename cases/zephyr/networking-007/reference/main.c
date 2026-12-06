@@ -50,7 +50,7 @@ int main(void)
 	uint16_t dns_id;
 	int ret;
 
-	ctx = dns_get_default_context();
+	ctx = dns_resolve_get_default();
 	if (ctx == NULL) {
 		printk("Failed to get DNS context\n");
 		return -1;
@@ -58,7 +58,7 @@ int main(void)
 
 	ret = dns_resolve_name(ctx, HOSTNAME, DNS_QUERY_TYPE_A,
 			       &dns_id, dns_result_cb, NULL,
-			       K_MSEC(DNS_TIMEOUT));
+			       DNS_TIMEOUT);
 	if (ret < 0) {
 		printk("DNS resolve_name failed: %d\n", ret);
 		return ret;

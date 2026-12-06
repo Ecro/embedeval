@@ -18,4 +18,3 @@ tier: core
 reasoning_types:
 - system_reasoning
 - api_recall
-l1_skip: true

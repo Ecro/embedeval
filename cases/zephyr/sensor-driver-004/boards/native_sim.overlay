@@ -1,0 +1,6 @@
+&i2c0 {
+	my_sensor: bmi160@68 {
+		compatible = "bosch,bmi160";
+		reg = <0x68>;
+	};
+};

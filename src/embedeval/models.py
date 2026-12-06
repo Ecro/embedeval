@@ -119,9 +119,9 @@ class VerificationLevel(str, Enum):
     L1_SKIPPED = "l1_skipped"
     # Compiles, never runs: hardware board target or l2_skip.
     COMPILE_ONLY = "compile_only"
-    # Runs on native_sim; only a clean exit/timeout is checked.
+    # Runs on native_sim or QEMU; only a clean exit/timeout is checked.
     EXECUTED = "executed"
-    # Runs on native_sim and stdout must contain checks/expected_output.txt.
+    # Runs on native_sim or QEMU and stdout must contain checks/expected_output.txt.
     EXECUTED_OUTPUT = "executed_output"
 
 

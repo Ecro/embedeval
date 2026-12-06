@@ -15,6 +15,7 @@ from embedeval.evaluator import (
     _is_l1_skipped,
     _is_l2_skipped,
     _is_native_sim_board,
+    _is_runnable_board,
     _load_negatives,
     _prepare_build_dir,
     _run_mutant_checks,
@@ -417,6 +418,25 @@ class TestIsNativeSimBoard:
         assert _is_native_sim_board("native_sim_extra") is False
 
 
+class TestIsRunnableBoard:
+    """L2 executes native_sim and QEMU boards; hardware targets auto-pass."""
+
+    def test_native_sim(self) -> None:
+        assert _is_runnable_board("native_sim") is True
+        assert _is_runnable_board("native_sim/native/64") is True
+
+    def test_qemu_boards(self) -> None:
+        assert _is_runnable_board("qemu_cortex_m3") is True
+        assert _is_runnable_board("qemu_x86") is True
+
+    def test_hardware_board(self) -> None:
+        assert _is_runnable_board("nrf52840dk/nrf52840") is False
+
+    def test_lookalike_not_matched(self) -> None:
+        assert _is_runnable_board("myqemu_board") is False
+        assert _is_runnable_board("") is False
+
+
 class TestNativeSimOverlayAlias:
     """Tests for aliasing native_sim overlays onto qualified board variants.
 
@@ -549,6 +569,99 @@ class TestRuntimeContainerLifetime:
         result = _run_runtime(self._case(tmp_path), "code", 60.0, tmp_path)
         started = [d for d in result.details if d.check_name == "runtime_started"]
         assert started and started[0].passed is False
+
+
+class TestRuntimeFatalError:
+    """A Zephyr fatal error fails L2 even when the process looks healthy.
+
+    Under QEMU a fatal error halts the CPU and the emulator idles until the
+    in-container timeout kills it (137); a fault in a non-essential thread
+    aborts only that thread. Both used to read as a clean run.
+    """
+
+    @staticmethod
+    def _proc(returncode: int, stdout: str) -> MagicMock:
+        proc = MagicMock()
+        proc.returncode = returncode
+        proc.stdout = stdout
+        proc.stderr = ""
+        return proc
+
+    @staticmethod
+    def _case(tmp_path: Path, board: str | None = None) -> Path:
+        case_dir = tmp_path / "case-fatal"
+        case_dir.mkdir()
+        (case_dir / "CMakeLists.txt").write_text("cmake", encoding="utf-8")
+        if board:
+            (case_dir / "metadata.yaml").write_text(
+                "id: case-fatal\ncategory: timer\ndifficulty: easy\ntitle: t\n"
+                "description: d\ntags: []\nplatform: native_sim\nsdk: zephyr\n"
+                f"estimated_tokens: 1\nsdk_version: '4.1.0'\nbuild_board: {board}\n",
+                encoding="utf-8",
+            )
+        return case_dir
+
+    FATAL = (
+        "*** Booting Zephyr OS build v4.1.0 ***\n"
+        "E: >>> ZEPHYR FATAL ERROR 0: CPU exception on CPU 0\n"
+    )
+
+    @patch("embedeval.evaluator._get_build_mode", return_value="docker")
+    @patch("embedeval.evaluator.subprocess.run")
+    def test_fatal_error_after_timeout_kill_fails(
+        self, mock_run: MagicMock, _mode: object, tmp_path: Path
+    ) -> None:
+        mock_run.return_value = self._proc(137, self.FATAL)
+        result = _run_runtime(self._case(tmp_path), "code", 60.0, tmp_path)
+        assert result.passed is False
+        fatal = [d for d in result.details if d.check_name == "no_fatal_error"]
+        assert fatal and fatal[0].passed is False
+
+    @patch("embedeval.evaluator._get_build_mode", return_value="docker")
+    @patch("embedeval.evaluator.subprocess.run")
+    def test_fatal_error_skips_output_validation(
+        self, mock_run: MagicMock, _mode: object, tmp_path: Path
+    ) -> None:
+        case_dir = self._case(tmp_path)
+        (case_dir / "checks").mkdir()
+        (case_dir / "checks" / "expected_output.txt").write_text("Booting\n")
+        mock_run.return_value = self._proc(0, self.FATAL)
+        result = _run_runtime(case_dir, "code", 60.0, tmp_path)
+        assert result.passed is False
+        assert not [d for d in result.details if d.check_name == "output_validation"]
+
+    @patch("embedeval.evaluator._get_build_mode", return_value="docker")
+    @patch("embedeval.evaluator.subprocess.run")
+    def test_clean_run_passes(
+        self, mock_run: MagicMock, _mode: object, tmp_path: Path
+    ) -> None:
+        mock_run.return_value = self._proc(137, "*** Booting Zephyr ***\nok\n")
+        result = _run_runtime(self._case(tmp_path), "code", 60.0, tmp_path)
+        assert result.passed is True
+        fatal = [d for d in result.details if d.check_name == "no_fatal_error"]
+        assert fatal and fatal[0].passed is True
+
+    @patch("embedeval.evaluator._get_build_mode", return_value="docker")
+    @patch("embedeval.evaluator.subprocess.run")
+    def test_qemu_board_is_executed(
+        self, mock_run: MagicMock, _mode: object, tmp_path: Path
+    ) -> None:
+        mock_run.return_value = self._proc(137, "*** Booting Zephyr ***\n")
+        case_dir = self._case(tmp_path, board="qemu_cortex_m3")
+        result = _run_runtime(case_dir, "code", 60.0, tmp_path)
+        assert mock_run.called
+        assert "west" in mock_run.call_args.args[0]
+        assert result.passed is True
+
+    @patch("embedeval.evaluator._get_build_mode", return_value="docker")
+    @patch("embedeval.evaluator.subprocess.run")
+    def test_hardware_board_is_not_executed(
+        self, mock_run: MagicMock, _mode: object, tmp_path: Path
+    ) -> None:
+        case_dir = self._case(tmp_path, board="nrf52840dk/nrf52840")
+        result = _run_runtime(case_dir, "code", 60.0, tmp_path)
+        assert not mock_run.called
+        assert result.details[0].check_name == "runtime_skip"
 
 
 class TestPrepareBuildDir:
@@ -1011,7 +1124,9 @@ class TestRemoveBuildDir:
 
         build = tmp_path / "embedeval_build_z"
         build.mkdir()
-        monkeypatch.setattr(evaluator.shutil, "rmtree", lambda p, ignore_errors=False: None)
+        monkeypatch.setattr(
+            evaluator.shutil, "rmtree", lambda p, ignore_errors=False: None
+        )
 
         def no_docker(cmd: list[str], **kw: object) -> None:
             raise FileNotFoundError("docker")

@@ -10,6 +10,8 @@
 #define WILL_MESSAGE   "offline"
 
 static struct mqtt_client client;
+static struct mqtt_topic will_topic;
+static struct mqtt_utf8 will_message;
 static struct sockaddr_in broker;
 static uint8_t rx_buffer[256];
 static uint8_t tx_buffer[256];
@@ -54,11 +56,13 @@ int main(void)
 	client.tx_buf_size = sizeof(tx_buffer);
 
 	/* Configure Last Will and Testament BEFORE connecting */
-	client.will_topic.utf8 = (uint8_t *)WILL_TOPIC;
-	client.will_topic.size = strlen(WILL_TOPIC);
-	client.will_message.payload.data = (uint8_t *)WILL_MESSAGE;
-	client.will_message.payload.len = strlen(WILL_MESSAGE);
-	client.will_message.topic.qos = MQTT_QOS_1_AT_LEAST_ONCE;
+	will_topic.topic.utf8 = (uint8_t *)WILL_TOPIC;
+	will_topic.topic.size = strlen(WILL_TOPIC);
+	will_topic.qos = MQTT_QOS_1_AT_LEAST_ONCE;
+	will_message.utf8 = (uint8_t *)WILL_MESSAGE;
+	will_message.size = strlen(WILL_MESSAGE);
+	client.will_topic = &will_topic;
+	client.will_message = &will_message;
 	client.will_retain = 1;
 
 	ret = mqtt_connect(&client);

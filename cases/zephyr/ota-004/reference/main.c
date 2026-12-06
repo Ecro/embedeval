@@ -37,7 +37,7 @@ int main(void)
 		return ret;
 	}
 
-	const struct mcuboot_img_sem_ver *running = &current_header.h1.v1.sem_ver;
+	const struct mcuboot_img_sem_ver *running = &current_header.h.v1.sem_ver;
 
 	printk("Running version: %d.%d.%d\n",
 	       running->major, running->minor, running->revision);

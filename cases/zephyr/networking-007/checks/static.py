@@ -1,7 +1,9 @@
 """Static analysis checks for DNS resolution with timeout."""
 
 from embedeval.models import CheckDetail
-from embedeval.check_utils import scoped_contains
+import re
+
+from embedeval.check_utils import scoped_contains, strip_comments
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
@@ -65,12 +67,17 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
-    has_default_ctx = scoped_contains(generated_code, 'dns_get_default_context', scope='code_only')
+    # Zephyr's accessor is dns_resolve_get_default(); dns_get_addr_info() is the
+    # inline wrapper that uses it. (The prompt used to name a
+    # dns_get_default_context() that does not exist in Zephyr.)
+    has_default_ctx = bool(
+        re.search(r"\bdns_resolve_get_default\s*\(|\bdns_get_addr_info\s*\(", strip_comments(generated_code))
+    )
     details.append(
         CheckDetail(
             check_name="uses_default_context",
             passed=has_default_ctx,
-            expected="dns_get_default_context() used to obtain DNS context",
+            expected="dns_resolve_get_default() used to obtain DNS context",
             actual="present" if has_default_ctx else "missing",
             check_type="exact_match",
         )

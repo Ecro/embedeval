@@ -329,9 +329,9 @@ EmbedEval evaluates LLM-generated code through five progressively deeper verific
 
 All Zephyr compilation uses temporary directories (copied from case files + generated `src/main.c`) to avoid mutating case files. The build directory is shared between L1 and L2.
 
-**Board target selection:** Each case declares `build_board` in metadata.yaml (default: `native_sim`). The board target is included in the LLM prompt (`Target board: {board}`). L1 compile and L2 runtime layers are **restricted to native_sim cases only**. Cases targeting hardware boards (nrf52840dk) are evaluated on L0+L3 only — this avoids DT overlay mismatches where the LLM's valid code fails L1 due to missing device tree nodes that aren't communicated in the prompt. See `scripts/verify_references_build.py` for reference solution build validation.
+**Board target selection:** Each case declares `build_board` in metadata.yaml (default: `native_sim`). The board target is included in the LLM prompt (`Target board: {board}`). L1 compiles every Zephyr case that ships a `CMakeLists.txt` for its board, hardware boards included. L2 executes only boards that run without hardware: `native_sim` and QEMU boards (`qemu_*`, using the QEMU binaries in the Zephyr SDK of the benchmark image). See `scripts/verify_references_build.py` for reference solution build validation.
 
-**L1/L2 scope:** Of 179 public cases, L1 compile is exercised on native_sim cases only. All 48 nrf52840dk cases have `l1_skip: true` and `l2_skip: true`. An additional 25 native_sim cases also have `l1_skip: true` due to reference code issues (API changes, missing subsystems). Net: ~106 cases have full L0-L4 evaluation, 73 are L0+L3 only.
+**L1/L2 scope (verification levels):** How much of a case's grading actually executes is recorded per case as a verification level (`src/embedeval/verification.py`), reported per model in the leaderboard's *Verification Level Breakdown* and per case by `embedeval list` / `embedeval categories`. Of the 219 public cases: 84 are graded statically only (A: no build files, or an SDK the image has no toolchain for), 44 still carry `l1_skip` because their reference does not build (B), 27 compile but do not run (C: hardware board or `l2_skip`), 40 run with only a clean exit checked (D), and 24 run with stdout checked against `checks/expected_output.txt` (E). A case is promoted to D/E only when the reference's main path actually executes in the emulated environment; where the emulator sends it straight to an error path (no BT controller, no network interface, no SPI target, a counter-based watchdog that rejects `WDT_OPT_PAUSE_HALTED_BY_DBG`), it stays compile-only.
 
 #### Metadata Field Semantics: `platform` vs `build_board`
 
@@ -344,48 +344,49 @@ Two metadata fields control compilation and runtime behavior:
 
 These fields are **independent**: a case may use Zephyr SDK (`platform: native_sim`) while targeting nrf52840dk hardware (`build_board: nrf52840dk/nrf52840`). This is not a contradiction — it means "compile with Zephyr for the nrf52840dk board." The `platform` name `native_sim` is a historical artifact from Zephyr's naming convention, not a declaration that the code runs on the simulator.
 
-**Runtime implication:** Only cases with `build_board: native_sim` (or no `build_board`) can execute L2 runtime tests. Cases targeting hardware boards (nrf52840dk) auto-skip L2 with a pass.
+**Runtime implication:** Cases with `build_board: native_sim` (or none) or a `qemu_*` board execute L2 unless `l2_skip` is set. Hardware boards (nrf52840dk) auto-skip L2 with a pass, which the verification level records as compile-only.
 
 #### Per-Category L1/L2 Layer Applicability
 
-The following table shows which evaluation layers apply to each category, based on current metadata (`l1_skip`, `l2_skip` flags) and board targets.
+Verification level per category (public cases):
 
-| Category | Cases | L1 Compile | L2 Runtime | Board Target | Notes |
-|----------|-------|------------|------------|--------------|-------|
-| adc | 2 | Skip (2/2) | N/A | nrf52840dk | DT overlay needed |
-| ble | 8 | Partial (4/8 skip) | Skip (4/8) | native_sim | No BT controller on native_sim |
-| boot | 8 | Yes | Yes | native_sim | Config fragments, not C code |
-| device-tree | 8 | Yes | Yes | native_sim | DTS fragments via qemu_arm |
-| dma | 9 | Partial (2/9 skip) | Yes | native_sim | |
-| gpio-basic | 5 | Yes | Mixed | mixed | Multi-platform (Zephyr, ESP, STM32) |
-| isr-concurrency | 9 | Partial (1/9 skip) | Yes | native_sim | |
-| kconfig | 8 | Yes | Yes | native_sim | Config fragments, not C code |
-| linux-driver | 8 | Yes | N/A | native_sim | docker_only platform |
-| linux-userspace | 8 | Partial (3/8 skip) | N/A | native_sim | Userspace: libgpiod, systemd, udev, spidev, sd-bus, eBPF |
-| memory-opt | 10 | Partial (5/10 skip) | Yes | native_sim | |
-| networking | 10 | Partial (4/10 skip) | Skip (4/10) | native_sim | No network on native_sim |
-| ota | 8 | Skip (6/8) | N/A | nrf52840dk | HW-specific OTA |
-| power-mgmt | 8 | Partial (3/8 skip) | N/A | nrf52840dk | HW power management |
-| pwm | 1 | Skip (1/1) | N/A | nrf52840dk | HW PWM |
-| security | 8 | Partial (2/8 skip) | Yes | native_sim | |
-| sensor-driver | 8 | Skip (7/8) | N/A | nrf52840dk | DT overlay needed |
-| spi-i2c | 12 | Partial (3/12 skip) | Mixed | mixed | Multi-platform |
-| storage | 9 | Partial (3/9 skip) | Yes | native_sim | |
-| threading | 12 | Yes | Yes | native_sim | Multi-platform (Zephyr, STM32) |
-| timer | 9 | Partial (3/9 skip) | Yes | native_sim | Multi-platform |
-| uart | 2 | Skip (2/2) | N/A | nrf52840dk | HW UART |
-| watchdog | 9 | Partial (2/9 skip) | Mixed | mixed | |
-| yocto | 8 | Yes | N/A | native_sim | yocto_build platform |
+| Category | Cases | Static (A) | l1_skip (B) | Compile only (C) | Run (D) | Run + output (E) | Zephyr boards |
+|----------|------:|-----------:|------------:|-----------------:|--------:|-----------------:|---------------|
+| adc | 2 | · | · | · | 2 | · | native_sim 2 |
+| ble | 8 | · | 2 | 6 | · | · | native_sim 8 |
+| boot | 11 | 11 | · | · | · | · | — |
+| device-tree | 8 | 8 | · | · | · | · | — |
+| dma | 11 | · | · | · | 6 | 5 | native_sim 11 |
+| gpio-basic | 5 | 2 | 3 | · | · | · | nrf52840dk 3 |
+| isr-concurrency | 10 | · | 1 | 1 | 7 | 1 | native_sim 10 |
+| kconfig | 8 | 8 | · | · | · | · | — |
+| linux-driver | 16 | 16 | · | · | · | · | — |
+| linux-userspace | 8 | 8 | · | · | · | · | — |
+| memory-opt | 10 | · | 3 | · | 6 | 1 | native_sim 8, qemu_cortex_m3 1, qemu_x86 1 |
+| networking | 15 | 7 | · | 8 | · | · | native_sim 8 |
+| ota | 15 | 6 | 6 | 3 | · | · | nrf52840dk 9 |
+| power-mgmt | 8 | · | 8 | · | · | · | nrf52840dk 8 |
+| pwm | 1 | · | · | 1 | · | · | nrf52840dk 1 |
+| security | 8 | · | 1 | · | 1 | 6 | native_sim 8 |
+| sensor-driver | 8 | · | 8 | · | · | · | nrf52840dk 8 |
+| spi-i2c | 12 | 4 | 5 | 3 | · | · | nrf52840dk 5, native_sim 3 |
+| storage | 10 | · | · | 1 | 7 | 2 | native_sim 10 |
+| threading | 13 | 1 | · | 1 | 6 | 5 | native_sim 12 |
+| timer | 9 | 1 | · | 1 | 3 | 4 | native_sim 7, nrf52840dk 1 |
+| uart | 2 | · | · | · | 2 | · | native_sim 2 |
+| watchdog | 9 | · | 7 | 2 | · | · | nrf52840dk 9 |
+| yocto | 12 | 12 | · | · | · | · | — |
+| **Total** | **219** | **84** | **44** | **27** | **40** | **24** | |
 
-**Legend:** "Skip" = all cases skip that layer. "Partial" = some cases skip. "N/A" = layer not applicable (hardware board or non-Zephyr platform). "Mixed" = multiple board targets within category.
+**Legend:** counts per verification level (see `src/embedeval/verification.py`). "Zephyr boards" counts the build targets of Zephyr cases that compile. Regenerate this table from case metadata rather than editing it by hand.
 
 ### Layer 2: Runtime Execution
 
 **Purpose:** Execute compiled firmware and detect runtime failures (segfaults, deadlocks, hangs).
 
-**Implementation:** `west build -t run` under native_sim with a 10-second timeout. Embedded firmware runs forever (`while(1)` + `k_sleep`), so timeout is the expected exit — the process is killed and captured stdout is validated against `checks/expected_output.txt` keyword lines. Hardware-only boards (nrf52840dk, etc.) and ESP-IDF/STM32 cases auto-skip runtime.
+**Implementation:** `west build -t run` on native_sim or a QEMU board, stopped by a 10-second `timeout` inside the container. Embedded firmware runs forever (`while(1)` + `k_sleep`), so timeout is the expected exit — the process is killed and captured stdout is validated against `checks/expected_output.txt` keyword lines. A run also fails when stdout contains `>>> ZEPHYR FATAL ERROR`: under QEMU a fatal error halts the CPU and the emulator idles until the timeout, and a fault in a non-essential thread aborts only that thread, so the exit code alone would read both as a clean run. Hardware-only boards (nrf52840dk, etc.) and ESP-IDF/STM32 cases auto-skip runtime.
 
-**Output validation coverage:** 119 of 145 native_sim cases have `expected_output.txt` with 1-3 printk keyword prefixes extracted from reference solutions. The remaining 26 cases are Kconfig-only (18) or have no printk output (8).
+**Output validation coverage:** 24 public cases have `checks/expected_output.txt`. Since 2026-12 a keyword must be a string the prompt quotes and the reference prints at runtime (`scripts/generate_expected_output.py --verify-runtime`); see `docs/CHECK-QUALITY-AUDIT-2026-12.md`.
 
 ### Layer 3: Static Heuristic
 

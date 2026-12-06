@@ -53,11 +53,11 @@ int main(void)
 		.source_address = (uint32_t)src_buf,
 		.dest_address = (uint32_t)buf_a,
 		.block_size = BUF_SIZE,
-		.cyclic = 1,
 	};
 
 	struct dma_config dma_cfg = {
 		.channel_direction = MEMORY_TO_MEMORY,
+		.cyclic = 1,
 		.source_data_size = 1,
 		.dest_data_size = 1,
 		.source_burst_length = 1,

@@ -1,0 +1,6 @@
+dma0: &dma {
+	dma-channels = <4>;
+	/* one request slot per block: the case chains three blocks */
+	dma-requests = <4>;
+	status = "okay";
+};

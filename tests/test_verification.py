@@ -89,6 +89,18 @@ class TestClassifyCase:
         )
         assert classify_case(case) is VerificationLevel.COMPILE_ONLY
 
+    def test_qemu_board_executes(self, tmp_path: Path) -> None:
+        case = _case(tmp_path, extra="build_board: qemu_cortex_m3\n")
+        assert classify_case(case) is VerificationLevel.EXECUTED
+
+    def test_qemu_board_with_expected_output(self, tmp_path: Path) -> None:
+        case = _case(tmp_path, extra="build_board: qemu_x86\n", expected_output=True)
+        assert classify_case(case) is VerificationLevel.EXECUTED_OUTPUT
+
+    def test_qemu_board_with_l2_skip_compiles_only(self, tmp_path: Path) -> None:
+        case = _case(tmp_path, extra="build_board: qemu_cortex_m3\nl2_skip: true\n")
+        assert classify_case(case) is VerificationLevel.COMPILE_ONLY
+
     def test_l2_skip_compiles_only(self, tmp_path: Path) -> None:
         case = _case(tmp_path, extra="l2_skip: true\n")
         assert classify_case(case) is VerificationLevel.COMPILE_ONLY

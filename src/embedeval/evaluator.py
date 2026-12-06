@@ -35,6 +35,8 @@ DEFAULT_TIMEOUT = 300.0
 # Embedded firmware runs forever (while(1) + k_sleep). L2 captures output
 # for a short window, then kills the process and validates what was printed.
 RUNTIME_TIMEOUT = 10.0
+# Printed by Zephyr's z_fatal_error() on every architecture.
+FATAL_ERROR_MARKER = ">>> ZEPHYR FATAL ERROR"
 
 
 def _extract_build_errors(stdout: str, stderr: str) -> str:
@@ -609,7 +611,7 @@ def _run_runtime(
     build_dir (which already has L1 build artifacts).
     For local mode: runs `west build -t run` on the host.
 
-    Only native_sim board target supports runtime execution. HW targets
+    native_sim and QEMU (`qemu_*`) boards execute; hardware targets
     (nrf52840dk, etc.) are skipped since they need physical hardware.
     """
     if not (case_dir / "CMakeLists.txt").is_file():
@@ -688,9 +690,10 @@ def _run_runtime(
             duration_seconds=0.0,
         )
 
-    # Only native_sim (including qualified variants) executes without hardware
+    # native_sim (including qualified variants) and QEMU boards execute
+    # without hardware
     board = _get_build_board(case_dir)
-    if not _is_native_sim_board(board):
+    if not _is_runnable_board(board):
         logger.info("Board %s requires hardware, skipping runtime (pass)", board)
         return LayerResult(
             layer=2,
@@ -799,6 +802,23 @@ def _run_runtime(
             check_type="runtime",
         )
     ]
+
+    # A Zephyr fatal error does not always end the process. Under QEMU the
+    # CPU halts and the emulator idles until the timeout kills it (exit 137,
+    # read above as a normal stop); on any board a fault in a non-essential
+    # thread aborts that thread and the rest of the firmware keeps running.
+    # The exit code alone would call both a clean run.
+    fatal = FATAL_ERROR_MARKER in stdout
+    details.append(
+        CheckDetail(
+            check_name="no_fatal_error",
+            passed=not fatal,
+            expected="no Zephyr fatal error during the run",
+            actual="fatal error reported" if fatal else "none",
+            check_type="runtime",
+        )
+    )
+    exited_ok = exited_ok and not fatal
 
     # Validate output against expected_output.txt
     expected_file = case_dir / "checks" / "expected_output.txt"
@@ -1096,6 +1116,18 @@ def _is_native_sim_board(board: str) -> bool:
     where claude-sonnet-5 had 18.
     """
     return board == "native_sim" or board.startswith("native_sim/")
+
+
+def _is_runnable_board(board: str) -> bool:
+    """True for boards L2 can execute without hardware: native_sim or QEMU.
+
+    The Zephyr SDK in the benchmark image ships qemu-system-{arm,x86_64,
+    riscv64,...}, and `west build -t run` boots a `qemu_*` board the same way
+    it starts native_sim. QEMU covers what native_sim cannot: features that
+    depend on a real architecture (the thread analyzer is `!ARCH_POSIX`,
+    userspace memory domains need an MPU/MMU).
+    """
+    return _is_native_sim_board(board) or board.startswith("qemu_")
 
 
 def _resolve_native_sim_board(board: str) -> str:

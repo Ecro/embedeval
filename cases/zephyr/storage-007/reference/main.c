@@ -8,7 +8,7 @@
 
 FS_LITTLEFS_DECLARE_DEFAULT_CONFIG(cstorage);
 
-static struct fs_mount_t lfs_mount = {
+static struct fs_mount_t lfs_mnt = {
 	.type = FS_LITTLEFS,
 	.fs_data = &cstorage,
 	.storage_dev = (void *)STORAGE_PARTITION_ID,
@@ -20,7 +20,7 @@ int main(void)
 	int ret;
 	struct fs_file_t file;
 
-	ret = fs_mount(&lfs_mount);
+	ret = fs_mount(&lfs_mnt);
 	if (ret < 0) {
 		printk("Mount failed (%d), formatting...\n", ret);
 
@@ -31,7 +31,7 @@ int main(void)
 			return ret;
 		}
 
-		ret = fs_mount(&lfs_mount);
+		ret = fs_mount(&lfs_mnt);
 		if (ret < 0) {
 			printk("Remount failed: %d\n", ret);
 			return ret;

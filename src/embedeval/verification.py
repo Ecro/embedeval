@@ -45,14 +45,15 @@ def classify_case(case_dir: Path) -> VerificationLevel:
        auto-passes either way) and "static" is the accurate description.
     3. ``l1_skip`` -> L1_SKIPPED.
     4. Hardware ``build_board`` or ``l2_skip`` -> COMPILE_ONLY.
-    5. native_sim with ``checks/expected_output.txt`` -> EXECUTED_OUTPUT,
+    5. native_sim or a ``qemu_*`` board with ``checks/expected_output.txt``
+       -> EXECUTED_OUTPUT,
        without it -> EXECUTED.
     """
     from embedeval.evaluator import (
         _is_esp_idf_case,
         _is_l1_skipped,
         _is_l2_skipped,
-        _is_native_sim_board,
+        _is_runnable_board,
         _is_stm32_case,
         _load_case_meta,
     )
@@ -69,7 +70,7 @@ def classify_case(case_dir: Path) -> VerificationLevel:
     # native_sim/native/64 still executes, and a report must not depend on
     # EMBEDEVAL_NATIVE_SIM_BOARD.
     board = (meta.build_board if meta is not None else None) or "native_sim"
-    if not _is_native_sim_board(board) or _is_l2_skipped(case_dir):
+    if not _is_runnable_board(board) or _is_l2_skipped(case_dir):
         return VerificationLevel.COMPILE_ONLY
     if (case_dir / "checks" / "expected_output.txt").is_file():
         return VerificationLevel.EXECUTED_OUTPUT

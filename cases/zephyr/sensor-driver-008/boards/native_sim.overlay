@@ -1,0 +1,13 @@
+/ {
+	aliases {
+		accel0 = &imu;
+		gyro0 = &imu;
+	};
+};
+
+&i2c0 {
+	imu: bmi160@68 {
+		compatible = "bosch,bmi160";
+		reg = <0x68>;
+	};
+};

@@ -38,7 +38,7 @@ int main(void)
 	/* Let threads run before sampling stack usage */
 	k_sleep(K_MSEC(100));
 
-	thread_analyzer_print();
+	thread_analyzer_print(0);
 	printk("Stack analysis complete\n");
 
 	return 0;

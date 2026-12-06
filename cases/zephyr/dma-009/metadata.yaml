@@ -18,4 +18,3 @@ tier: challenge
 reasoning_types:
 - cross_domain
 - system_reasoning
-l1_skip: true

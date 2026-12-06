@@ -11,7 +11,7 @@ Requirements:
 5. In the callback, handle DNS_EAI_NONAME for NXDOMAIN (not found) with printk
 6. In the callback, handle DNS_EAI_ALLDONE for query complete
 7. In the callback, print the resolved IP address when status is 0
-8. Register the callback with dns_get_default_context()
+8. Obtain the default DNS resolver context with dns_resolve_get_default() and pass it to dns_resolve_name()
 9. Call dns_resolve_name() with the hostname, DNS_QUERY_TYPE_A, a timeout, the callback, and user_data
 10. Check the return value of dns_resolve_name — print error and return if negative
 11. Wait for DNS resolution to complete using k_sem_take or k_msleep
