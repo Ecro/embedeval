@@ -1,5 +1,8 @@
 #include <zephyr/kernel.h>
 
+/* Provided by the grader's test environment. */
+void work_tick(void);
+
 K_THREAD_STACK_DEFINE(my_wq_stack, 2048);
 
 static struct k_work_q my_work_q;
@@ -8,6 +11,7 @@ static struct k_work_delayable my_dwork;
 static void work_handler(struct k_work *work)
 {
 	printk("Work handler executed\n");
+	work_tick();
 	k_work_schedule_for_queue(&my_work_q, &my_dwork, K_MSEC(500));
 }
 
