@@ -18,7 +18,7 @@ static int free_head = 0;
 static int free_next[POOL_SIZE];
 static bool pool_initialized;
 
-static void pool_init(void)
+void pool_init(void)
 {
 	for (int i = 0; i < POOL_SIZE - 1; i++)
 		free_next[i] = i + 1;

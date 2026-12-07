@@ -130,6 +130,10 @@ class TestInstall:
             hidden = build / BUILD_SUBDIR
             assert (hidden / "test_hidden.c").is_file()
             assert (hidden / "embedeval_harness.h").is_file()
+            source = (hidden / "embedeval_harness.c").read_text()
+            # main() run to completion, its return value kept for the suite
+            assert "int embedeval_run_app_main(k_timeout_t timeout, int *ret)" in source
+            assert "embedeval_app_main_ret = embedeval_app_main();" in source
             assert not (hidden / "ztest.conf").exists()  # merged, not copied
             cmake = (build / "CMakeLists.txt").read_text()
             assert f"main={APP_MAIN}" in cmake

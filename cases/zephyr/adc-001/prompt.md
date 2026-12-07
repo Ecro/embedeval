@@ -7,7 +7,7 @@ Requirements:
 4. Define a sample buffer (int16_t buf) and an adc_sequence struct that references it
 5. Call adc_read() or adc_read_dt() to perform the acquisition
 6. Call adc_raw_to_millivolts_dt() to convert the raw value to millivolts
-7. Print the millivolt value using printk()
+7. Store the millivolt value in a global `int32_t latest_mv` (not `static`: the grader reads it), then print it using printk()
 8. Read in a loop with k_sleep(K_MSLEEP(1000)) between samples
 
 Use the Zephyr ADC DT spec API (adc_channel_setup_dt, adc_read_dt, adc_raw_to_millivolts_dt).

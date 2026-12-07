@@ -1,8 +1,8 @@
 #include <zephyr/kernel.h>
 
-static atomic_t fast_count;
-static atomic_t mid_count;
-static atomic_t slow_count;
+atomic_t fast_count;
+atomic_t mid_count;
+atomic_t slow_count;
 
 void fast_expiry(struct k_timer *timer)
 {

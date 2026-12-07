@@ -63,11 +63,24 @@ def test_hidden_cases_are_discovered() -> None:
     assert len(HIDDEN_CASES) >= 5
 
 
+def _runs_main(case_dir: Path) -> bool:
+    """The suite drives the submission through main() alone."""
+    return any(
+        re.search(
+            r"\b(?:embedeval_(?:run|start)_app_main|EMBEDEVAL_RUN_MAIN_EXPECT_OK)\s*\(",
+            src.read_text("utf-8"),
+        )
+        for src in (case_dir / HIDDEN_DIR).glob("*.c")
+    )
+
+
 @pytest.mark.parametrize("case_dir", HIDDEN_CASES, ids=lambda d: d.name)
 def test_interface_is_named_in_prompt(case_dir: Path) -> None:
     prompt = (case_dir / "prompt.md").read_text(encoding="utf-8")
     names = _interface(case_dir)
-    assert names, "suite declares no submission symbols"
+    # A suite with no submission symbols must at least run main(); otherwise
+    # it tests nothing the model wrote.
+    assert names or _runs_main(case_dir), "suite declares no submission symbols"
     missing = sorted(n for n in names if not re.search(rf"\b{n}\b", prompt))
     assert not missing, f"suite links against symbols the prompt never names: {missing}"
 
@@ -115,3 +128,28 @@ class TestInterfaceParser:
             "ZTEST_SUITE(suite, NULL, setup, NULL, NULL, NULL);\n"
         )
         assert _interface(case) == {"consume_value"}
+
+    def test_main_only_suite(self, tmp_path: Path) -> None:
+        case = tmp_path / "c"
+        (case / HIDDEN_DIR).mkdir(parents=True)
+        (case / HIDDEN_DIR / "t.c").write_text(
+            '#include "embedeval_harness.h"\n'
+            "ZTEST(s, t)\n{\n\tint ret;\n"
+            "\tzassert_ok(embedeval_run_app_main(K_SECONDS(5), &ret));\n}\n"
+        )
+        assert _interface(case) == set()
+        assert _runs_main(case)
+
+    def test_suite_without_main_or_symbols(self, tmp_path: Path) -> None:
+        case = tmp_path / "c"
+        (case / HIDDEN_DIR).mkdir(parents=True)
+        (case / HIDDEN_DIR / "t.c").write_text("ZTEST(s, t)\n{\n}\n")
+        assert not _runs_main(case)
+
+    def test_main_only_suite_via_macro(self, tmp_path: Path) -> None:
+        case = tmp_path / "c"
+        (case / HIDDEN_DIR).mkdir(parents=True)
+        (case / HIDDEN_DIR / "t.c").write_text(
+            "ZTEST(s, t)\n{\n\tEMBEDEVAL_RUN_MAIN_EXPECT_OK(K_SECONDS(5));\n}\n"
+        )
+        assert _runs_main(case)

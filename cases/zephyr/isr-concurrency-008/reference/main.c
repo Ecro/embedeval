@@ -15,9 +15,9 @@ struct spsc_queue {
 	atomic_t   read_idx;
 };
 
-static struct spsc_queue q;
+struct spsc_queue spsc_q;
 
-static int spsc_push(struct spsc_queue *q, uint8_t val)
+int spsc_push(struct spsc_queue *q, uint8_t val)
 {
 	atomic_val_t w = atomic_get(&q->write_idx);
 	atomic_val_t r = atomic_get(&q->read_idx);
@@ -35,7 +35,7 @@ static int spsc_push(struct spsc_queue *q, uint8_t val)
 	return 0;
 }
 
-static int spsc_pop(struct spsc_queue *q, uint8_t *val)
+int spsc_pop(struct spsc_queue *q, uint8_t *val)
 {
 	atomic_val_t r = atomic_get(&q->read_idx);
 	atomic_val_t w = atomic_get(&q->write_idx);
@@ -54,6 +54,7 @@ static int spsc_pop(struct spsc_queue *q, uint8_t *val)
 
 int main(void)
 {
+	static struct spsc_queue q;
 	uint8_t val;
 
 	atomic_set(&q.write_idx, 0);

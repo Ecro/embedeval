@@ -17,7 +17,11 @@ suite linked into the model's own firmware:
 * The model's ``main()`` is renamed ``embedeval_app_main()`` for the build,
   because Ztest supplies ``main``. Statically defined threads still start on
   their own; a suite that needs ``main()``'s setup calls
-  ``embedeval_start_app_main()`` from ``embedeval_harness.h``.
+  ``embedeval_start_app_main()`` from ``embedeval_harness.h``, and a suite for
+  a program that does its job and returns calls ``embedeval_run_app_main()``,
+  then checks ``main()``'s return value and the state it left (flash, files,
+  settings) itself. Such a suite needs no interface beyond ``main()``, so the
+  prompt does not change.
 * L2 passes only if Ztest reports every suite passed. A run that times out
   before the summary, or that hits a Zephyr fatal error, fails.
 
@@ -66,22 +70,45 @@ int embedeval_app_main(void);
  */
 k_tid_t embedeval_start_app_main(int prio);
 
+/*
+ * Run the submission's main() to completion, for programs that do their job
+ * and return. Returns 0 and stores main()'s return value in *ret when main()
+ * returned within timeout; -EAGAIN when it was still running.
+ */
+int embedeval_run_app_main(k_timeout_t timeout, int *ret);
+
+/*
+ * For suites (needs <zephyr/ztest.h>): run main(); if it returns within
+ * timeout it must return 0. A main() that stays in an idle loop is allowed;
+ * the suite then judges the state it left.
+ */
+#define EMBEDEVAL_RUN_MAIN_EXPECT_OK(timeout) \\
+	do { \\
+		int embedeval_ret_ = -1; \\
+		if (embedeval_run_app_main((timeout), &embedeval_ret_) == 0) { \\
+			zassert_equal(embedeval_ret_, 0, "main() returned %d", embedeval_ret_); \\
+		} \\
+	} while (0)
+
 #endif /* EMBEDEVAL_HARNESS_H */
 """
 
 HARNESS_SOURCE = """\
 /* embedeval hidden-test harness helpers (generated; not shown to the model). */
+#include <errno.h>
 #include "embedeval_harness.h"
 
 K_THREAD_STACK_DEFINE(embedeval_app_main_stack, EMBEDEVAL_APP_MAIN_STACK);
 static struct k_thread embedeval_app_main_thread;
+
+static volatile int embedeval_app_main_ret;
 
 static void embedeval_app_main_entry(void *a, void *b, void *c)
 {
 \tARG_UNUSED(a);
 \tARG_UNUSED(b);
 \tARG_UNUSED(c);
-\t(void)embedeval_app_main();
+\tembedeval_app_main_ret = embedeval_app_main();
 }
 
 k_tid_t embedeval_start_app_main(int prio)
@@ -90,6 +117,17 @@ k_tid_t embedeval_start_app_main(int prio)
 \t\t\t       K_THREAD_STACK_SIZEOF(embedeval_app_main_stack),
 \t\t\t       embedeval_app_main_entry, NULL, NULL, NULL, prio, 0,
 \t\t\t       K_NO_WAIT);
+}
+
+int embedeval_run_app_main(k_timeout_t timeout, int *ret)
+{
+\tk_tid_t tid = embedeval_start_app_main(K_PRIO_PREEMPT(0));
+
+\tif (k_thread_join(tid, timeout) != 0) {
+\t\treturn -EAGAIN;
+\t}
+\t*ret = embedeval_app_main_ret;
+\treturn 0;
 }
 """
 

@@ -7,19 +7,22 @@ Requirements:
    - uint8_t buf[] array of the power-of-2 size
    - atomic_t write_idx  (producer advances this)
    - atomic_t read_idx   (consumer advances this)
-4. Implement spsc_push(struct spsc_queue *q, uint8_t val):
+4. Implement int spsc_push(struct spsc_queue *q, uint8_t val):
    - Read write_idx with atomic_get
    - Check if full: (write - read) == SIZE (return -1 if full)
    - Write val to buf[write_idx & (SIZE-1)]
    - Advance write_idx with atomic_set
    - Return 0 on success
-5. Implement spsc_pop(struct spsc_queue *q, uint8_t *val):
+5. Implement int spsc_pop(struct spsc_queue *q, uint8_t *val):
    - Read read_idx with atomic_get
    - Check if empty: read_idx == write_idx (return -1 if empty)
    - Read val from buf[read_idx & (SIZE-1)]
    - Advance read_idx with atomic_set
    - Return 0 on success
-6. In main(): demonstrate push and pop, print results with printk
+6. Define one global queue, `struct spsc_queue spsc_q;` (not `static`; zero-initialised means empty)
+7. In main(): demonstrate push and pop on a local queue, print results with printk
+
+spsc_push() and spsc_pop() must not be `static`: the grader's tests call them on `spsc_q`, from an ISR (producer) and a thread (consumer).
 
 Constraints:
 - NO k_mutex, NO k_sem, NO k_spin_lock — this is lock-free
