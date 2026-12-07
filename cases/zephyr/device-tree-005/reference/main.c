@@ -1,3 +1,10 @@
+/ {
+    zephyr,user {
+        ctrl-gpios = <&gpio0 4 GPIO_ACTIVE_HIGH>,
+                     <&gpio0 5 GPIO_ACTIVE_LOW>;
+    };
+};
+
 &i2c0 {
     status = "okay";
 
@@ -8,27 +15,15 @@
     };
 };
 
-&spi0 {
+&spi1 {
     status = "okay";
 
-    flash0: w25q256@0 {
+    ext_flash: flash@0 {
         compatible = "jedec,spi-nor";
         reg = <0>;
         spi-max-frequency = <8000000>;
-        size = <0x200000>;
+        /* jedec,spi-nor "size" is in bits: 2 MiB = 16 Mbit */
+        size = <0x1000000>;
         status = "okay";
-    };
-};
-
-&gpio0 {
-    status = "okay";
-
-    named-gpios {
-        output-pin {
-            gpios = <&gpio0 4 GPIO_ACTIVE_HIGH>;
-        };
-        input-pin {
-            gpios = <&gpio0 5 GPIO_ACTIVE_LOW>;
-        };
     };
 };

@@ -1,7 +1,9 @@
-Write a Zephyr Device Tree overlay that configures three peripherals on a single board:
+Write a Zephyr Device Tree overlay that describes three additions to the board:
 
-1. Enable i2c0 (status = "okay") and add a BME680 environmental sensor child node at I2C address 0x77 (compatible "bosch,bme680", status "okay").
-2. Enable spi0 (status = "okay") and add a SPI NOR flash child node at chip select 0 (compatible "jedec,spi-nor", reg = <0>, spi-max-frequency = <8000000>, size = <0x200000>, status "okay").
-3. Enable gpio0 (status = "okay") and add a named-gpios property referencing two GPIO pins: gpio0 pin 4 (active high, output) and gpio0 pin 5 (active low, input).
+1. A BME680 environmental sensor (compatible "bosch,bme680") at I2C address 0x77 on i2c0.
+2. A 2 MiB (16 Mbit) SPI NOR flash (compatible "jedec,spi-nor") on spi1, chip select 0, running at up to 8 MHz.
+3. Two GPIO lines that the application drives and reads itself, with no driver bound to them: P0.04 (active high) and P0.05 (active low). Expose both to the application as a single property named ctrl-gpios.
+
+Enable every bus you use (status "okay").
 
 Output ONLY the Device Tree overlay (.overlay file content).

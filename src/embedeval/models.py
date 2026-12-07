@@ -156,6 +156,17 @@ class KconfigCheckSpec(BaseModel):
     )
 
 
+class DevicetreeCheckSpec(BaseModel):
+    """L1 for devicetree-overlay cases: merge the output into a real board.
+
+    The overlay is judged by Zephyr's devicetree tooling and bindings (see
+    :mod:`embedeval.devicetree_check`) instead of being compared to a reference.
+    The prompt must name the same board: node labels are board-specific.
+    """
+
+    board: str = Field(description="Board whose devicetree the overlay extends")
+
+
 class CaseMetadata(BaseModel):
     """Metadata for an evaluation case.
 
@@ -168,6 +179,8 @@ class CaseMetadata(BaseModel):
     - l2_skip: Skip L2 runtime (peripheral unavailable on native_sim)
     - kconfig_check: the output is a Kconfig fragment; L1 configures a stub
       app with it and fails on symbols Zephyr's Kconfig rejects
+    - devicetree_check: the output is a devicetree overlay; L1 merges it into
+      the named board's devicetree and fails on anything the bindings reject
     """
 
     id: str
@@ -199,6 +212,10 @@ class CaseMetadata(BaseModel):
     kconfig_check: KconfigCheckSpec | None = Field(
         default=None,
         description="Verify the output as a Kconfig fragment (L1)",
+    )
+    devicetree_check: DevicetreeCheckSpec | None = Field(
+        default=None,
+        description="Verify the output as a devicetree overlay (L1)",
     )
 
 

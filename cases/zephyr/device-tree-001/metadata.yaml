@@ -1,7 +1,7 @@
 id: device-tree-001
 category: device-tree
 difficulty: medium
-title: I2C Sensor Node with Interrupt GPIO Overlay
+title: I2C Pressure Sensor Node with Interrupt GPIO Overlay
 description: Write a Device Tree overlay adding an I2C sensor node with interrupt GPIO
 tags:
 - zephyr
@@ -18,3 +18,5 @@ tier: core
 reasoning_types:
 - rule_application
 - api_recall
+devicetree_check:
+  board: nrf52840dk/nrf52840

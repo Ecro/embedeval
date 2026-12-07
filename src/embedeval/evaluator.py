@@ -11,6 +11,7 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any
 
+from embedeval.devicetree_check import judge_devicetree, parse_devicetree_log
 from embedeval.kconfig_check import (
     MCUBOOT_APP_DIR,
     KconfigDiagnostics,
@@ -21,6 +22,7 @@ from embedeval.models import (
     CaseCategory,
     CaseMetadata,
     CheckDetail,
+    DevicetreeCheckSpec,
     EvalResult,
     KconfigCheckSpec,
     LayerResult,
@@ -120,7 +122,7 @@ def evaluate(
         _get_build_mode() != "skip"
         and (case_dir / "CMakeLists.txt").is_file()
         and not _is_l1_skipped(case_dir)
-        and _kconfig_spec(case_dir) is None
+        and not _is_fragment_case(case_dir)
     ):
         build_dir = _prepare_build_dir(case_dir, generated_code)
 
@@ -333,6 +335,11 @@ def _run_compile_gate(
     kconfig_spec = _kconfig_spec(case_dir)
     if kconfig_spec is not None:
         return _run_kconfig_gate(generated_code, kconfig_spec, timeout, build_mode)
+    devicetree_spec = _devicetree_spec(case_dir)
+    if devicetree_spec is not None:
+        return _run_devicetree_gate(
+            generated_code, devicetree_spec, timeout, build_mode
+        )
 
     # Cases without CMakeLists.txt are not compilable (kconfig, device-tree, etc.)
     if not (case_dir / "CMakeLists.txt").is_file():
@@ -475,7 +482,7 @@ def _prepare_build_dir(case_dir: Path, generated_code: str) -> Path:
 _STUB_CMAKELISTS = (
     "cmake_minimum_required(VERSION 3.20.0)\n"
     "find_package(Zephyr REQUIRED HINTS $ENV{ZEPHYR_BASE})\n"
-    "project(kconfig_stub)\n"
+    "project(fragment_stub)\n"
     "target_sources(app PRIVATE src/main.c)\n"
 )
 
@@ -484,6 +491,46 @@ def _kconfig_spec(case_dir: Path) -> KconfigCheckSpec | None:
     """The case's ``kconfig_check`` spec, or None for ordinary cases."""
     meta = _load_case_meta(case_dir)
     return meta.kconfig_check if meta is not None else None
+
+
+def _devicetree_spec(case_dir: Path) -> DevicetreeCheckSpec | None:
+    """The case's ``devicetree_check`` spec, or None for ordinary cases."""
+    meta = _load_case_meta(case_dir)
+    return meta.devicetree_check if meta is not None else None
+
+
+def _is_fragment_case(case_dir: Path) -> bool:
+    """The output is a Kconfig fragment or devicetree overlay, not a program."""
+    return _kconfig_spec(case_dir) is not None or _devicetree_spec(case_dir) is not None
+
+
+def _fragment_env_skipped(kind: str, build_mode: str) -> LayerResult:
+    """L1 result when a fragment check cannot run without Docker."""
+    return LayerResult(
+        layer=1,
+        name="compile_gate",
+        passed=True,
+        details=[
+            CheckDetail(
+                check_name="build_env",
+                passed=True,
+                expected="EMBEDEVAL_ENABLE_BUILD=docker",
+                actual=f"skipped ({kind} check needs docker; mode {build_mode})",
+                check_type="environment",
+            )
+        ],
+        error=None,
+        duration_seconds=0.0,
+    )
+
+
+def _make_stub_workspace(prefix: str) -> Path:
+    """A minimal Zephyr application to configure fragments against."""
+    workspace = Path(tempfile.mkdtemp(prefix=prefix))
+    (workspace / "src").mkdir()
+    (workspace / "CMakeLists.txt").write_text(_STUB_CMAKELISTS)
+    (workspace / "src" / "main.c").write_text("int main(void) { return 0; }\n")
+    return workspace
 
 
 def _configure_fragment_docker(
@@ -535,29 +582,11 @@ def _run_kconfig_gate(
     then applies :func:`embedeval.kconfig_check.judge`.
     """
     if build_mode != "docker":
-        return LayerResult(
-            layer=1,
-            name="compile_gate",
-            passed=True,
-            details=[
-                CheckDetail(
-                    check_name="build_env",
-                    passed=True,
-                    expected="EMBEDEVAL_ENABLE_BUILD=docker",
-                    actual=f"skipped (Kconfig check needs docker; mode {build_mode})",
-                    check_type="environment",
-                )
-            ],
-            error=None,
-            duration_seconds=0.0,
-        )
+        return _fragment_env_skipped("Kconfig", build_mode)
 
     start = time.monotonic()
-    workspace = Path(tempfile.mkdtemp(prefix="embedeval_kconfig_"))
+    workspace = _make_stub_workspace("embedeval_kconfig_")
     try:
-        (workspace / "src").mkdir()
-        (workspace / "CMakeLists.txt").write_text(_STUB_CMAKELISTS)
-        (workspace / "src" / "main.c").write_text("int main(void) { return 0; }\n")
         (workspace / "prj.conf").write_text(generated_code)
         (workspace / "frag.conf").write_text(generated_code)
 
@@ -601,6 +630,61 @@ def _run_kconfig_gate(
                 check_name="kconfig_fragment_valid",
                 passed=passed,
                 expected="each assigned symbol exists, is settable, takes its value",
+                actual="valid" if passed else "; ".join(problems)[:500],
+                check_type="compile",
+            )
+        ],
+        error="\n".join(problems)[:4000] if problems else None,
+        duration_seconds=time.monotonic() - start,
+    )
+
+
+def _run_devicetree_gate(
+    generated_code: str,
+    spec: DevicetreeCheckSpec,
+    timeout: float,
+    build_mode: str,
+) -> LayerResult:
+    """Layer 1 for devicetree-overlay cases: let Zephyr's devicetree judge it.
+
+    Configures a stub application with the output as ``app.overlay`` on the
+    case's board. The overlay is merged into the board devicetree and checked
+    against the bindings; see :mod:`embedeval.devicetree_check`.
+    """
+    if build_mode != "docker":
+        return _fragment_env_skipped("Devicetree", build_mode)
+
+    start = time.monotonic()
+    workspace = _make_stub_workspace("embedeval_dt_")
+    try:
+        (workspace / "prj.conf").write_text("")
+        (workspace / "app.overlay").write_text(generated_code)
+        log = _configure_fragment_docker(
+            workspace, spec.board, "/workspace", [], timeout
+        )
+    except subprocess.TimeoutExpired:
+        return LayerResult(
+            layer=1,
+            name="compile_gate",
+            passed=False,
+            details=[],
+            error=f"Devicetree configure timed out after {timeout}s",
+            duration_seconds=timeout,
+        )
+    finally:
+        shutil.rmtree(workspace, ignore_errors=True)
+
+    problems = judge_devicetree(parse_devicetree_log(log))
+    passed = not problems
+    return LayerResult(
+        layer=1,
+        name="compile_gate",
+        passed=passed,
+        details=[
+            CheckDetail(
+                check_name="devicetree_overlay_valid",
+                passed=passed,
+                expected=f"overlay merges into {spec.board} and satisfies its bindings",
                 actual="valid" if passed else "; ".join(problems)[:500],
                 check_type="compile",
             )
@@ -764,7 +848,7 @@ def _run_runtime(
     native_sim and QEMU (`qemu_*`) boards execute; hardware targets
     (nrf52840dk, etc.) are skipped since they need physical hardware.
     """
-    if _kconfig_spec(case_dir) is not None:
+    if _is_fragment_case(case_dir):
         return LayerResult(
             layer=2,
             name="runtime_execution",
@@ -774,7 +858,7 @@ def _run_runtime(
                     check_name="build_env",
                     passed=True,
                     expected="an executable build",
-                    actual="skipped (Kconfig fragment: nothing to run)",
+                    actual="skipped (configuration fragment: nothing to run)",
                     check_type="environment",
                 )
             ],

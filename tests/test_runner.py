@@ -3,9 +3,10 @@
 from pathlib import Path
 from unittest.mock import patch
 
+import pytest
 import yaml
 
-from embedeval.models import CaseCategory, DifficultyTier, EvalPlatform
+from embedeval.models import CaseCategory, CaseMetadata, DifficultyTier
 from embedeval.runner import (
     Filters,
     _inject_board_target,
@@ -418,6 +419,58 @@ class TestMetadataNewFields:
         assert meta is not None
         result = _inject_board_target("Write kconfig.", meta)
         assert "Target board: native_sim" in result
+
+    @staticmethod
+    def _meta(tmp_path: Path, **extra: object) -> CaseMetadata:
+        case_dir = tmp_path / "x-001"
+        case_dir.mkdir()
+        metadata = {
+            "id": "x-001",
+            "category": "kconfig",
+            "difficulty": "easy",
+            "title": "t",
+            "description": "d",
+            "tags": [],
+            "platform": "native_sim",
+            "sdk": "zephyr",
+            "estimated_tokens": 100,
+            "sdk_version": "4.1.0",
+            **extra,
+        }
+        (case_dir / "metadata.yaml").write_text(yaml.dump(metadata), encoding="utf-8")
+        meta = load_case_metadata(case_dir)
+        assert meta is not None
+        return meta
+
+    def test_inject_board_target_kconfig_board(self, tmp_path: Path) -> None:
+        meta = self._meta(tmp_path, kconfig_check={"board": "nucleo_f429zi"})
+        result = _inject_board_target("Write a fragment.", meta)
+        assert result.endswith("Target board: nucleo_f429zi\n")
+
+    def test_inject_board_target_devicetree_board(self, tmp_path: Path) -> None:
+        meta = self._meta(
+            tmp_path,
+            category="device-tree",
+            devicetree_check={"board": "nucleo_g474re"},
+        )
+        assert "Target board: nucleo_g474re" in _inject_board_target("Overlay.", meta)
+
+    def test_inject_board_target_build_board_wins(self, tmp_path: Path) -> None:
+        meta = self._meta(
+            tmp_path,
+            build_board="qemu_x86",
+            kconfig_check={"board": "nrf52840dk/nrf52840"},
+        )
+        assert "Target board: qemu_x86" in _inject_board_target("P.", meta)
+
+    @pytest.mark.parametrize(
+        "sdk", ["embedded-linux", "esp-idf", "stm32-hal", "freertos"]
+    )
+    def test_inject_board_target_skips_non_zephyr(
+        self, tmp_path: Path, sdk: str
+    ) -> None:
+        meta = self._meta(tmp_path, sdk=sdk, category="linux-driver")
+        assert _inject_board_target("Write a driver.", meta) == "Write a driver."
 
     def test_defaults_when_fields_absent(self, tmp_path: Path) -> None:
         case_dir = _create_case(tmp_path, "kconfig-001")

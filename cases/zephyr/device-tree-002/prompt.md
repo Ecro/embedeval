@@ -1,3 +1,3 @@
-Write a Zephyr Device Tree overlay that adds a SPI NOR flash node (compatible "jedec,spi-nor") on the spi0 bus. The flash uses chip select 0 (reg = <0>), a maximum SPI frequency of 1MHz (spi-max-frequency = <1000000>), and a size of 1MB (size = <0x100000>). Set status = "okay" on both the flash node and the spi0 bus.
+Write a Zephyr Device Tree overlay that adds an external SPI NOR flash (compatible "jedec,spi-nor") on the spi1 bus. The flash is on chip select 0, runs at up to 1 MHz, and is a 1 MiB (8 Mbit) part. Enable both the flash node and the spi1 bus (status "okay").
 
 Output ONLY the Device Tree overlay (.overlay file content).

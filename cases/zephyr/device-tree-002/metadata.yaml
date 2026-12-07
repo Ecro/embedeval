@@ -18,3 +18,5 @@ tier: core
 reasoning_types:
 - rule_application
 - api_recall
+devicetree_check:
+  board: nrf52840dk/nrf52840

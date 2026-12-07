@@ -163,13 +163,55 @@ security-001은 `psa_import_key failed`를 출력해도 L2를 통과한다. 3단
 | sensor-driver-002 | 온도 data-ready 트리거 — 트리거를 지원하는 온도 센서 에뮬레이터 없음 |
 | power-mgmt-004/005 | PM 액션 콜백을 정의만 하고 어떤 장치에도 붙이지 않음 (프롬프트 설계 결함) |
 | power-mgmt-008 | `pm_state_force` — nRF52840에 `HAS_PM` 없음 |
-| memory-opt-002/006/008 | 출력이 Kconfig 조각인데 `src/main.c`로 빌드됨 → 2c |
+| memory-opt-006 | 출력이 Kconfig 줄과 C 코드를 한 파일에 섞는 형식이라 그대로는 빌드할 수 없음 (출력 형식 재설계 필요; 002/008은 2c에서 `kconfig_check`로 전환) |
 
-**2c (다음): Kconfig 조각 빌드 검증.** Zephyr는 정의되지 않은 심볼에 값을 주면
-`Aborting due to Kconfig warnings`로 빌드를 멈춘다(확인함). 모델 출력을 `prj.conf`로 넣고
-빈 `main()`으로 빌드하면 kconfig 8건, memory-opt-002/008, boot 조각 등에서 환각 심볼을
-실제로 잡을 수 있다(현재 전부 A). 의존성 미충족("assigned 'y' but got 'n'")은 경고뿐이라
-별도 판정이 필요하다.
+**2c. Kconfig 조각을 실제 Kconfig로 판정 (A→C, 완료)**
+
+- 평가기: `kconfig_check` 메타데이터가 있는 케이스는 L1에서 빈 앱을 모델 출력 `prj.conf`로
+  configure하고(`west build --cmake-only`, `mcuboot: true`면 MCUboot도 함께), Kconfig 경고를
+  파싱해 판정한다(`src/embedeval/kconfig_check.py`). 실패 조건은 다섯 가지다.
+  - 어느 트리에도 없는 심볼
+  - 프롬프트 없는(사용자가 설정할 수 없는) 심볼
+  - choice에서 진 값
+  - 형식이 깨진 줄
+  - 의존성 미충족으로 값이 안 먹은 대입. 단 보드·DT가 채워야 하는 의존성(`DT_HAS_*`,
+    `HAS_*`, `SOC_*`…)은 면제한다.
+- 참조 21건 중 12건이 틀려 있었다. 없는 심볼(`SPI_DMA`, `BT_COEX`, `IMGMGR_VERBOSE_ERR`,
+  `BOOT_IMAGE_NUMBER`), nRF Connect SDK 전용 심볼, 숨은 심볼(`BOOT_ENCRYPT_RSA`), 조용히
+  무시되던 대입이 섞여 있었고, 모든 모델이 같은 실수를 반복해 kconfig·boot가 4모델 모두
+  ~100%였다.
+- 케이스: public 18건 + private 4건에 `kconfig_check`. 참조만 고친 4건, 프롬프트까지 고친
+  6건(재생성). private boot-009·kconfig-010은 NCS 전용이라 `l1_skip`(재설계 대상).
+
+**2d. DT overlay를 실제 보드 devicetree로 판정 (A→C, 완료)**
+
+- 평가기: `devicetree_check: {board}` 케이스는 L1에서 빈 앱에 모델 출력을 `app.overlay`로
+  넣고 그 보드로 configure한다. `devicetree error`(문법, 없는 라벨·phandle, 중복 라벨,
+  바인딩 위반)가 나오거나 devicetree가 생성되지 않으면 실패한다
+  (`src/embedeval/devicetree_check.py`). 핀·DMA 요청 번호·클럭이 실제 하드웨어와 맞는지는
+  L3 체크가 본다.
+- 참조 10건 중 7건을 Zephyr가 거부했다.
+  - BME280에 `int-gpios` (BME280에는 인터럽트 핀이 없다)
+  - SoC 내장 플래시와 겹치는 `flash0` 라벨 (2건)
+  - 보드에 sleep 상태가 이미 있는데 `pinctrl-names = "default"`만
+  - 바인딩이 허용하지 않는 CAN 트랜시버 자식 노드
+  - 어느 한 보드에도 같이 없는 라벨 조합(`can0`, `dma0`, `uart0` + `&rcc`)
+  - 추가로 002는 `jedec,spi-nor`의 `size`를 바이트로 줬다(바인딩은 비트).
+- 케이스: overlay는 보드마다 다르므로 각 케이스가 보드를 정했다. 001·002·003·005·006·009·010은
+  nRF52840 DK, 004·007·008은 NUCLEO-G474RE. 7건은 프롬프트·참조·체크를 다시 썼고
+  (BMP388 + 인터럽트, spi1 NOR 크기 비트 단위, `zephyr,user` GPIO, uart0 핀 이동 + sleep
+  상태, FDCAN1 + MCP2562FD `phys`, USART1 HSI16 커널 클럭, USART1 DMAMUX 요청 24/25),
+  003·009·010은 보드만 붙였다. 다시 쓴 체크마다 결함을 심은 negatives를 붙였다.
+- `check_utils`에 overlay 헬퍼를 추가했다(`dt_node_bodies`, `dt_iter_nodes`,
+  `dt_property_cells`, `dt_int`, `dt_node_status_okay`).
+
+**프롬프트의 보드 줄 (2d에서 발견).** `runner._inject_board_target`이 `build_board`가 없는
+모든 케이스에 `Target board: native_sim`을 붙이고 있었다. 리눅스·ESP-IDF·STM32 HAL·FreeRTOS
+75건과 STM32·nRF 보드로 판정하는 Kconfig·DT 조각 전부에 해당했다. 이제는 다음처럼 정한다.
+- Zephyr 케이스: `build_board`, 없으면 조각 체크의 보드, 그것도 없으면 `native_sim`
+- 그 외 SDK: 보드 줄을 붙이지 않는다
+
+이 때문에 프롬프트가 바뀐 106건(private 포함)은 Sonnet 5.5로 3회씩 다시 생성했다.
 
 ### 3단계 — L2를 숨겨진 Ztest 하네스로
 

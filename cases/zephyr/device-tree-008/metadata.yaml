@@ -1,8 +1,8 @@
 id: device-tree-008
 category: device-tree
 difficulty: hard
-title: DMA Channel Assignment in Device Tree
-description: Write a Device Tree overlay assigning DMA channels to UART via dmas and dma-names properties
+title: USART DMA Channel Assignment Overlay
+description: Write a Device Tree overlay assigning DMAMUX channels and request lines to USART1 TX and RX on an STM32G4 board
 tags:
 - zephyr
 - device-tree
@@ -18,3 +18,5 @@ tier: challenge
 reasoning_types:
 - rule_application
 - api_recall
+devicetree_check:
+  board: nucleo_g474re

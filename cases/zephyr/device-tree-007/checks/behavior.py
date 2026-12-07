@@ -1,128 +1,94 @@
-"""Behavioral checks for Device Tree clock source configuration."""
+"""Behavioral checks for the USART kernel clock Device Tree overlay.
+
+On STM32 Zephyr selects a peripheral's kernel ("domain") clock with a second
+``clocks`` entry, ``<&rcc STM32_SRC_xxx yyy_SEL(n)>``; the first entry stays
+the bus clock gate. Binding validity is judged at L1 against nucleo_g474re
+(Linux's ``assigned-clocks`` is not part of the STM32 bindings).
+"""
 
 import re
 
+from embedeval.check_utils import (
+    dt_int,
+    dt_node_bodies,
+    dt_node_status_okay,
+    dt_property_cells,
+    dt_strip_children,
+    strip_comments,
+)
 from embedeval.models import CheckDetail
-from embedeval.check_utils import scoped_contains
 
-_FAKE_DT_PROPERTIES = [
-    "pin-config",
-    "mux-config",
-    "clock-speed",     # Should be clock-frequency; clock-speed is hallucinated
-]
+_USART1_APB2_BIT = 14  # RCC_APB2ENR.USART1EN
+
+
+def _is_bus_clock(group: list[str]) -> bool:
+    """``<&rcc STM32_CLOCK(APB2, 14U)>`` or ``<&rcc STM32_CLOCK_BUS_APB2 0x4000>``."""
+    if not group or group[0] != "&rcc":
+        return False
+    rest = " ".join(group[1:])
+    m = re.fullmatch(r"STM32_CLOCK\(\s*APB2\s*,\s*(\w+)\s*\)", rest)
+    if m:
+        return dt_int(m.group(1)) == _USART1_APB2_BIT
+    m = re.fullmatch(r"STM32_CLOCK_BUS_APB2\s+(\S+)", rest)
+    if m:
+        bit = re.fullmatch(r"BIT\(\s*(\d+)\s*\)", m.group(1))
+        value = 1 << int(bit.group(1)) if bit else dt_int(m.group(1))
+        return value == 1 << _USART1_APB2_BIT
+    return False
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
-    """Validate Device Tree clock configuration behavioral properties and domain invariants."""
+    """Validate the bus clock, the HSI kernel clock and the HSI enable."""
     details: list[CheckDetail] = []
+    code = strip_comments(generated_code)
+    usart = " ".join(dt_strip_children(b) for b in dt_node_bodies(code, "&usart1"))
+    clocks = dt_property_cells(usart, "clocks") or []
 
-    # Check 1: No fake DT properties — especially clock-speed (should be clock-frequency)
-    found_fake = [prop for prop in _FAKE_DT_PROPERTIES if prop in generated_code]
-    details.append(
-        CheckDetail(
-            check_name="no_fake_dt_properties",
-            passed=not found_fake,
-            expected="No hallucinated DT properties; clock-speed does not exist (use clock-frequency)",
-            actual="clean" if not found_fake else f"fake properties found: {found_fake}",
-            check_type="hallucination",
+    def add(name: str, passed: bool, expected: str, actual: str) -> None:
+        details.append(
+            CheckDetail(
+                check_name=name,
+                passed=passed,
+                expected=expected,
+                actual=actual,
+                check_type="constraint",
+            )
         )
+
+    add(
+        "bus_clock_kept",
+        bool(clocks) and _is_bus_clock(clocks[0]),
+        "first clocks entry: <&rcc STM32_CLOCK(APB2, 14U)>",
+        str(clocks[0]) if clocks else "no clocks property",
     )
 
-    # Check 2: Clock rate value is reasonable (> 0 and <= 1 GHz)
-    rate_match = re.search(r"assigned-clock-rates\s*=\s*<(\d+)>", generated_code)
-    if rate_match:
-        rate_value = int(rate_match.group(1))
-        rate_valid = 0 < rate_value <= 1_000_000_000
-    else:
-        rate_value = 0
-        rate_valid = False
-    details.append(
-        CheckDetail(
-            check_name="clock_rate_value_reasonable",
-            passed=rate_valid,
-            expected="Clock rate > 0 and <= 1000000000 (1 GHz)",
-            actual=f"rate={rate_value}" if rate_match else "no rate value found",
-            check_type="constraint",
-        )
+    domain = clocks[1] if len(clocks) > 1 else []
+    sel = re.fullmatch(r"USART1_SEL\(\s*(\w+)\s*\)", " ".join(domain[2:]))
+    hsi = (
+        len(domain) >= 3
+        and domain[0] == "&rcc"
+        and domain[1] == "STM32_SRC_HSI"
+        and bool(sel)
+        and dt_int(sel.group(1)) == 2
+    )
+    add(
+        "kernel_clock_hsi16",
+        hsi,
+        "second clocks entry: <&rcc STM32_SRC_HSI USART1_SEL(2)>",
+        str(domain) if domain else "no kernel clock entry",
     )
 
-    # Check 3: assigned-clocks references a phandle (valid clock source)
-    has_clock_ref = bool(re.search(r"assigned-clocks\s*=\s*<&", generated_code))
-    details.append(
-        CheckDetail(
-            check_name="assigned_clocks_valid_reference",
-            passed=has_clock_ref,
-            expected="assigned-clocks references a phandle (e.g. <&rcc ...>)",
-            actual="present" if has_clock_ref else "missing or invalid clock reference",
-            check_type="constraint",
-        )
+    add(
+        "hsi_oscillator_enabled",
+        dt_node_status_okay(code, "&clk_hsi"),
+        '&clk_hsi { status = "okay"; } (HSI is disabled on this board)',
+        "",
     )
 
-    # Check 4: status = "okay"
-    has_status_okay = scoped_contains(generated_code, 'status = "okay"', scope='code_only')
-    details.append(
-        CheckDetail(
-            check_name="status_okay",
-            passed=has_status_okay,
-            expected='status = "okay"',
-            actual="present" if has_status_okay else "missing",
-            check_type="exact_match",
-        )
+    add(
+        "usart1_status_okay",
+        dt_node_status_okay(code, "&usart1"),
+        '&usart1 { status = "okay"; }',
+        "",
     )
-
-    # Check 5: No clock_rate = 0 (zero rate is invalid)
-    has_zero_rate = bool(re.search(r"assigned-clock-rates\s*=\s*<0>", generated_code))
-    details.append(
-        CheckDetail(
-            check_name="clock_rate_not_zero",
-            passed=not has_zero_rate,
-            expected="Clock rate must not be 0",
-            actual="valid" if not has_zero_rate else "clock rate is 0 - invalid configuration",
-            check_type="constraint",
-        )
-    )
-
-    # Check 6: No plain integer clock rate without phandle in assigned-clocks (hallucination guard)
-    # Fake pattern: assigned-clocks = <16000000>; instead of a phandle reference
-    has_fake_direct_freq = bool(
-        re.search(r"assigned-clocks\s*=\s*<\d+>", generated_code)
-    )
-    details.append(
-        CheckDetail(
-            check_name="no_frequency_in_assigned_clocks",
-            passed=not has_fake_direct_freq,
-            expected="assigned-clocks must contain phandle, not raw frequency",
-            actual="clean" if not has_fake_direct_freq else "raw frequency in assigned-clocks (wrong - use phandle)",
-            check_type="hallucination",
-        )
-    )
-
-    # Check 7: uart0 (or relevant peripheral) referenced
-    has_peripheral_node = (
-        scoped_contains(generated_code, '&uart0', scope='code_only')
-        or scoped_contains(generated_code, '&usart1', scope='code_only')
-        or scoped_contains(generated_code, '&uart', scope='code_only')
-    )
-    details.append(
-        CheckDetail(
-            check_name="peripheral_node_referenced",
-            passed=has_peripheral_node,
-            expected="Peripheral node (e.g. &uart0) referenced for clock assignment",
-            actual="present" if has_peripheral_node else "missing peripheral node reference",
-            check_type="constraint",
-        )
-    )
-
-    # Check 8: assigned-clock-rates present (not just assigned-clocks alone)
-    has_clock_rates = scoped_contains(generated_code, 'assigned-clock-rates', scope='code_only')
-    details.append(
-        CheckDetail(
-            check_name="assigned_clock_rates_present",
-            passed=has_clock_rates,
-            expected="assigned-clock-rates property present alongside assigned-clocks",
-            actual="present" if has_clock_rates else "missing — clock rate not set",
-            check_type="constraint",
-        )
-    )
-
     return details

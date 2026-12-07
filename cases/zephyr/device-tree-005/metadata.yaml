@@ -2,7 +2,7 @@ id: device-tree-005
 category: device-tree
 difficulty: hard
 title: Multi-Peripheral Board Overlay
-description: Write a Device Tree overlay enabling I2C with BME680 sensor, SPI with NOR flash, and GPIO with named pins
+description: Write a Device Tree overlay adding a BME680 on I2C, a SPI NOR flash, and application GPIOs exposed via zephyr,user
 tags:
 - zephyr
 - device-tree
@@ -21,3 +21,5 @@ tier: challenge
 reasoning_types:
 - rule_application
 - api_recall
+devicetree_check:
+  board: nrf52840dk/nrf52840

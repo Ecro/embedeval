@@ -1,11 +1,12 @@
-&spi0 {
+&spi1 {
     status = "okay";
 
-    flash0: w25q128@0 {
+    ext_flash: flash@0 {
         compatible = "jedec,spi-nor";
         reg = <0>;
         spi-max-frequency = <1000000>;
-        size = <0x100000>;
+        /* jedec,spi-nor "size" is in bits: 1 MiB = 8 Mbit */
+        size = <0x800000>;
         status = "okay";
     };
 };

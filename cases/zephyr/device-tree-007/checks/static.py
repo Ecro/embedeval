@@ -1,61 +1,32 @@
-"""Static analysis checks for Device Tree clock configuration overlay."""
+"""Static checks for the USART kernel clock Device Tree overlay."""
 
+from embedeval.check_utils import dt_node_bodies, strip_comments
 from embedeval.models import CheckDetail
-from embedeval.check_utils import scoped_contains
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
-    """Validate Device Tree clock configuration syntax and structure."""
+    """Validate overlay structure: braces and an &usart1 block."""
     details: list[CheckDetail] = []
+    code = strip_comments(generated_code)
 
-    # Check 1: Braces balanced
-    open_count = generated_code.count("{")
-    close_count = generated_code.count("}")
-    braces_match = open_count == close_count and open_count > 0
+    opens, closes = code.count("{"), code.count("}")
     details.append(
         CheckDetail(
             check_name="braces_balanced",
-            passed=braces_match,
+            passed=opens == closes and opens > 0,
             expected="Matching opening/closing braces",
-            actual=f"open={open_count}, close={close_count}",
+            actual=f"open={opens}, close={closes}",
             check_type="syntax",
         )
     )
-
-    # Check 2: assigned-clocks property present
-    has_assigned_clocks = scoped_contains(generated_code, 'assigned-clocks', scope='code_only')
+    found = bool(dt_node_bodies(code, "&usart1"))
     details.append(
         CheckDetail(
-            check_name="assigned_clocks_present",
-            passed=has_assigned_clocks,
-            expected="assigned-clocks property present",
-            actual="present" if has_assigned_clocks else "missing",
-            check_type="exact_match",
+            check_name="usart1_node_referenced",
+            passed=found,
+            expected="&usart1 { ... }",
+            actual="present" if found else "missing",
+            check_type="constraint",
         )
     )
-
-    # Check 3: assigned-clock-rates property present
-    has_clock_rates = scoped_contains(generated_code, 'assigned-clock-rates', scope='code_only')
-    details.append(
-        CheckDetail(
-            check_name="assigned_clock_rates_present",
-            passed=has_clock_rates,
-            expected="assigned-clock-rates property present",
-            actual="present" if has_clock_rates else "missing",
-            check_type="exact_match",
-        )
-    )
-
-    # Check 4: status property present
-    has_status = scoped_contains(generated_code, 'status = "', scope='code_only')
-    details.append(
-        CheckDetail(
-            check_name="status_present",
-            passed=has_status,
-            expected='status = "..." property',
-            actual="present" if has_status else "missing",
-            check_type="exact_match",
-        )
-    )
-
     return details

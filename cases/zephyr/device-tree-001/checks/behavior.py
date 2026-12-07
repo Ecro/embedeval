@@ -3,7 +3,12 @@
 import re
 
 from embedeval.models import CheckDetail
-from embedeval.check_utils import scoped_contains
+from embedeval.check_utils import (
+    dt_int,
+    dt_property_cells,
+    scoped_contains,
+    strip_comments,
+)
 
 # Fake DT properties that LLMs commonly invent
 _FAKE_DT_PROPERTIES = [
@@ -63,19 +68,20 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     )
 
     # Check 3: Sensor node with correct compatible
-    has_bme280 = scoped_contains(generated_code, 'compatible = "bosch,bme280"', scope='code_only')
+    has_bmp388 = bool(re.search(r'compatible\s*=\s*"bosch,bmp388"', generated_code))
     details.append(
         CheckDetail(
             check_name="sensor_compatible",
-            passed=has_bme280,
-            expected='compatible = "bosch,bme280"',
-            actual="present" if has_bme280 else "missing or wrong",
+            passed=has_bmp388,
+            expected='compatible = "bosch,bmp388"',
+            actual="present" if has_bmp388 else "missing or wrong",
             check_type="exact_match",
         )
     )
 
     # Check 4: reg matches 0x76
-    has_reg_76 = scoped_contains(generated_code, 'reg = <0x76>', scope='code_only')
+    reg_cells = dt_property_cells(generated_code, "reg")
+    has_reg_76 = bool(reg_cells) and dt_int(reg_cells[0][0]) == 0x76
     details.append(
         CheckDetail(
             check_name="reg_address_0x76",
@@ -87,13 +93,15 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     )
 
     # Check 5: GPIO interrupt connected (int-gpios or interrupt-parent + interrupts)
-    gc = generated_code
-    has_int = "int-gpios" in gc or ("interrupt-parent" in gc and "interrupts" in gc)
+    int_cells = dt_property_cells(generated_code, "int-gpios") or []
+    has_int = any(
+        len(c) >= 3 and c[0] == "&gpio0" and dt_int(c[1]) == 15 for c in int_cells
+    )
     details.append(
         CheckDetail(
             check_name="interrupt_gpio_present",
             passed=has_int,
-            expected="int-gpios or interrupt-parent + interrupts properties present",
+            expected="int-gpios = <&gpio0 15 ...> (the binding's interrupt property)",
             actual="present" if has_int else "missing",
             check_type="exact_match",
         )
@@ -136,13 +144,15 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     )
 
     # Check 9: Node address format — sensor node uses @76 (node-name@addr format)
-    # LLM failure: uses bme280 { instead of bme280@76 {
-    has_at_addr = scoped_contains(generated_code, 'bme280@76', scope='code_only') or scoped_contains(generated_code, 'bme280@0x76', scope='code_only')
+    # LLM failure: uses bmp388 { instead of bmp388@76 {
+    # Any node name is fine (bmp388@76, pressure-sensor@76); the unit address
+    # must match reg.
+    has_at_addr = bool(re.search(r"[\w,-]+@76\s*\{", strip_comments(generated_code)))
     details.append(
         CheckDetail(
             check_name="node_at_address_format",
             passed=has_at_addr,
-            expected="Node name uses @76 address suffix (e.g. bme280@76)",
+            expected="Node name uses @76 unit address (e.g. bmp388@76)",
             actual="present" if has_at_addr else "missing — node name should include @address",
             check_type="constraint",
         )

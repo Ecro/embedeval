@@ -1,10 +1,15 @@
-&can0 {
-    status = "okay";
-    bus-speed = <125000>;
-    sample-point = <875>;
-
-    can_transceiver0: mcp2562fd {
-        compatible = "microchip,mcp2562fd";
-        status = "okay";
+/ {
+    transceiver0: can-phy0 {
+        compatible = "microchip,mcp2562fd", "can-transceiver-gpio";
+        standby-gpios = <&gpiob 4 GPIO_ACTIVE_HIGH>;
+        max-bitrate = <8000000>;
+        #phy-cells = <0>;
     };
+};
+
+&fdcan1 {
+    status = "okay";
+    bitrate = <125000>;
+    sample-point = <875>;
+    phys = <&transceiver0>;
 };

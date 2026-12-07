@@ -1,8 +1,8 @@
 id: device-tree-007
 category: device-tree
 difficulty: medium
-title: Clock Source Configuration
-description: Write a Device Tree overlay configuring a peripheral clock source using assigned-clocks and assigned-clock-rates
+title: USART Kernel Clock Source Overlay
+description: Write a Device Tree overlay selecting HSI16 as the USART1 kernel clock on an STM32G4 board
 tags:
 - zephyr
 - device-tree
@@ -18,3 +18,5 @@ tier: core
 reasoning_types:
 - rule_application
 - api_recall
+devicetree_check:
+  board: nucleo_g474re

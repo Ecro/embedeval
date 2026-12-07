@@ -1754,3 +1754,124 @@ def has_genl_family_struct(code: str) -> bool:
         return False
     body = m.group(1)
     return bool(re.search(r"\.(n_ops|ops|small_ops)\s*=", body))
+
+
+# ---------------------------------------------------------------------------
+# Devicetree overlay helpers (device-tree cases)
+# ---------------------------------------------------------------------------
+
+_DT_MACROS = {
+    "DT_SIZE_K": 1024,
+    "DT_SIZE_M": 1024 * 1024,
+    "DT_FREQ_K": 1000,
+    "DT_FREQ_M": 1000 * 1000,
+}
+_DT_EXPR_OK = re.compile(r"^[0-9a-fA-FxX\s()+*\-/<>|&uUlL]+$")
+
+
+def dt_int(expr: str) -> int | None:
+    """Evaluate one devicetree cell expression to an int.
+
+    Accepts decimal/hex literals, ``DT_SIZE_K/M()`` and ``DT_FREQ_K/M()``, and
+    simple arithmetic in parentheses (``(8 * 1024 * 1024)``). Returns None for
+    anything else (a label, an unknown macro).
+    """
+    text = expr.strip()
+    for name, factor in _DT_MACROS.items():
+        text = re.sub(rf"\b{name}\s*\(([^()]*)\)", rf"(({factor}) * (\1))", text)
+    text = re.sub(r"\b(0[xX][0-9a-fA-F]+|\d+)[uUlL]+\b", r"\1", text)
+    if not text or len(text) > 120 or "**" in text or not _DT_EXPR_OK.match(text):
+        return None
+    try:
+        value = eval(text, {"__builtins__": {}}, {})  # noqa: S307 - charset-checked
+    except Exception:
+        return None
+    return int(value) if isinstance(value, int | float) else None
+
+
+def dt_node_bodies(code: str, ref: str) -> list[str]:
+    """Bodies of every block that opens ``ref`` in an overlay.
+
+    ``ref`` is a label reference (``&spi1``) or a node name, with or without a
+    unit address (``zephyr,user``, ``flash@0``). Comments are stripped first.
+    Nested blocks are included in each body.
+    """
+    text = strip_comments(code)
+    if ref.startswith("&"):
+        pattern = rf"&{re.escape(ref[1:])}\s*\{{"
+    else:
+        pattern = rf"(?:^|[\s;{{]){re.escape(ref)}(?:@[0-9a-fA-Fx]+)?\s*\{{"
+    bodies = []
+    for m in re.finditer(pattern, text, re.MULTILINE):
+        open_brace = m.end() - 1
+        end = _brace_span(text, open_brace)
+        bodies.append(text[open_brace + 1 : end])
+    return bodies
+
+
+def dt_property_cells(text: str, prop: str) -> list[list[str]] | None:
+    """The ``<...>`` groups of ``prop = <a b>, <c d>;`` split into cells.
+
+    Parenthesised expressions stay one cell. Returns None if the property is
+    absent. Only the first assignment of ``prop`` in ``text`` is read.
+    """
+    m = re.search(
+        rf"(?<![\w-]){re.escape(prop)}\s*=\s*((?:<[^>;]*>\s*,?\s*)+);",
+        strip_comments(text),
+    )
+    if not m:
+        return None
+    groups = []
+    for group in re.findall(r"<([^>]*)>", m.group(1)):
+        cells = re.findall(r"\w*\([^()]*(?:\([^()]*\)[^()]*)*\)|[^\s()]+", group)
+        groups.append(cells)
+    return groups
+
+
+def dt_string_values(text: str, prop: str) -> list[str] | None:
+    """The strings of ``prop = "a", "b";``; None if the property is absent."""
+    m = re.search(
+        rf'(?<![\w-]){re.escape(prop)}\s*=\s*((?:"[^"]*"\s*,?\s*)+);',
+        strip_comments(text),
+    )
+    if not m:
+        return None
+    return re.findall(r'"([^"]*)"', m.group(1))
+
+
+def dt_strip_children(body: str) -> str:
+    """A node body without its child nodes: only the node's own properties."""
+    out = body
+    while True:
+        m = re.search(r"[^;{}]*\{[^{}]*\}\s*;?", out)
+        if not m:
+            return out
+        out = out[: m.start()] + out[m.end() :]
+
+
+def dt_node_status_okay(code: str, ref: str) -> bool:
+    """``ref``'s own ``status = "okay"`` (not a child's) appears in the overlay."""
+    return any(
+        re.search(r'(?<![\w-])status\s*=\s*"okay"', dt_strip_children(body))
+        for body in dt_node_bodies(code, ref)
+    )
+
+
+_DT_NODE_OPEN = re.compile(
+    r"(?:(?P<label>[A-Za-z_]\w*)\s*:\s*)?(?P<name>&?[A-Za-z_/][\w,.+-]*(?:@[\w,]+)?)\s*\{"
+)
+
+
+def dt_iter_nodes(code: str) -> list[tuple[str | None, str, str]]:
+    """Every node opened in an overlay as ``(label, name, own_properties)``.
+
+    ``name`` keeps a unit address (``flash@0``) or a reference (``&spi1``);
+    the root node is ``/``. ``own_properties`` excludes child nodes.
+    """
+    text = strip_comments(code)
+    nodes = []
+    for m in _DT_NODE_OPEN.finditer(text):
+        open_brace = m.end() - 1
+        body = text[open_brace + 1 : _brace_span(text, open_brace)]
+        nodes.append((m.group("label"), m.group("name"), dt_strip_children(body)))
+    return nodes

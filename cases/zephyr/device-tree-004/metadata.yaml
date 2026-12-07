@@ -1,9 +1,9 @@
 id: device-tree-004
 category: device-tree
 difficulty: medium
-title: CAN Bus Controller Overlay
-description: Write a Device Tree overlay enabling the CAN controller with bus speed, sample point, and a transceiver child
-  node
+title: CAN Controller and Transceiver Overlay
+description: Write a Device Tree overlay configuring the FDCAN controller's bitrate and sample point and connecting a
+  GPIO-controlled CAN transceiver
 tags:
 - zephyr
 - device-tree
@@ -19,3 +19,5 @@ tier: core
 reasoning_types:
 - rule_application
 - api_recall
+devicetree_check:
+  board: nucleo_g474re

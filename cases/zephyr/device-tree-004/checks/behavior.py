@@ -1,131 +1,133 @@
-"""Behavioral checks for CAN bus controller Device Tree overlay."""
+"""Behavioral checks for the CAN controller + transceiver Device Tree overlay.
 
+Binding validity is judged at L1 by merging the overlay into the
+nucleo_g474re devicetree (a transceiver child of the controller must be named
+``can-transceiver`` and carry ``max-bitrate``; ``phys`` must resolve). These
+checks cover what the prompt asks for.
+"""
+
+import re
+
+from embedeval.check_utils import (
+    dt_int,
+    dt_iter_nodes,
+    dt_node_bodies,
+    dt_property_cells,
+    dt_strip_children,
+    dt_string_values,
+    strip_comments,
+)
 from embedeval.models import CheckDetail
-from embedeval.check_utils import scoped_contains
 
-_FAKE_DT_PROPERTIES = [
-    "pin-config",
-    "mux-config",
-    "clock-speed",
-]
+_FAKE_DT_PROPERTIES = ["pin-config", "mux-config", "clock-speed", "can-speed"]
+
+
+def _transceiver(code: str) -> tuple[str | None, str]:
+    """(label, own properties) of the node whose compatible lists the MCP2562FD."""
+    for label, _name, own in dt_iter_nodes(code):
+        if "microchip,mcp2562fd" in (dt_string_values(own, "compatible") or []):
+            return label, own
+    return None, ""
+
+
+def _int_prop(body: str, prop: str) -> int | None:
+    cells = dt_property_cells(body, prop)
+    return dt_int(cells[0][0]) if cells and cells[0] else None
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
-    """Validate CAN bus controller overlay behavioral properties."""
+    """Validate bitrate, sample point, transceiver wiring and its link."""
     details: list[CheckDetail] = []
+    code = strip_comments(generated_code)
+    ctrl = " ".join(dt_strip_children(b) for b in dt_node_bodies(code, "&fdcan1"))
+    label, xcvr = _transceiver(code)
 
-    # Check 1: No fake DT properties
-    found_fake = [prop for prop in _FAKE_DT_PROPERTIES if prop in generated_code]
+    found_fake = [p for p in _FAKE_DT_PROPERTIES if re.search(rf"\b{p}\s*=", code)]
     details.append(
         CheckDetail(
             check_name="no_fake_dt_properties",
             passed=not found_fake,
-            expected="No hallucinated DT properties (pin-config, mux-config, clock-speed)",
-            actual="clean" if not found_fake else f"fake properties found: {found_fake}",
+            expected="No hallucinated CAN properties",
+            actual="clean" if not found_fake else f"found: {found_fake}",
             check_type="hallucination",
         )
     )
 
-    # Check 2: can0 node enabled with status okay
-    has_can0 = scoped_contains(generated_code, '&can0', scope='code_only')
+    # bus-speed is the deprecated spelling of bitrate; Zephyr still honours it.
+    bitrate = _int_prop(ctrl, "bitrate")
+    if bitrate is None:
+        bitrate = _int_prop(ctrl, "bus-speed")
     details.append(
         CheckDetail(
-            check_name="can0_node_present",
-            passed=has_can0,
-            expected="&can0 node reference",
-            actual="present" if has_can0 else "missing",
+            check_name="bitrate_125k",
+            passed=bitrate == 125_000,
+            expected="bitrate = <125000> on &fdcan1",
+            actual=str(bitrate),
             check_type="exact_match",
         )
     )
 
-    # Check 3: status = "okay" on can0
-    has_status_okay = scoped_contains(generated_code, 'status = "okay"', scope='code_only')
-    details.append(
-        CheckDetail(
-            check_name="status_okay",
-            passed=has_status_okay,
-            expected='status = "okay"',
-            actual="present" if has_status_okay else "missing",
-            check_type="exact_match",
-        )
-    )
-
-    # Check 4: bus-speed = <125000> (AI failure: omits bus-speed entirely)
-    has_bus_speed = scoped_contains(generated_code, 'bus-speed = <125000>', scope='code_only')
-    details.append(
-        CheckDetail(
-            check_name="bus_speed_125kbps",
-            passed=has_bus_speed,
-            expected="bus-speed = <125000>",
-            actual="present" if has_bus_speed else "missing or wrong bus speed",
-            check_type="exact_match",
-        )
-    )
-
-    # Check 5: sample-point = <875> in permille (AI failure: uses 87 or 87.5 thinking it's percent)
-    has_sample_point = scoped_contains(generated_code, 'sample-point = <875>', scope='code_only')
+    sample_point = _int_prop(ctrl, "sample-point")
     details.append(
         CheckDetail(
             check_name="sample_point_875_permille",
-            passed=has_sample_point,
-            expected="sample-point = <875> (permille, i.e. 87.5%)",
-            actual="present" if has_sample_point else "missing or wrong value (check units: permille not percent)",
+            passed=sample_point == 875,
+            expected="sample-point = <875> (per mille)",
+            actual=str(sample_point),
             check_type="exact_match",
         )
     )
 
-    # Check 6: Transceiver child node with compatible string
-    has_transceiver_compatible = scoped_contains(generated_code, 'compatible = "microchip,mcp2562fd"', scope='code_only')
+    compat = dt_string_values(xcvr, "compatible") or []
+    gpio_driven = "can-transceiver-gpio" in compat
     details.append(
         CheckDetail(
-            check_name="transceiver_compatible",
-            passed=has_transceiver_compatible,
-            expected='compatible = "microchip,mcp2562fd"',
-            actual="present" if has_transceiver_compatible else "missing or wrong transceiver compatible",
-            check_type="exact_match",
-        )
-    )
-
-    # Check 7: Transceiver child node is nested inside can0 (not at root level)
-    lines = generated_code.splitlines()
-    in_can0 = False
-    transceiver_inside_can0 = False
-    depth = 0
-    can0_depth = -1
-    for line in lines:
-        depth += line.count("{") - line.count("}")
-        if "can0" in line and "{" in line:
-            in_can0 = True
-            can0_depth = depth
-        if in_can0 and "mcp2562fd" in line:
-            transceiver_inside_can0 = True
-        if in_can0 and depth < can0_depth:
-            in_can0 = False
-    details.append(
-        CheckDetail(
-            check_name="transceiver_nested_in_can0",
-            passed=transceiver_inside_can0,
-            expected="Transceiver child node nested inside can0 block",
-            actual="nested correctly" if transceiver_inside_can0 else "not nested inside can0",
+            check_name="transceiver_has_gpio_driver",
+            passed=gpio_driven,
+            expected='compatible also lists "can-transceiver-gpio" (the driver)',
+            actual=str(compat) if compat else "no transceiver node",
             check_type="constraint",
         )
     )
 
-    # Check 8: No fake interrupt-map without parent node
-    # LLM failure: adds interrupt-map property to CAN node (wrong — CAN doesn't use interrupt-map)
-    has_interrupt_map = scoped_contains(generated_code, 'interrupt-map', scope='code_only')
+    standby = dt_property_cells(xcvr, "standby-gpios") or []
+    ok_standby = (
+        len(standby) == 1
+        and len(standby[0]) >= 3
+        and standby[0][0] == "&gpiob"
+        and dt_int(standby[0][1]) == 4
+        and standby[0][2] == "GPIO_ACTIVE_HIGH"
+    )
     details.append(
         CheckDetail(
-            check_name="no_spurious_interrupt_map",
-            passed=not has_interrupt_map,
-            expected="interrupt-map should not be present in simple CAN controller overlay",
-            actual=(
-                "clean"
-                if not has_interrupt_map
-                else "interrupt-map found (hallucinated for simple CAN node)"
-            ),
-            check_type="hallucination",
+            check_name="standby_gpio_pb4_active_high",
+            passed=ok_standby,
+            expected="standby-gpios = <&gpiob 4 GPIO_ACTIVE_HIGH> (high = standby)",
+            actual=str(standby) if standby else "missing",
+            check_type="exact_match",
         )
     )
 
+    max_bitrate = _int_prop(xcvr, "max-bitrate")
+    details.append(
+        CheckDetail(
+            check_name="transceiver_max_bitrate_8m",
+            passed=max_bitrate == 8_000_000,
+            expected="max-bitrate = <8000000>",
+            actual=str(max_bitrate),
+            check_type="exact_match",
+        )
+    )
+
+    phys = dt_property_cells(ctrl, "phys") or []
+    linked = bool(label) and phys == [[f"&{label}"]]
+    details.append(
+        CheckDetail(
+            check_name="controller_phys_links_transceiver",
+            passed=linked,
+            expected="&fdcan1 { phys = <&<transceiver label>>; }",
+            actual=f"phys={phys}, transceiver label={label}",
+            check_type="constraint",
+        )
+    )
     return details

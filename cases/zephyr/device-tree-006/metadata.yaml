@@ -2,7 +2,7 @@ id: device-tree-006
 category: device-tree
 difficulty: hard
 title: Pinctrl Configuration for UART Pins
-description: Write a Device Tree overlay configuring pin control for UART pins using pinctrl-0 and pinctrl-names
+description: Write a Device Tree overlay moving uart0 to new pins with default and sleep pinctrl states
 tags:
 - zephyr
 - device-tree
@@ -18,3 +18,5 @@ tier: challenge
 reasoning_types:
 - rule_application
 - api_recall
+devicetree_check:
+  board: nrf52840dk/nrf52840

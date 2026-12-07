@@ -210,12 +210,35 @@ def _collect_context_files(case_dir: Path) -> list[str]:
     return [str(f) for f in sorted(context_dir.iterdir()) if f.is_file()]
 
 
+def _target_board(meta: CaseMetadata) -> str | None:
+    """The board a Zephyr case is built, configured or judged on.
+
+    ``build_board`` for programs; the ``kconfig_check``/``devicetree_check``
+    board for fragments (their L1 configures that board); ``native_sim``
+    otherwise. Non-Zephyr cases have no Zephyr board, so None.
+    """
+    if meta.sdk != "zephyr":
+        return None
+    if meta.build_board:
+        return meta.build_board
+    if meta.devicetree_check is not None:
+        return meta.devicetree_check.board
+    if meta.kconfig_check is not None:
+        return meta.kconfig_check.board
+    return "native_sim"
+
+
 def _inject_board_target(prompt: str, meta: CaseMetadata) -> str:
     """Inject build target board information into the prompt.
 
     Adds a target board line so the LLM knows which board to write code for.
+    Until 2026-12 every case got one, defaulting to ``native_sim`` — including
+    Linux/ESP-IDF/STM32 HAL cases and Kconfig fragments judged on nRF or STM32
+    boards, whose prompts it contradicted.
     """
-    board = meta.build_board or "native_sim"
+    board = _target_board(meta)
+    if board is None:
+        return prompt
     return prompt.rstrip() + "\n\nTarget board: " + board + "\n"
 
 

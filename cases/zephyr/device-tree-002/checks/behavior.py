@@ -1,119 +1,113 @@
-"""Behavioral checks for SPI NOR flash Device Tree overlay."""
+"""Behavioral checks for the SPI NOR flash Device Tree overlay.
 
+Binding validity (declared properties, label clashes such as reusing the
+SoC's ``flash0`` label) is judged at L1 by merging the overlay into the
+nrf52840dk devicetree. These checks cover what the prompt asks for.
+"""
+
+import re
+
+from embedeval.check_utils import (
+    dt_int,
+    dt_node_bodies,
+    dt_node_status_okay,
+    dt_property_cells,
+    strip_comments,
+)
 from embedeval.models import CheckDetail
-from embedeval.check_utils import scoped_contains
 
-_FAKE_DT_PROPERTIES = [
-    "pin-config",
-    "mux-config",
-    "clock-speed",
-]
+_FLASH_BITS = 8 * 1024 * 1024  # 1 MiB part; jedec,spi-nor "size" is in bits
+
+
+def _flash_body(code: str) -> str:
+    for body in dt_node_bodies(code, "&spi1"):
+        m = re.search(r'compatible\s*=\s*"jedec,spi-nor"', body)
+        if m:
+            return body
+    return ""
+
+
+def _int_prop(body: str, prop: str) -> int | None:
+    cells = dt_property_cells(body, prop)
+    return dt_int(cells[0][0]) if cells and cells[0] else None
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
-    """Validate SPI NOR flash overlay behavioral properties."""
+    """Validate the flash node's properties."""
     details: list[CheckDetail] = []
+    code = strip_comments(generated_code)
+    flash = _flash_body(code)
+    spi1 = " ".join(dt_node_bodies(code, "&spi1"))
 
-    # Check 1: No fake DT properties
-    found_fake = [prop for prop in _FAKE_DT_PROPERTIES if prop in generated_code]
+    spi1_okay = dt_node_status_okay(code, "&spi1")
     details.append(
         CheckDetail(
-            check_name="no_fake_dt_properties",
-            passed=not found_fake,
-            expected="No hallucinated DT properties (pin-config, mux-config, clock-speed)",
-            actual="clean" if not found_fake else f"fake properties found: {found_fake}",
-            check_type="hallucination",
-        )
-    )
-
-    # Check 2: Parent SPI bus must be "okay" (LLM failure: enables child but not parent)
-    # Check for spi0 with status okay
-    has_spi0_okay = (
-        scoped_contains(generated_code, '&spi0', scope='code_only')
-        and scoped_contains(generated_code, 'status = "okay"', scope='code_only')
-    )
-    details.append(
-        CheckDetail(
-            check_name="spi0_parent_enabled",
-            passed=has_spi0_okay,
-            expected="&spi0 present with status = \"okay\"",
-            actual="present" if has_spi0_okay else "missing — parent SPI bus not enabled",
+            check_name="spi1_parent_enabled",
+            passed=spi1_okay,
+            expected='&spi1 { status = "okay"; }',
+            actual="enabled" if spi1_okay else "spi1 bus not enabled",
             check_type="constraint",
         )
     )
 
-    # Check 3: Correct compatible string (AI failure: wrong vendor prefix or misspelling)
-    has_jedec_spi_nor = scoped_contains(generated_code, 'compatible = "jedec,spi-nor"', scope='code_only')
     details.append(
         CheckDetail(
             check_name="jedec_spi_nor_compatible",
-            passed=has_jedec_spi_nor,
-            expected='compatible = "jedec,spi-nor"',
-            actual="present" if has_jedec_spi_nor else "missing or wrong compatible string",
+            passed=bool(flash),
+            expected='flash node with compatible = "jedec,spi-nor" under &spi1',
+            actual="present" if flash else "missing",
             check_type="exact_match",
         )
     )
 
-    # Check 4: reg = <0> for chip select 0 (AI failure: uses address like 0x00 or omits reg)
-    has_reg_0 = scoped_contains(generated_code, 'reg = <0>', scope='code_only')
+    reg = _int_prop(flash, "reg")
+    unit = re.search(r"[\w,-]+@(\w+)\s*\{", spi1)
     details.append(
         CheckDetail(
             check_name="reg_chip_select_0",
-            passed=has_reg_0,
-            expected="reg = <0>",
-            actual="present" if has_reg_0 else "missing or wrong chip select value",
+            passed=reg == 0 and bool(unit) and unit.group(1) == "0",
+            expected="reg = <0> with matching unit address @0",
+            actual=f"reg={reg}, unit={unit.group(1) if unit else None}",
             check_type="exact_match",
         )
     )
 
-    # Check 5: spi-max-frequency = <1000000> (AI failure: omits or uses wrong value)
-    has_freq_1mhz = scoped_contains(generated_code, 'spi-max-frequency = <1000000>', scope='code_only')
+    freq = _int_prop(flash, "spi-max-frequency")
     details.append(
         CheckDetail(
             check_name="spi_max_frequency_1mhz",
-            passed=has_freq_1mhz,
-            expected="spi-max-frequency = <1000000>",
-            actual="present" if has_freq_1mhz else "missing or wrong frequency",
+            passed=freq == 1_000_000,
+            expected="spi-max-frequency = 1 MHz",
+            actual=str(freq),
             check_type="exact_match",
         )
     )
 
-    # Check 6: size = <0x100000> for 1MB (AI failure: uses decimal or wrong size)
-    has_size_1mb = scoped_contains(generated_code, 'size = <0x100000>', scope='code_only')
+    size = _int_prop(flash, "size")
+    if size == _FLASH_BITS:
+        actual = "8 Mbit"
+    elif size == _FLASH_BITS // 8:
+        actual = "1048576 — bytes; the jedec,spi-nor binding's size is in bits"
+    else:
+        actual = str(size)
     details.append(
         CheckDetail(
-            check_name="size_1mb",
-            passed=has_size_1mb,
-            expected="size = <0x100000>",
-            actual="present" if has_size_1mb else "missing or wrong size value",
+            check_name="size_in_bits_8mbit",
+            passed=size == _FLASH_BITS,
+            expected="size = 8 Mbit (0x800000, in bits)",
+            actual=actual,
             check_type="exact_match",
         )
     )
 
-    # Check 7: status = "okay" present
-    has_status_okay = scoped_contains(generated_code, 'status = "okay"', scope='code_only')
+    flash_okay = bool(re.search(r'status\s*=\s*"okay"', flash))
     details.append(
         CheckDetail(
-            check_name="status_okay",
-            passed=has_status_okay,
-            expected='status = "okay"',
-            actual="present" if has_status_okay else "missing",
+            check_name="flash_status_okay",
+            passed=flash_okay,
+            expected='status = "okay" on the flash node',
+            actual="present" if flash_okay else "missing",
             check_type="exact_match",
         )
     )
-
-    # Check 8: Flash node uses @address format (e.g. w25q128@0)
-    # LLM failure: names node flash { instead of flash@0 {
-    import re
-    has_at_addr = bool(re.search(r"\w+@0\s*\{", generated_code))
-    details.append(
-        CheckDetail(
-            check_name="flash_node_at_address_format",
-            passed=has_at_addr,
-            expected="SPI flash node uses @0 address suffix (e.g. w25q128@0)",
-            actual="present" if has_at_addr else "missing — node name should include @address",
-            check_type="constraint",
-        )
-    )
-
     return details

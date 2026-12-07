@@ -1,5 +1,9 @@
-&uart0 {
+&clk_hsi {
     status = "okay";
-    assigned-clocks = <&rcc STM32_SRC_HSI UART1_SEL>;
-    assigned-clock-rates = <16000000>;
+};
+
+&usart1 {
+    clocks = <&rcc STM32_CLOCK(APB2, 14U)>,
+             <&rcc STM32_SRC_HSI USART1_SEL(2)>;
+    status = "okay";
 };

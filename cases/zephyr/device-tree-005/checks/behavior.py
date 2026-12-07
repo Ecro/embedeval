@@ -1,156 +1,152 @@
-"""Behavioral checks for multi-peripheral board Device Tree overlay."""
+"""Behavioral checks for the multi-peripheral Device Tree overlay.
 
+Binding validity is judged at L1 by merging the overlay into the nrf52840dk
+devicetree. These checks cover what the prompt asks for.
+"""
+
+import re
+
+from embedeval.check_utils import (
+    dt_int,
+    dt_iter_nodes,
+    dt_node_bodies,
+    dt_node_status_okay,
+    dt_property_cells,
+    dt_string_values,
+    strip_comments,
+)
 from embedeval.models import CheckDetail
-from embedeval.check_utils import scoped_contains
 
-_FAKE_DT_PROPERTIES = [
-    "pin-config",
-    "mux-config",
-    "clock-speed",
-]
+_FAKE_DT_PROPERTIES = ["pin-config", "mux-config", "clock-speed", "named-gpios"]
+
+
+def _child(code: str, bus: str, compatible: str) -> tuple[str, str]:
+    """(unit address, own properties) of the ``compatible`` child of ``bus``."""
+    for body in dt_node_bodies(code, bus):
+        for _label, name, own in dt_iter_nodes(body):
+            if compatible in (dt_string_values(own, "compatible") or []):
+                return name.partition("@")[2], own
+    return "", ""
+
+
+def _unit(text: str) -> int | None:
+    """A unit address is hex without a 0x prefix (``bme680@77``)."""
+    try:
+        return int(text, 16)
+    except ValueError:
+        return None
+
+
+def _int_prop(body: str, prop: str) -> int | None:
+    cells = dt_property_cells(body, prop)
+    return dt_int(cells[0][0]) if cells and cells[0] else None
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
-    """Validate multi-peripheral overlay behavioral properties."""
+    """Validate sensor, flash and application GPIO descriptions."""
     details: list[CheckDetail] = []
+    code = strip_comments(generated_code)
 
-    # Check 1: No fake DT properties
-    found_fake = [prop for prop in _FAKE_DT_PROPERTIES if prop in generated_code]
-    details.append(
-        CheckDetail(
-            check_name="no_fake_dt_properties",
-            passed=not found_fake,
-            expected="No hallucinated DT properties (pin-config, mux-config, clock-speed)",
-            actual="clean" if not found_fake else f"fake properties found: {found_fake}",
-            check_type="hallucination",
+    def add(name: str, passed: bool, expected: str, actual: str, kind: str) -> None:
+        details.append(
+            CheckDetail(
+                check_name=name,
+                passed=passed,
+                expected=expected,
+                actual=actual,
+                check_type=kind,
+            )
         )
+
+    fake = [p for p in _FAKE_DT_PROPERTIES if re.search(rf"\b{p}\s*[=\{{]", code)]
+    add(
+        "no_fake_dt_properties",
+        not fake,
+        "no invented properties/nodes",
+        "clean" if not fake else f"found: {fake}",
+        "hallucination",
     )
 
-    # Check 2: All three parent buses have status = "okay" (complex case: 3 buses)
-    # AI failure: sets status on children only, leaves parents disabled
-    status_okay_count = generated_code.count('status = "okay"')
-    has_enough_status = status_okay_count >= 3
-    details.append(
-        CheckDetail(
-            check_name="parent_buses_all_enabled",
-            passed=has_enough_status,
-            expected='At least 3 status = "okay" entries (i2c0 + spi0 + gpio0 minimum)',
-            actual=f'{status_okay_count} status = "okay" entries found',
-            check_type="constraint",
-        )
+    add(
+        "i2c0_enabled",
+        dt_node_status_okay(code, "&i2c0"),
+        '&i2c0 { status = "okay"; }',
+        "",
+        "constraint",
+    )
+    unit, sensor = _child(code, "&i2c0", "bosch,bme680")
+    add(
+        "bme680_on_i2c0",
+        bool(sensor),
+        "bosch,bme680 child of &i2c0",
+        "present" if sensor else "missing",
+        "exact_match",
+    )
+    reg = _int_prop(sensor, "reg")
+    add(
+        "bme680_address_0x77",
+        reg == 0x77 and _unit(unit) == 0x77,
+        "reg = <0x77> and unit address @77",
+        f"reg={reg}, unit={unit}",
+        "exact_match",
     )
 
-    # Check 3: i2c0 enabled (AI failure: configures sensor but forgets to enable parent bus)
-    has_i2c0_enabled = scoped_contains(generated_code, '&i2c0', scope='code_only')
-    details.append(
-        CheckDetail(
-            check_name="i2c0_enabled",
-            passed=has_i2c0_enabled,
-            expected="&i2c0 node reference present",
-            actual="present" if has_i2c0_enabled else "missing — parent bus not enabled",
-            check_type="constraint",
-        )
+    add(
+        "spi1_enabled",
+        dt_node_status_okay(code, "&spi1"),
+        '&spi1 { status = "okay"; }',
+        "",
+        "constraint",
+    )
+    unit, flash = _child(code, "&spi1", "jedec,spi-nor")
+    add(
+        "spi_nor_on_spi1",
+        bool(flash),
+        "jedec,spi-nor child of &spi1",
+        "present" if flash else "missing",
+        "exact_match",
+    )
+    reg = _int_prop(flash, "reg")
+    add(
+        "flash_chip_select_0",
+        reg == 0 and unit == "0",
+        "reg = <0> and unit address @0",
+        f"reg={reg}, unit={unit}",
+        "exact_match",
+    )
+    freq = _int_prop(flash, "spi-max-frequency")
+    add(
+        "flash_frequency_8mhz",
+        freq == 8_000_000,
+        "spi-max-frequency = 8 MHz",
+        str(freq),
+        "exact_match",
+    )
+    size = _int_prop(flash, "size")
+    add(
+        "flash_size_16mbit_in_bits",
+        size == 16 * 1024 * 1024,
+        "size = 16 Mbit (0x1000000; the binding's size is in bits)",
+        "2097152 — bytes, not bits" if size == 2 * 1024 * 1024 else str(size),
+        "exact_match",
     )
 
-    # Check 4: BME680 compatible string (AI failure: uses bme280 instead of bme680)
-    has_bme680_compatible = scoped_contains(generated_code, 'compatible = "bosch,bme680"', scope='code_only')
-    details.append(
-        CheckDetail(
-            check_name="bme680_compatible",
-            passed=has_bme680_compatible,
-            expected='compatible = "bosch,bme680"',
-            actual="present" if has_bme680_compatible else "missing or wrong compatible (check: bme680 not bme280)",
-            check_type="exact_match",
-        )
+    user = [own for _l, name, own in dt_iter_nodes(code) if name == "zephyr,user"]
+    gpios = dt_property_cells(user[0], "ctrl-gpios") if user else None
+    add(
+        "ctrl_gpios_in_zephyr_user",
+        gpios is not None,
+        "ctrl-gpios inside the /zephyr,user node (no driver binds it)",
+        "present" if gpios is not None else "missing or elsewhere",
+        "constraint",
     )
-
-    # Check 5: BME680 at address 0x77 (AI failure: uses 0x76 which is the BME280 address)
-    has_bme680_addr = (
-        scoped_contains(generated_code, 'reg = <0x77>', scope='code_only') or scoped_contains(generated_code, 'bme680@77', scope='code_only')
+    want = [["&gpio0", 4, "GPIO_ACTIVE_HIGH"], ["&gpio0", 5, "GPIO_ACTIVE_LOW"]]
+    got = [[c[0], dt_int(c[1]), " ".join(c[2:])] for c in (gpios or []) if len(c) >= 3]
+    add(
+        "ctrl_gpios_pins_and_polarity",
+        got == want,
+        "<&gpio0 4 GPIO_ACTIVE_HIGH>, <&gpio0 5 GPIO_ACTIVE_LOW>",
+        str(got),
+        "exact_match",
     )
-    details.append(
-        CheckDetail(
-            check_name="bme680_address_0x77",
-            passed=has_bme680_addr,
-            expected="BME680 at address 0x77 (reg = <0x77> or bme680@77)",
-            actual="present" if has_bme680_addr else "missing or wrong address (0x77 required, not 0x76)",
-            check_type="exact_match",
-        )
-    )
-
-    # Check 6: spi0 enabled
-    has_spi0_enabled = scoped_contains(generated_code, '&spi0', scope='code_only')
-    details.append(
-        CheckDetail(
-            check_name="spi0_enabled",
-            passed=has_spi0_enabled,
-            expected="&spi0 node reference present",
-            actual="present" if has_spi0_enabled else "missing — parent SPI bus not enabled",
-            check_type="constraint",
-        )
-    )
-
-    # Check 7: SPI flash with jedec,spi-nor compatible
-    has_spi_nor = scoped_contains(generated_code, 'compatible = "jedec,spi-nor"', scope='code_only')
-    details.append(
-        CheckDetail(
-            check_name="spi_nor_compatible",
-            passed=has_spi_nor,
-            expected='compatible = "jedec,spi-nor"',
-            actual="present" if has_spi_nor else "missing or wrong SPI flash compatible",
-            check_type="exact_match",
-        )
-    )
-
-    # Check 8: SPI flash at chip select 0 (reg = <0>)
-    has_flash_cs0 = scoped_contains(generated_code, 'reg = <0>', scope='code_only')
-    details.append(
-        CheckDetail(
-            check_name="spi_flash_chip_select_0",
-            passed=has_flash_cs0,
-            expected="reg = <0> for SPI flash chip select 0",
-            actual="present" if has_flash_cs0 else "missing or wrong chip select",
-            check_type="exact_match",
-        )
-    )
-
-    # Check 9: gpio0 enabled
-    has_gpio0_enabled = scoped_contains(generated_code, '&gpio0', scope='code_only')
-    details.append(
-        CheckDetail(
-            check_name="gpio0_enabled",
-            passed=has_gpio0_enabled,
-            expected="&gpio0 node reference present",
-            actual="present" if has_gpio0_enabled else "missing — GPIO controller not enabled",
-            check_type="constraint",
-        )
-    )
-
-    # Check 10: Two GPIO pins configured (AI failure: only configures one pin)
-    gpio_pin_refs = generated_code.count("<&gpio0")
-    has_two_gpio_pins = gpio_pin_refs >= 2
-    details.append(
-        CheckDetail(
-            check_name="two_gpio_pins_configured",
-            passed=has_two_gpio_pins,
-            expected="At least 2 GPIO pin references (<&gpio0 ...>)",
-            actual=f"{gpio_pin_refs} GPIO pin references found",
-            check_type="constraint",
-        )
-    )
-
-    # Check 11: No conflicting reg addresses (BME680 at 0x77, not 0x76)
-    has_bme680_wrong_addr = (
-        scoped_contains(generated_code, 'bosch,bme680', scope='code_only') and scoped_contains(generated_code, 'reg = <0x76>', scope='code_only')
-    )
-    details.append(
-        CheckDetail(
-            check_name="bme680_no_wrong_address",
-            passed=not has_bme680_wrong_addr,
-            expected="BME680 must use 0x77, not 0x76 (0x76 is BME280)",
-            actual="correct" if not has_bme680_wrong_addr else "wrong: bme680 with reg = <0x76>",
-            check_type="constraint",
-        )
-    )
-
     return details

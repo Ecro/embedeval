@@ -329,7 +329,7 @@ class TestKconfigRuntimeAndLevel:
     def test_runtime_skips_fragment(self, tmp_path: Path) -> None:
         result = _run_runtime(_kconfig_case(tmp_path), "", 10)
         assert result.passed
-        assert "Kconfig fragment" in result.details[0].actual
+        assert "configuration fragment" in result.details[0].actual
 
     def test_level_is_compile_only(self, tmp_path: Path) -> None:
         assert classify_case(_kconfig_case(tmp_path)) is VerificationLevel.COMPILE_ONLY
