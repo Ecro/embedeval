@@ -230,6 +230,41 @@ security-001은 `psa_import_key failed`를 출력해도 L2를 통과한다. 3단
 **Acceptance:** 케이스마다 참조 통과 + negatives 변이가 assert에서 실패. 프롬프트가
 바뀐 케이스는 기존 모델 결과와 비교 불가로 표시.
 
+**설계 (2026-12-07 확정, 시범 5건으로 검증)**
+- 케이스에 `checks/ztest/*.c`가 있으면 L1이 그 묶음을 모델 코드와 같은 펌웨어에 링크하고,
+  L2는 Ztest 요약으로 판정한다(`src/embedeval/ztest_harness.py`). 새 검증 레벨 F
+  (`executed_tests`).
+- Ztest가 `main`을 제공하므로 빌드할 때만 모델의 `main()`을 `embedeval_app_main()`으로
+  바꾼다(`-Dmain=embedeval_app_main`, `src/main.c`에만). 정적 스레드는 그대로 뜨고,
+  `main()`의 설정이 필요한 테스트는 `embedeval_start_app_main()`으로 스레드에서 돌린다.
+- 프롬프트가 인터페이스를 이름으로 밝힌다. 세 가지 형태:
+  - 정확한 시그니처의 함수(`nvs_store_put`, `rb_put`, `aes256_cbc_encrypt`)
+  - 테스트가 읽는 전역(`counter`)
+  - 모델 코드가 호출해야 하는 훅(`consume_value()`; 정의는 테스트 쪽)
+  Zephyr API 이름을 새로 알려주지는 않는다(암묵 프롬프트 원칙 유지).
+- L2 통과 조건: 모든 숨은 suite가 PASS 요약을 낸다. 요약 전에 타임아웃(10초)이나
+  `ZEPHYR FATAL ERROR`면 실패. 인터페이스가 없거나 시그니처가 다르면 L1(빌드) 실패.
+- 각 케이스는 `checks/ztest_negatives.py`(결함 심은 참조 변이 3개 이상)를 갖고,
+  `scripts/verify_hidden_tests.py`(Docker)가 참조 통과 + 변이 전부 L1/L2 실패를 증명한다.
+  `tests/test_hidden_test_cases.py`는 빌드 없이: 테스트가 링크하는 심볼이 전부 프롬프트에
+  나오는지, 변이가 참조를 실제로 바꾸는지, `expected_output.txt`가 같이 있지 않은지.
+- 숨은 테스트가 다루는 동작을 텍스트 위치로 흉내 내던 L3 체크(마운트→쓰기 순서,
+  init→import 순서, "head/tail이 있으면 FIFO")는 지우거나 `ordered_in_call_flow`로 바꾼다.
+
+**시범 결과 (5건, 결함 25개 전부 검출)**
+- storage-001 NVS: 덮어쓰기, id 독립, 32비트 전체, 없는 id → `-ENOENT`, 재마운트 후 유지
+- isr-concurrency-001 링버퍼: FIFO, full 보고·덮어쓰기 없음, wraparound, k_timer ISR
+  생산자 + 스레드 소비자 400바이트 무손실. 프롬프트의 "header and source"(단일 파일
+  채점과 모순)도 고침
+- timer-001: 250/1250/2750 ms 시점 카운트 0/2/5
+- threading-001: `consume_value()` 훅으로 ~1초간 0부터 빈틈·중복 없이 도착
+- security-001: NIST SP 800-38A F.2.5 벡터 복호, 테스트 자체 키로 모델 암호문 복호,
+  호출마다 새 IV, 부분 블록 거부, 성공·오류 경로 키 슬롯 누수(40회 반복)
+- **발견:** security-001 참조는 처음부터 런타임에 실패하고 있었다. prj.conf에
+  `PSA_WANT_KEY_TYPE_AES`/`PSA_WANT_ALG_CBC_NO_PADDING`이 없어 `psa_import_key()`가
+  `PSA_ERROR_NOT_SUPPORTED`(-134)를 냈는데, D 레벨 L2는 "죽지 않았다"만 봐서 통과했다.
+  실행 레벨 참조 전부를 출력과 함께 다시 돌려 같은 문제를 찾는 중.
+
 ### 4단계 — 비-Claude 대조군
 
 **What**
