@@ -1,4 +1,0 @@
-Low: holding mutex
-Low: releasing mutex
-Med: running (should not preempt low)
-High: acquired mutex

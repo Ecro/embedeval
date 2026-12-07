@@ -27,6 +27,8 @@ Requirements:
 
 Use k_mutex (NOT k_sem) because only k_mutex provides priority inheritance.
 
+Keep the thread names exactly as given (low_prio_thread, med_prio_thread, high_prio_thread): the grader's tests inspect these threads by name.
+
 Use the Zephyr API: K_MUTEX_DEFINE, k_mutex_lock, k_mutex_unlock, K_THREAD_DEFINE.
 
 Output ONLY the complete C source file.
