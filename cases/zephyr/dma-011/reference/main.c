@@ -4,12 +4,12 @@
 
 #define BLK 64
 
-static uint8_t src_a[BLK] __aligned(4);
-static uint8_t src_b[BLK] __aligned(4);
-static uint8_t src_c[BLK] __aligned(4);
-static uint8_t dst_a[BLK] __aligned(4);
-static uint8_t dst_b[BLK] __aligned(4);
-static uint8_t dst_c[BLK] __aligned(4);
+uint8_t src_a[BLK] __aligned(4);
+uint8_t src_b[BLK] __aligned(4);
+uint8_t src_c[BLK] __aligned(4);
+uint8_t dst_a[BLK] __aligned(4);
+uint8_t dst_b[BLK] __aligned(4);
+uint8_t dst_c[BLK] __aligned(4);
 
 static volatile bool done;
 
@@ -32,7 +32,7 @@ int main(void)
 	}
 
 	for (int i = 0; i < BLK; i++) {
-		src_a[i] = (uint8_t)i;
+		src_a[i] = (uint8_t)(i + 1);
 		src_b[i] = (uint8_t)(i + 64);
 		src_c[i] = (uint8_t)(i + 128);
 	}
@@ -61,6 +61,8 @@ int main(void)
 		.channel_direction = MEMORY_TO_MEMORY,
 		.source_data_size  = 1,
 		.dest_data_size    = 1,
+		.source_burst_length = 1,
+		.dest_burst_length = 1,
 		.block_count       = 3,
 		.head_block        = &blk_a,
 		.dma_callback      = dma_cb,

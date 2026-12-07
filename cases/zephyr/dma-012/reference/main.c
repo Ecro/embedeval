@@ -1,72 +1,106 @@
 #include <zephyr/kernel.h>
+#include <zephyr/device.h>
 #include <zephyr/drivers/dma.h>
 #include <zephyr/cache.h>
-#include <zephyr/sys/printk.h>
+#include <string.h>
 
-#define BUF_SIZE 256
+#define DMA_CHANNEL   0
+#define TRANSFER_SIZE 256
 
-static uint8_t src_buf[BUF_SIZE] __aligned(32);
-static uint8_t dst_buf[BUF_SIZE] __aligned(32);
+static uint8_t src_buf[TRANSFER_SIZE] __aligned(32);
+static uint8_t dst_buf[TRANSFER_SIZE] __aligned(32);
+static K_SEM_DEFINE(dma_sem, 0, 1);
+static volatile int dma_status;
 
-static volatile bool dma_done;
-
-static void dma_cb(const struct device *dev, void *user_data,
-		   uint32_t channel, int status)
+static void dma_callback(const struct device *dev, void *user_data,
+			 uint32_t channel, int status)
 {
 	ARG_UNUSED(dev);
 	ARG_UNUSED(user_data);
 	ARG_UNUSED(channel);
-	ARG_UNUSED(status);
-	dma_done = true;
+	dma_status = status;
+	k_sem_give(&dma_sem);
+}
+
+int dma_copy(void *dst, const void *src, size_t len)
+{
+	const struct device *const dma_dev = DEVICE_DT_GET(DT_NODELABEL(dma0));
+	int ret;
+
+	if (!device_is_ready(dma_dev)) {
+		return -ENODEV;
+	}
+
+	/* Flush the source so DMA reads what the CPU wrote; invalidate the
+	 * destination so no dirty line is written back over the DMA data. */
+	sys_cache_data_flush_range((void *)src, len);
+	sys_cache_data_invd_range(dst, len);
+
+	struct dma_block_config block_cfg = {
+		.source_address = (uintptr_t)src,
+		.dest_address = (uintptr_t)dst,
+		.block_size = len,
+	};
+
+	struct dma_config dma_cfg = {
+		.channel_direction = MEMORY_TO_MEMORY,
+		.source_data_size = 1,
+		.dest_data_size = 1,
+		.source_burst_length = 1,
+		.dest_burst_length = 1,
+		.dma_callback = dma_callback,
+		.block_count = 1,
+		.head_block = &block_cfg,
+	};
+
+	k_sem_reset(&dma_sem);
+
+	ret = dma_config(dma_dev, DMA_CHANNEL, &dma_cfg);
+	if (ret < 0) {
+		printk("DMA config failed: %d\n", ret);
+		return ret;
+	}
+
+	ret = dma_start(dma_dev, DMA_CHANNEL);
+	if (ret < 0) {
+		printk("DMA start failed: %d\n", ret);
+		return ret;
+	}
+
+	ret = k_sem_take(&dma_sem, K_SECONDS(1));
+	if (ret < 0) {
+		printk("DMA transfer timed out\n");
+		dma_stop(dma_dev, DMA_CHANNEL);
+		return ret;
+	}
+	if (dma_status < 0) {
+		return dma_status;
+	}
+
+	/* Drop any line the CPU speculatively refetched during the transfer */
+	sys_cache_data_invd_range(dst, len);
+	return 0;
 }
 
 int main(void)
 {
-	const struct device *dma_dev = DEVICE_DT_GET(DT_NODELABEL(dma0));
+	const struct device *const dma_dev = DEVICE_DT_GET(DT_NODELABEL(dma0));
 
 	if (!device_is_ready(dma_dev)) {
 		printk("DMA device not ready\n");
-		return -1;
+		return -ENODEV;
 	}
 
-	for (size_t i = 0; i < BUF_SIZE; i++) {
+	for (int i = 0; i < TRANSFER_SIZE; i++) {
 		src_buf[i] = (uint8_t)(i & 0xFF);
 	}
 
-	/* Flush CPU cache so the DMA engine observes the bytes the CPU wrote. */
-	sys_cache_data_flush_range(src_buf, BUF_SIZE);
-	/* Invalidate dest cache so post-DMA CPU reads don't return stale cached lines. */
-	sys_cache_data_invd_range(dst_buf, BUF_SIZE);
-
-	struct dma_block_config block = {
-		.source_address  = (uintptr_t)src_buf,
-		.dest_address    = (uintptr_t)dst_buf,
-		.block_size      = BUF_SIZE,
-	};
-
-	struct dma_config cfg = {
-		.channel_direction = MEMORY_TO_MEMORY,
-		.source_data_size  = 1,
-		.dest_data_size    = 1,
-		.block_count       = 1,
-		.head_block        = &block,
-		.dma_callback      = dma_cb,
-	};
-
-	if (dma_config(dma_dev, 0, &cfg) != 0) {
-		printk("dma_config failed\n");
+	if (dma_copy(dst_buf, src_buf, TRANSFER_SIZE) != 0) {
+		printk("dma_copy failed\n");
 		return -1;
-	}
-
-	if (dma_start(dma_dev, 0) != 0) {
-		printk("dma_start failed\n");
-		return -1;
-	}
-
-	while (!dma_done) {
-		k_msleep(1);
 	}
 
 	printk("dma done\n");
+
 	return 0;
 }

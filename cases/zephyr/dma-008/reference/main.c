@@ -6,17 +6,17 @@
 #define DMA_CHANNEL   0
 #define TRANSFER_SIZE 64
 
-static uint8_t src_buf[TRANSFER_SIZE];
-static uint8_t dst_buf[TRANSFER_SIZE];
+uint8_t src_buf[TRANSFER_SIZE];
+uint8_t dst_buf[TRANSFER_SIZE];
 static K_SEM_DEFINE(dma_sem, 0, 1);
 
-volatile int dma_error_flag = 0;
+volatile int dma_error;
 
-static void dma_callback(const struct device *dev, void *user_data,
-			  uint32_t channel, int status)
+void dma_callback(const struct device *dev, void *user_data,
+		  uint32_t channel, int status)
 {
 	if (status != 0) {
-		dma_error_flag = status;
+		dma_error = status;
 		dma_stop(dev, channel);
 	} else {
 		k_sem_give(&dma_sem);
@@ -73,9 +73,9 @@ int main(void)
 		return ret;
 	}
 
-	if (dma_error_flag != 0) {
-		printk("DMA error: %d\n", dma_error_flag);
-		return dma_error_flag;
+	if (dma_error != 0) {
+		printk("DMA error: %d\n", dma_error);
+		return dma_error;
 	}
 
 	if (memcmp(src_buf, dst_buf, TRANSFER_SIZE) == 0) {
