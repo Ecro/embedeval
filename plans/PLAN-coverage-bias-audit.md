@@ -113,6 +113,64 @@ security-001은 `psa_import_key failed`를 출력해도 L2를 통과한다. 3단
 
 **Acceptance:** 해제·이동한 케이스마다 참조 통과. 재채점은 Sonnet 5.5만(디테일 보유).
 
+**결과 (2026-12-07)**
+
+- 2a: `l1_skip` 36건 제거. `nrf52840dk + l2_skip` 케이스의 `expected_output.txt`는 지우지
+  않았다 — 프롬프트가 인용하는 문자열만 남은 출력 계약이라, 케이스를 실행 가능한 보드로
+  옮기면 그대로 쓰인다.
+- 2b 평가기: L2가 `qemu_*` 보드도 실행한다(이미지의 Zephyr SDK에 QEMU가 이미 있다). 출력에
+  `>>> ZEPHYR FATAL ERROR`가 있으면 L2 실패 — QEMU에서는 fatal error 뒤 CPU가 멈춘 채
+  타임아웃(137)까지 가고, 비필수 스레드의 폴트는 그 스레드만 죽이므로 종료 코드로는 못 잡는다.
+- 2b 케이스: 참조 API 드리프트 7건, 모든 제출이 링크에 실패하던 prj.conf 누락 약 20건,
+  native_sim 에뮬레이터(ADC, DMA, counter, UART, BMI160, GPIO LED·버튼) 이전, QEMU 이전
+  2건(thread analyzer → qemu_cortex_m3, userspace 메모리 도메인 → qemu_x86), PSA PS를
+  Zephyr secure storage로(security-005). networking-007은 프롬프트·체크가 존재하지 않는
+  `dns_get_default_context()`를 요구하고 있어 프롬프트도 고쳤다.
+- **실행 레벨로 올리는 기준:** 참조의 주 경로가 에뮬레이션 환경에서 실제로 실행될 때만 D/E.
+  에뮬레이터 때문에 곧장 에러 경로로 빠지면(BT 컨트롤러 없음, 네트워크 인터페이스 없음,
+  SPI 대상 없음, counter 워치독이 `WDT_OPT_PAUSE_HALTED_BY_DBG` 거부) 컴파일만(C).
+- **보드를 바꾸면 프롬프트가 바뀐다** (`Target board:` 줄). 보드를 옮긴 19건과
+  networking-007은 저장된 생성물을 재채점하지 않고 Sonnet 5.5로 3회 다시 생성했다.
+- 실행 레벨 참조 전부를 L2까지 다시 돌렸다(`verify_results.py`는 L0/L3만 본다). dma-002
+  참조가 native_sim에서 세그폴트 — 프롬프트가 고정 물리 주소(0x40012400)에서 읽으라고 하므로
+  어떤 정답도 통과할 수 없었다. `l2_skip`(C)으로 내렸다.
+- 레벨 변화(public 219): B(l1_skip) 78 → 14 (플래그 기준 88 → 14), 컴파일만(C) 9 → 50,
+  실행(D+E) 48 → 71. 정적(A) 84는 그대로 — 2c 대상.
+- 2b 재채점에서 처음 컴파일·실행된 결과를 케이스별로 확인했더니 결함이 둘 더 나왔다.
+  - security-007: 프롬프트가 Zephyr에 없는 `tls_sec_tag_t`를 지시(실제 타입은
+    `sec_tag_t`). 이전엔 `l1_skip`이라 안 드러났고, 3회 모두 프롬프트를 따라 컴파일 실패.
+    프롬프트를 고치고 3회 다시 생성.
+  - dma-011: L0 체크가 이름 붙은 descriptor 3개와 리터럴 `3`만 인정해서, 배열 + 루프로
+    연결하고 `NUM_BLOCKS`로 센 정상 코드를 떨어뜨렸다. 배열·매크로를 인정하도록 고치고
+    negatives 4개 추가.
+  - 나머지 새 실패는 실제 결함: adc-001 `k_sleep(int)`(3회), storage-003/007 변수명
+    `lfs_mount`가 littlefs의 `lfs_mount()`와 충돌, storage-012 Kconfig 없이
+    `sys_rand32_get()` 사용(링크 실패), networking-008 n3 MQTT 5 시그니처
+    `mqtt_disconnect` 인자 2개.
+- 2b 재채점(2026-12-07, 위 두 수정 포함): 78.7 / 77.2 / 78.7%, 평균 **78.2%** (n=3, 626/801,
+  95% CI 75.2–80.9%). 2a 대비 바뀐 결과 15건(3회 합): 통과→실패 9건은 위 실제 결함,
+  실패→통과 6건은 dma-002(참조가 세그폴트 나던 케이스를 컴파일 전용으로), dma-011,
+  networking-007(프롬프트 수정 후 재생성). `verify_results.py` 3회 모두 오판정 없음.
+  레벨별: 정적(A+B) 84.5%, 컴파일만 72.1%, 실행(D+E) 73.9%.
+
+**남은 `l1_skip` 14건 — 케이스 재설계가 필요한 것들**
+
+| 케이스 | 이유 |
+|---|---|
+| ota-003/005/006/007 | `zephyr/dfu/dfu_target.h`는 nRF Connect SDK 전용, 업스트림 Zephyr에 없음 |
+| sensor-driver-007 | 프롬프트가 존재하지 않는 `SENSOR_ATTR_FIFO_WATERMARK`를 지시 |
+| sensor-driver-005/006 | 커스텀 드라이버인데 `DT_DRV_COMPAT`·바인딩이 없음 (케이스에 `dts/bindings` 필요) |
+| sensor-driver-002 | 온도 data-ready 트리거 — 트리거를 지원하는 온도 센서 에뮬레이터 없음 |
+| power-mgmt-004/005 | PM 액션 콜백을 정의만 하고 어떤 장치에도 붙이지 않음 (프롬프트 설계 결함) |
+| power-mgmt-008 | `pm_state_force` — nRF52840에 `HAS_PM` 없음 |
+| memory-opt-002/006/008 | 출력이 Kconfig 조각인데 `src/main.c`로 빌드됨 → 2c |
+
+**2c (다음): Kconfig 조각 빌드 검증.** Zephyr는 정의되지 않은 심볼에 값을 주면
+`Aborting due to Kconfig warnings`로 빌드를 멈춘다(확인함). 모델 출력을 `prj.conf`로 넣고
+빈 `main()`으로 빌드하면 kconfig 8건, memory-opt-002/008, boot 조각 등에서 환각 심볼을
+실제로 잡을 수 있다(현재 전부 A). 의존성 미충족("assigned 'y' but got 'n'")은 경고뿐이라
+별도 판정이 필요하다.
+
 ### 3단계 — L2를 숨겨진 Ztest 하네스로
 
 **What**
@@ -153,7 +211,7 @@ security-001은 `psa_import_key failed`를 출력해도 L2를 통과한다. 3단
 |---|---|---|
 | 0 | 완료 (2026-12-07) | 체크 15케이스 수정 + L2 키워드 재생성, Sonnet 5.5 재채점 78.5% (기존 체크 71.7%). /tmp 빌드 디렉터리 누수 수정 |
 | 1 | 완료 (2026-12-07) | `verification.py`, 리더보드 "Verification Level Breakdown", `list`/`categories` 레벨 표시, `embedeval leaderboard`(tracker만으로 재생성). 5개 모델 전부 소급 적용. 주의: 예전 모델의 D 레벨 판정은 문구 키워드가 있던 시절 결과라 실행 slice가 특히 낮게 나온다 |
-| 2 | 진행 중 | 2a 완료: `l1_skip` 36건 제거(참조 빌드 26 + 빌드 파일 없는 10), 참조 36건 Docker 전 레이어 통과. Sonnet 5.5 재채점 78.7/77.5/79.0% (평균 78.4%), 바뀐 결과는 watchdog-006 n3 하나(`log_ctrl.h` 없이 `LOG_PANIC()` → 링크 실패, 실제 결함) |
+| 2 | 진행 중 | 2a 완료(`l1_skip` 36건 제거, 재채점 평균 78.4%). 2b 완료: L2 QEMU 실행 + `ZEPHYR FATAL ERROR` 판정, 35케이스 수정·이동(19건 보드 변경 → 재생성), 재채점 평균 78.2%. 2c(Kconfig 조각 실빌드 검증) 진행 중 |
 | 3 | 대기 | |
 | 4 | 하지 않음 | 사용자 결정 (2026-12-07): 비-Claude 대조군 없이 진행 |
 | 5+ | 대기 | |

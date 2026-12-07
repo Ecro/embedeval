@@ -1,23 +1,23 @@
 # EmbedEval Test Results
 
-*Last updated: 2026-12-06 22:58 UTC*
+*Last updated: 2026-12-07 02:19 UTC*
 
 ## Summary
 
-> **775 case(s) need retesting** — run `/test <model> --retest-only`
+> **785 case(s) need retesting** — run `/test <model> --retest-only`
 
 | Model | Cases | Passed | Failed | pass@1 | Retest |
 |-------|-------|--------|--------|--------|--------|
-| claude-code://claude-opus-5 | 267 | 187 | 80 | 70.0% | 147 |
-| claude-code://claude-sonnet-5 | 263 | 177 | 86 | 67.3% | 154 |
-| claude-code://claude-sonnet-5-5 | 267 | 211 | 56 | 79.0% | - |
+| claude-code://claude-opus-5 | 267 | 187 | 80 | 70.0% | 156 |
+| claude-code://claude-sonnet-5 | 263 | 177 | 86 | 67.3% | 155 |
+| claude-code://claude-sonnet-5-5 | 267 | 210 | 57 | 78.7% | - |
 | claude-code://haiku | 233 | 133 | 100 | 57.1% | 233 |
 | claude-code://sonnet | 239 | 163 | 76 | 68.2% | 233 |
 | mock | 8 | 0 | 8 | 0.0% | 8 |
 
 ## claude-code://claude-opus-5
 
-### Needs Retest (147)
+### Needs Retest (156)
 
 - **adc-001** (was PASS, tested 2026-09-09)
 - **adc-002** (was PASS, tested 2026-09-09)
@@ -37,6 +37,7 @@
 - **dma-004** (was FAIL, tested 2026-09-09)
 - **dma-007** (was FAIL, tested 2026-09-09)
 - **dma-009** (was PASS, tested 2026-09-09)
+- **dma-011** (was FAIL, tested 2026-09-09)
 - **dma-012** (was PASS, tested 2026-09-09)
 - **esp-adc-001** (was PASS, tested 2026-09-09)
 - **esp-ble-001** (was PASS, tested 2026-09-09)
@@ -104,19 +105,23 @@
 - **power-mgmt-007** (was PASS, tested 2026-09-09)
 - **power-mgmt-008** (was PASS, tested 2026-09-09)
 - **power-mgmt-009** (was FAIL, tested 2026-09-09)
+- **pwm-001** (was PASS, tested 2026-09-09)
 - **security-001** (was FAIL, tested 2026-09-09)
 - **security-003** (was FAIL, tested 2026-09-09)
 - **security-004** (was FAIL, tested 2026-09-09)
+- **security-005** (was PASS, tested 2026-09-09)
 - **security-007** (was PASS, tested 2026-09-09)
 - **security-008** (was FAIL, tested 2026-09-09)
 - **security-010** (was FAIL, tested 2026-09-09)
 - **sensor-driver-001** (was PASS, tested 2026-09-09)
 - **sensor-driver-002** (was PASS, tested 2026-09-09)
+- **sensor-driver-003** (was PASS, tested 2026-09-09)
 - **sensor-driver-004** (was PASS, tested 2026-09-09)
 - **sensor-driver-007** (was PASS, tested 2026-09-09)
 - **sensor-driver-008** (was PASS, tested 2026-09-09)
 - **sensor-driver-010** (was FAIL, tested 2026-09-09)
 - **spi-i2c-001** (was PASS, tested 2026-09-09)
+- **spi-i2c-002** (was PASS, tested 2026-09-09)
 - **spi-i2c-003** (was PASS, tested 2026-09-09)
 - **spi-i2c-004** (was PASS, tested 2026-09-09)
 - **spi-i2c-005** (was PASS, tested 2026-09-09)
@@ -152,12 +157,16 @@
 - **threading-014** (was FAIL, tested 2026-09-09)
 - **timer-001** (was FAIL, tested 2026-09-09)
 - **timer-002** (was PASS, tested 2026-09-09)
+- **timer-003** (was PASS, tested 2026-09-09)
 - **timer-005** (was PASS, tested 2026-09-09)
 - **timer-006** (was PASS, tested 2026-09-09)
 - **timer-007** (was FAIL, tested 2026-09-09)
 - **timer-009** (was PASS, tested 2026-09-09)
 - **timer-010** (was PASS, tested 2026-09-09)
+- **uart-001** (was PASS, tested 2026-09-09)
+- **uart-002** (was PASS, tested 2026-09-09)
 - **watchdog-001** (was PASS, tested 2026-09-09)
+- **watchdog-002** (was PASS, tested 2026-09-09)
 - **watchdog-003** (was PASS, tested 2026-09-09)
 - **watchdog-004** (was FAIL, tested 2026-09-09)
 - **watchdog-005** (was PASS, tested 2026-09-09)
@@ -228,7 +237,7 @@
 | dma-004 | L0 | multiple_block_descriptors | 2026-09-09 | RETEST |
 | dma-005 | L3 | pre_invalidate_dst_before_dma | 2026-09-09 | - |
 | dma-007 | L0 | two_dma_config_calls | 2026-09-09 | RETEST |
-| dma-011 | L0 | three_block_configs, single_dma_start, block_count_three | 2026-09-09 | - |
+| dma-011 | L0 | three_block_configs, single_dma_start, block_count_three | 2026-09-09 | RETEST |
 | esp-i2c-001 | L0 | i2c_master_header, i2c_master_new_api, no_legacy_i2c_driver | 2026-09-09 | - |
 | esp-sleep-001 | L3 | ext0_wakeup_level_low | 2026-09-09 | RETEST |
 | esp-wifi-001 | L3 | nvs_initialized_before_wifi | 2026-09-09 | - |
@@ -304,7 +313,7 @@
 
 ## claude-code://claude-sonnet-5
 
-### Needs Retest (154)
+### Needs Retest (155)
 
 - **adc-001** (was PASS, tested 2026-07-19)
 - **adc-002** (was PASS, tested 2026-07-19)
@@ -325,6 +334,7 @@
 - **dma-007** (was FAIL, tested 2026-07-19)
 - **dma-008** (was PASS, tested 2026-07-19)
 - **dma-009** (was FAIL, tested 2026-07-19)
+- **dma-011** (was PASS, tested 2026-07-19)
 - **dma-012** (was FAIL, tested 2026-07-19)
 - **esp-gpio-001** (was PASS, tested 2026-07-19)
 - **esp-spi-001** (was PASS, tested 2026-07-19)
@@ -606,12 +616,12 @@
 
 | Category | Cases | Passed | pass@1 | Failed Checks |
 |----------|-------|--------|--------|---------------|
-| adc | 2 | 2 | 100% | - |
+| adc | 2 | 1 | 50% | west_build_docker |
 | ble | 10 | 7 | 70% | bt_enable_before_scan, conn_unref_in_disconnected, west_build_docker, west_build_docker |
 | boot | 9 | 9 | 100% | - |
 | boot-uboot | 4 | 4 | 100% | - |
 | device-tree | 10 | 9 | 90% | spi0_parent_enabled |
-| dma | 12 | 6 | 50% | runtime_started, multiple_block_descriptors, pre_invalidate_dst_before_dma, different_priority_values, dma_reload_called (+1) |
+| dma | 12 | 8 | 67% | multiple_block_descriptors, pre_invalidate_dst_before_dma, different_priority_values, dma_reload_called |
 | esp-adc | 1 | 1 | 100% | - |
 | esp-ble | 1 | 1 | 100% | - |
 | esp-gpio | 1 | 1 | 100% | - |
@@ -628,7 +638,7 @@
 | linux-driver | 18 | 12 | 67% | init_error_path_cleanup, cdev_header_included, free_irq_before_cancel_work, mod_devicetable_header_included, is_err_guards_reset_control_get (+2) |
 | linux-userspace | 8 | 7 | 88% | nonzero_exit_on_error |
 | memory-opt | 12 | 10 | 83% | config_thread_stack_info_enabled, null_returned_on_exhaustion |
-| networking | 10 | 8 | 80% | connect_error_handling, west_build_docker |
+| networking | 10 | 8 | 80% | west_build_docker, west_build_docker |
 | networking-kernel | 5 | 3 | 60% | exit_cancels_work_then_purges_queue, input_cb_sends_netlink_unicast |
 | ota | 11 | 7 | 64% | done_after_write, dfu_done_false_on_mismatch, west_build_docker, self_test_failure_branch |
 | ota-rauc | 2 | 2 | 100% | - |
@@ -647,73 +657,74 @@
 | stm32-spi | 1 | 1 | 100% | - |
 | stm32-timer | 1 | 0 | 0% | prescaler_arr_gives_1khz, duty_cycle_approximately_50pct |
 | stm32-uart | 1 | 0 | 0% | receive_it_rearmed_in_callback, uart_clock_before_init |
-| storage | 12 | 10 | 83% | west_build_docker, handler_registered |
+| storage | 12 | 8 | 67% | west_build_docker, west_build_docker, west_build_docker, handler_registered |
 | threading | 14 | 12 | 86% | west_build_docker, explicit_memory_barrier, shared_flag_volatile, consumer_waits_for_flag |
 | timer | 10 | 9 | 90% | timer_period_less_than_wdt_timeout |
 | uart | 3 | 2 | 67% | west_build_docker |
 | watchdog | 10 | 7 | 70% | two_channels_installed, separate_channel_ids, west_build_docker, window_min_greater_than_zero, window_max_greater_than_zero (+1) |
 | yocto | 14 | 14 | 100% | - |
 
-### Failed Cases (56)
+### Failed Cases (57)
 
 | Case | Layer | Failed Checks | Tested |
 |------|-------|---------------|--------|
-| ble-008 | L3 | bt_enable_before_scan, conn_unref_in_disconnected | 2026-12-06 |
-| ble-009 | L1 | west_build_docker | 2026-12-06 |
-| ble-010 | L1 | west_build_docker | 2026-12-06 |
-| device-tree-002 | L3 | spi0_parent_enabled | 2026-12-06 |
-| dma-002 | L2 | runtime_started | 2026-12-06 |
-| dma-004 | L0 | multiple_block_descriptors | 2026-12-06 |
-| dma-005 | L3 | pre_invalidate_dst_before_dma | 2026-12-06 |
-| dma-007 | L3 | different_priority_values | 2026-12-06 |
-| dma-010 | L0 | dma_reload_called | 2026-12-06 |
-| dma-011 | L0 | block_count_three | 2026-12-06 |
-| esp-sleep-001 | L3 | ext0_wakeup_level_low | 2026-12-06 |
-| gpio-basic-010 | L1 | west_build_docker | 2026-12-06 |
-| isr-concurrency-001 | L0 | no_printk | 2026-12-06 |
-| isr-concurrency-002 | L3 | message_struct_defined, no_forbidden_apis_in_isr | 2026-12-06 |
-| isr-concurrency-003 | L3 | k_sleep_present | 2026-12-06 |
-| isr-concurrency-005 | L3 | isr_submits_work, work_handler_does_processing, atomic_counter_in_isr, k_sleep_for_drain | 2026-12-06 |
-| isr-concurrency-006 | L1 | west_build_docker | 2026-12-06 |
-| isr-concurrency-008 | L1 | west_build_docker | 2026-12-06 |
-| isr-concurrency-009 | L1 | west_build_docker | 2026-12-06 |
-| isr-concurrency-011 | L1 | west_build_docker | 2026-12-06 |
-| linux-driver-006 | L3 | init_error_path_cleanup | 2026-12-06 |
-| linux-driver-010 | L0 | cdev_header_included | 2026-12-06 |
-| linux-driver-011 | L3 | free_irq_before_cancel_work | 2026-12-06 |
-| linux-driver-013 | L0 | mod_devicetable_header_included | 2026-12-06 |
-| linux-driver-016 | L3 | is_err_guards_reset_control_get, null_check_on_ioremap | 2026-12-06 |
-| linux-driver-017 | L0 | gpio_direction_set | 2026-12-06 |
-| linux-userspace-001 | L3 | nonzero_exit_on_error | 2026-12-06 |
-| memory-opt-006 | L0 | config_thread_stack_info_enabled | 2026-12-06 |
-| memory-opt-007 | L0 | null_returned_on_exhaustion | 2026-12-06 |
-| networking-008 | L3 | connect_error_handling | 2026-12-06 |
-| networking-009 | L1 | west_build_docker | 2026-12-06 |
-| networking-kernel-002 | L3 | exit_cancels_work_then_purges_queue | 2026-12-06 |
-| networking-kernel-003 | L3 | input_cb_sends_netlink_unicast | 2026-12-06 |
-| ota-003 | L3 | done_after_write | 2026-12-06 |
-| ota-006 | L3 | dfu_done_false_on_mismatch | 2026-12-06 |
-| ota-010 | L1 | west_build_docker | 2026-12-06 |
-| ota-011 | L3 | self_test_failure_branch | 2026-12-06 |
-| power-mgmt-005 | L3 | all_three_devices_suspended | 2026-12-06 |
-| power-mgmt-009 | L3 | periodic_battery_check | 2026-12-06 |
-| security-010 | L0 | key_bits_256 | 2026-12-06 |
-| sensor-driver-009 | L1 | west_build_docker | 2026-12-06 |
-| sensor-driver-010 | L1 | west_build_docker | 2026-12-06 |
-| spi-i2c-005 | L3 | found_count_reported | 2026-12-06 |
-| spi-i2c-009 | L1 | west_build_docker | 2026-12-06 |
-| stm32-i2c-001 | L3 | i2c_address_left_shifted | 2026-12-06 |
-| stm32-timer-001 | L3 | prescaler_arr_gives_1khz, duty_cycle_approximately_50pct | 2026-12-06 |
-| stm32-uart-001 | L3 | receive_it_rearmed_in_callback, uart_clock_before_init | 2026-12-06 |
-| storage-009 | L1 | west_build_docker | 2026-12-06 |
-| storage-013 | L3 | handler_registered | 2026-12-06 |
-| threading-012 | L1 | west_build_docker | 2026-12-06 |
-| threading-014 | L0 | explicit_memory_barrier, shared_flag_volatile, consumer_waits_for_flag | 2026-12-06 |
-| timer-007 | L3 | timer_period_less_than_wdt_timeout | 2026-12-06 |
-| uart-003 | L1 | west_build_docker | 2026-12-06 |
-| watchdog-004 | L0 | two_channels_installed, separate_channel_ids | 2026-12-06 |
-| watchdog-006 | L1 | west_build_docker | 2026-12-06 |
-| watchdog-009 | L0 | window_min_greater_than_zero, window_max_greater_than_zero, window_min_less_than_max | 2026-12-06 |
+| adc-001 | L1 | west_build_docker | 2026-12-07 |
+| ble-008 | L3 | bt_enable_before_scan, conn_unref_in_disconnected | 2026-12-07 |
+| ble-009 | L1 | west_build_docker | 2026-12-07 |
+| ble-010 | L1 | west_build_docker | 2026-12-07 |
+| device-tree-002 | L3 | spi0_parent_enabled | 2026-12-07 |
+| dma-004 | L0 | multiple_block_descriptors | 2026-12-07 |
+| dma-005 | L3 | pre_invalidate_dst_before_dma | 2026-12-07 |
+| dma-007 | L3 | different_priority_values | 2026-12-07 |
+| dma-010 | L0 | dma_reload_called | 2026-12-07 |
+| esp-sleep-001 | L3 | ext0_wakeup_level_low | 2026-12-07 |
+| gpio-basic-010 | L1 | west_build_docker | 2026-12-07 |
+| isr-concurrency-001 | L0 | no_printk | 2026-12-07 |
+| isr-concurrency-002 | L3 | message_struct_defined, no_forbidden_apis_in_isr | 2026-12-07 |
+| isr-concurrency-003 | L3 | k_sleep_present | 2026-12-07 |
+| isr-concurrency-005 | L3 | isr_submits_work, work_handler_does_processing, atomic_counter_in_isr, k_sleep_for_drain | 2026-12-07 |
+| isr-concurrency-006 | L1 | west_build_docker | 2026-12-07 |
+| isr-concurrency-008 | L1 | west_build_docker | 2026-12-07 |
+| isr-concurrency-009 | L1 | west_build_docker | 2026-12-07 |
+| isr-concurrency-011 | L1 | west_build_docker | 2026-12-07 |
+| linux-driver-006 | L3 | init_error_path_cleanup | 2026-12-07 |
+| linux-driver-010 | L0 | cdev_header_included | 2026-12-07 |
+| linux-driver-011 | L3 | free_irq_before_cancel_work | 2026-12-07 |
+| linux-driver-013 | L0 | mod_devicetable_header_included | 2026-12-07 |
+| linux-driver-016 | L3 | is_err_guards_reset_control_get, null_check_on_ioremap | 2026-12-07 |
+| linux-driver-017 | L0 | gpio_direction_set | 2026-12-07 |
+| linux-userspace-001 | L3 | nonzero_exit_on_error | 2026-12-07 |
+| memory-opt-006 | L0 | config_thread_stack_info_enabled | 2026-12-07 |
+| memory-opt-007 | L0 | null_returned_on_exhaustion | 2026-12-07 |
+| networking-008 | L1 | west_build_docker | 2026-12-07 |
+| networking-009 | L1 | west_build_docker | 2026-12-07 |
+| networking-kernel-002 | L3 | exit_cancels_work_then_purges_queue | 2026-12-07 |
+| networking-kernel-003 | L3 | input_cb_sends_netlink_unicast | 2026-12-07 |
+| ota-003 | L3 | done_after_write | 2026-12-07 |
+| ota-006 | L3 | dfu_done_false_on_mismatch | 2026-12-07 |
+| ota-010 | L1 | west_build_docker | 2026-12-07 |
+| ota-011 | L3 | self_test_failure_branch | 2026-12-07 |
+| power-mgmt-005 | L3 | all_three_devices_suspended | 2026-12-07 |
+| power-mgmt-009 | L3 | periodic_battery_check | 2026-12-07 |
+| security-010 | L0 | key_bits_256 | 2026-12-07 |
+| sensor-driver-009 | L1 | west_build_docker | 2026-12-07 |
+| sensor-driver-010 | L1 | west_build_docker | 2026-12-07 |
+| spi-i2c-005 | L3 | found_count_reported | 2026-12-07 |
+| spi-i2c-009 | L1 | west_build_docker | 2026-12-07 |
+| stm32-i2c-001 | L3 | i2c_address_left_shifted | 2026-12-07 |
+| stm32-timer-001 | L3 | prescaler_arr_gives_1khz, duty_cycle_approximately_50pct | 2026-12-07 |
+| stm32-uart-001 | L3 | receive_it_rearmed_in_callback, uart_clock_before_init | 2026-12-07 |
+| storage-007 | L1 | west_build_docker | 2026-12-07 |
+| storage-009 | L1 | west_build_docker | 2026-12-07 |
+| storage-012 | L1 | west_build_docker | 2026-12-07 |
+| storage-013 | L3 | handler_registered | 2026-12-07 |
+| threading-012 | L1 | west_build_docker | 2026-12-07 |
+| threading-014 | L0 | explicit_memory_barrier, shared_flag_volatile, consumer_waits_for_flag | 2026-12-07 |
+| timer-007 | L3 | timer_period_less_than_wdt_timeout | 2026-12-07 |
+| uart-003 | L1 | west_build_docker | 2026-12-07 |
+| watchdog-004 | L0 | two_channels_installed, separate_channel_ids | 2026-12-07 |
+| watchdog-006 | L1 | west_build_docker | 2026-12-07 |
+| watchdog-009 | L0 | window_min_greater_than_zero, window_max_greater_than_zero, window_min_less_than_max | 2026-12-07 |
 
 ## claude-code://haiku
 
