@@ -18,3 +18,5 @@ tier: sanity
 reasoning_types:
 - rule_application
 - api_recall
+kconfig_check:
+  board: nrf52840dk/nrf52840

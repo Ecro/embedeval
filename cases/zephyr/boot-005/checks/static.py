@@ -38,26 +38,16 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
-    # Check 3: BOOT_IMAGE_NUMBER=2
-    has_image_num = any("CONFIG_BOOT_IMAGE_NUMBER=2" in l for l in lines)
-    details.append(
-        CheckDetail(
-            check_name="boot_image_number_2",
-            passed=has_image_num,
-            expected="CONFIG_BOOT_IMAGE_NUMBER=2",
-            actual="present" if has_image_num else "missing",
-            check_type="exact_match",
-        )
+    # Check 3: UPDATEABLE_IMAGE_NUMBER=2
+    has_image_num = any(
+        l.replace(" ", "") == "CONFIG_UPDATEABLE_IMAGE_NUMBER=2" for l in lines
     )
-
-    # Check 4: PCD_APP enabled
-    has_pcd = any("CONFIG_PCD_APP=y" in l for l in lines)
     details.append(
         CheckDetail(
-            check_name="pcd_app_enabled",
-            passed=has_pcd,
-            expected="CONFIG_PCD_APP=y (network core update support)",
-            actual="present" if has_pcd else "missing",
+            check_name="updateable_image_number_2",
+            passed=has_image_num,
+            expected="CONFIG_UPDATEABLE_IMAGE_NUMBER=2",
+            actual="present" if has_image_num else "missing",
             check_type="exact_match",
         )
     )

@@ -331,7 +331,9 @@ All Zephyr compilation uses temporary directories (copied from case files + gene
 
 **Board target selection:** Each case declares `build_board` in metadata.yaml (default: `native_sim`). The board target is included in the LLM prompt (`Target board: {board}`). L1 compiles every Zephyr case that ships a `CMakeLists.txt` for its board, hardware boards included. L2 executes only boards that run without hardware: `native_sim` and QEMU boards (`qemu_*`, using the QEMU binaries in the Zephyr SDK of the benchmark image). See `scripts/verify_references_build.py` for reference solution build validation.
 
-**L1/L2 scope (verification levels):** How much of a case's grading actually executes is recorded per case as a verification level (`src/embedeval/verification.py`), reported per model in the leaderboard's *Verification Level Breakdown* and per case by `embedeval list` / `embedeval categories`. Of the 219 public cases: 84 are graded statically only (A: no build files, or an SDK the image has no toolchain for), 14 still carry `l1_skip` because their reference does not build (B), 49 compile but do not run (C: hardware board or `l2_skip`), 45 run with only a clean exit checked (D), and 27 run with stdout checked against `checks/expected_output.txt` (E). A case is promoted to D/E only when the reference's main path actually executes in the emulated environment; where the emulator sends it straight to an error path (no BT controller, no network interface, no SPI target, a counter-based watchdog that rejects `WDT_OPT_PAUSE_HALTED_BY_DBG`), it stays compile-only.
+**L1/L2 scope (verification levels):** How much of a case's grading actually executes is recorded per case as a verification level (`src/embedeval/verification.py`), reported per model in the leaderboard's *Verification Level Breakdown* and per case by `embedeval list` / `embedeval categories`. Of the 219 public cases: 69 are graded statically only (A: no build files, or an SDK the image has no toolchain for), 12 still carry `l1_skip` because their reference does not build (B), 67 are built or configured but not run (C: hardware board, `l2_skip`, or a Kconfig fragment checked by `kconfig_check`), 44 run with only a clean exit checked (D), and 27 run with stdout checked against `checks/expected_output.txt` (E). A case is promoted to D/E only when the reference's main path actually executes in the emulated environment; where the emulator sends it straight to an error path (no BT controller, no network interface, no SPI target, a counter-based watchdog that rejects `WDT_OPT_PAUSE_HALTED_BY_DBG`), it stays compile-only.
+
+**Kconfig fragments (`kconfig_check`):** Kconfig and MCUboot cases output a `.conf` fragment. Since 2026-12, L1 configures a stub application with the fragment (`west build --cmake-only`, plus MCUboot itself when `kconfig_check.mcuboot` is set) on the case's `kconfig_check.board` and fails it on any symbol Zephyr's Kconfig rejects: undefined in every tree, not user-configurable, a choice member that lost, malformed text, or an assignment that did not take because a dependency is off. Dependencies that only a board or devicetree can provide (`DT_HAS_*`, `HAS_*`, `SOC_*`…) are exempt. See `src/embedeval/kconfig_check.py`.
 
 #### Metadata Field Semantics: `platform` vs `build_board`
 
@@ -354,15 +356,15 @@ Verification level per category (public cases):
 |----------|------:|-----------:|------------:|-----------------:|--------:|-----------------:|---------------|
 | adc | 2 | · | · | · | 2 | · | native_sim 2 |
 | ble | 8 | · | · | 8 | · | · | native_sim 8 |
-| boot | 11 | 11 | · | · | · | · | — |
+| boot | 11 | 4 | · | 7 | · | · | — |
 | device-tree | 8 | 8 | · | · | · | · | — |
-| dma | 11 | · | · | · | 6 | 5 | native_sim 11 |
+| dma | 11 | · | · | 1 | 5 | 5 | native_sim 11 |
 | gpio-basic | 5 | 2 | · | · | 3 | · | native_sim 3 |
 | isr-concurrency | 10 | · | · | 1 | 8 | 1 | native_sim 10 |
-| kconfig | 8 | 8 | · | · | · | · | — |
+| kconfig | 8 | · | · | 8 | · | · | — |
 | linux-driver | 16 | 16 | · | · | · | · | — |
 | linux-userspace | 8 | 8 | · | · | · | · | — |
-| memory-opt | 10 | · | 3 | · | 6 | 1 | native_sim 8, qemu_cortex_m3 1, qemu_x86 1 |
+| memory-opt | 10 | · | 1 | 2 | 6 | 1 | native_sim 6, qemu_cortex_m3 1, qemu_x86 1 |
 | networking | 15 | 7 | · | 8 | · | · | native_sim 8 |
 | ota | 15 | 6 | 4 | 5 | · | · | nrf52840dk 9 |
 | power-mgmt | 8 | · | 3 | 5 | · | · | nrf52840dk 8 |
@@ -376,7 +378,7 @@ Verification level per category (public cases):
 | uart | 2 | · | · | · | 2 | · | native_sim 2 |
 | watchdog | 9 | · | · | 9 | · | · | nrf52840dk 9 |
 | yocto | 12 | 12 | · | · | · | · | — |
-| **Total** | **219** | **84** | **14** | **49** | **45** | **27** | |
+| **Total** | **219** | **69** | **12** | **67** | **44** | **27** | |
 
 **Legend:** counts per verification level (see `src/embedeval/verification.py`). "Zephyr boards" counts the build targets of Zephyr cases that ship build files. Regenerate this table from case metadata rather than editing it by hand.
 
@@ -384,7 +386,7 @@ Verification level per category (public cases):
 
 **Purpose:** Execute compiled firmware and detect runtime failures (segfaults, deadlocks, hangs).
 
-**Implementation:** `west build -t run` on native_sim or a QEMU board, stopped by a 10-second `timeout` inside the container. Embedded firmware runs forever (`while(1)` + `k_sleep`), so timeout is the expected exit — the process is killed and captured stdout is validated against `checks/expected_output.txt` keyword lines. A run also fails when stdout contains `>>> ZEPHYR FATAL ERROR`: under QEMU a fatal error halts the CPU and the emulator idles until the timeout, and a fault in a non-essential thread aborts only that thread, so the exit code alone would read both as a clean run. Hardware-only boards (nrf52840dk, etc.) and ESP-IDF/STM32 cases auto-skip runtime.
+**Implementation:** `west build -t run` on native_sim or a QEMU board, stopped by a 10-second `timeout` inside the container. Embedded firmware runs forever (`while(1)` + `k_sleep`), so timeout is the expected exit — the process is killed and captured stdout is validated against `checks/expected_output.txt` keyword lines. A run also fails when stdout contains `>>> ZEPHYR FATAL ERROR`: under QEMU a fatal error halts the CPU and the emulator idles until the timeout, and a fault in a non-essential thread aborts only that thread, so the exit code alone would read both as a clean run. A run also fails when stdout contains `>>> ZEPHYR FATAL ERROR`: under QEMU a fatal error halts the CPU and the emulator idles until the timeout, and a fault in a non-essential thread aborts only that thread, so the exit code alone would read both as a clean run. Hardware-only boards (nrf52840dk, etc.) and ESP-IDF/STM32 cases auto-skip runtime.
 
 **Output validation coverage:** 27 public cases have `checks/expected_output.txt`. Since 2026-12 a keyword must be a string the prompt quotes and the reference prints at runtime (`scripts/generate_expected_output.py --verify-runtime`); see `docs/CHECK-QUALITY-AUDIT-2026-12.md`.
 

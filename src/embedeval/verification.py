@@ -39,7 +39,9 @@ def classify_case(case_dir: Path) -> VerificationLevel:
     Follows the evaluator's skip decisions:
     1. ESP-IDF / STM32 HAL cases — the benchmark image has neither toolchain
        and L2 always skips them -> STATIC.
-    2. No ``CMakeLists.txt`` (Kconfig/DT/Yocto/Linux fragments) -> STATIC.
+    2. ``kconfig_check`` (Kconfig fragment configured against the real Kconfig
+       tree) -> COMPILE_ONLY, unless ``l1_skip`` -> L1_SKIPPED.
+       Otherwise, no ``CMakeLists.txt`` (DT/Yocto/Linux fragments) -> STATIC.
        Checked before ``l1_skip``: a case with no build files could never
        compile, so an ``l1_skip`` flag on it changes nothing (the evaluator
        auto-passes either way) and "static" is the accurate description.
@@ -55,11 +57,16 @@ def classify_case(case_dir: Path) -> VerificationLevel:
         _is_l2_skipped,
         _is_runnable_board,
         _is_stm32_case,
+        _kconfig_spec,
         _load_case_meta,
     )
 
     if _is_esp_idf_case(case_dir) or _is_stm32_case(case_dir):
         return VerificationLevel.STATIC
+    if _kconfig_spec(case_dir) is not None:
+        if _is_l1_skipped(case_dir):
+            return VerificationLevel.L1_SKIPPED
+        return VerificationLevel.COMPILE_ONLY
     if not (case_dir / "CMakeLists.txt").is_file():
         return VerificationLevel.STATIC
     if _is_l1_skipped(case_dir):

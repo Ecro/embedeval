@@ -19,3 +19,5 @@ tier: core
 reasoning_types:
 - rule_application
 - api_recall
+kconfig_check:
+  board: nrf7002dk/nrf5340/cpuapp

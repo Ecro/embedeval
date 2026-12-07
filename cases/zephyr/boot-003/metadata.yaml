@@ -19,3 +19,6 @@ tier: core
 reasoning_types:
 - system_reasoning
 - api_recall
+kconfig_check:
+  board: nrf52840dk/nrf52840
+  mcuboot: true

@@ -38,15 +38,19 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
-    # Check 3: CONFIG_BOOT_ENCRYPT_RSA=y present
-    has_encrypt_rsa = any("CONFIG_BOOT_ENCRYPT_RSA=y" in line for line in lines)
+    # Check 3: CONFIG_BOOT_ENCRYPT_RSA is hidden (no prompt) — MCUboot selects it
+    # from BOOT_ENCRYPT_IMAGE + BOOT_SIGNATURE_TYPE_RSA. Assigning it aborts
+    # the build, so it must not appear.
+    sets_hidden_rsa = any(
+        l.replace(" ", "").startswith("CONFIG_BOOT_ENCRYPT_RSA=") for l in lines
+    )
     details.append(
         CheckDetail(
-            check_name="boot_encrypt_rsa_enabled",
-            passed=has_encrypt_rsa,
-            expected="CONFIG_BOOT_ENCRYPT_RSA=y",
-            actual="present" if has_encrypt_rsa else "missing",
-            check_type="exact_match",
+            check_name="hidden_encrypt_rsa_not_assigned",
+            passed=not sets_hidden_rsa,
+            expected="CONFIG_BOOT_ENCRYPT_RSA not assigned (selected by MCUboot)",
+            actual="assigned" if sets_hidden_rsa else "not assigned",
+            check_type="constraint",
         )
     )
 
@@ -62,15 +66,15 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
-    # Check 5: CONFIG_BOOT_ENCRYPT_EC256 must NOT appear alongside BOOT_ENCRYPT_RSA
+    # Check 5: no EC256 image encryption — the case wants RSA encryption
     has_encrypt_ec256 = any("CONFIG_BOOT_ENCRYPT_EC256=y" in line for line in lines)
-    no_enc_conflict = not (has_encrypt_rsa and has_encrypt_ec256)
+    no_enc_conflict = not has_encrypt_ec256
     details.append(
         CheckDetail(
             check_name="no_encryption_type_conflict",
             passed=no_enc_conflict,
-            expected="BOOT_ENCRYPT_RSA and BOOT_ENCRYPT_EC256 are mutually exclusive",
-            actual="no conflict" if no_enc_conflict else "both BOOT_ENCRYPT_RSA and BOOT_ENCRYPT_EC256 set",
+            expected="No CONFIG_BOOT_ENCRYPT_EC256 (RSA encryption requested)",
+            actual="no conflict" if no_enc_conflict else "CONFIG_BOOT_ENCRYPT_EC256=y set",
             check_type="constraint",
         )
     )

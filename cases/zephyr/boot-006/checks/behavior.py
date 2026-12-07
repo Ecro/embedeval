@@ -91,7 +91,6 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     # Summary: all required configs present
     required = [
         "CONFIG_BOOT_ENCRYPT_IMAGE",
-        "CONFIG_BOOT_ENCRYPT_RSA",
         "CONFIG_BOOT_SIGNATURE_TYPE_RSA",
     ]
     all_present = all(config.get(k) == "y" for k in required)
@@ -99,7 +98,7 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         CheckDetail(
             check_name="all_required_configs_enabled",
             passed=all_present,
-            expected="BOOT_ENCRYPT_IMAGE, BOOT_ENCRYPT_RSA, BOOT_SIGNATURE_TYPE_RSA all =y",
+            expected="BOOT_ENCRYPT_IMAGE, BOOT_SIGNATURE_TYPE_RSA all =y",
             actual=str({k: config.get(k, "missing") for k in required}),
             check_type="exact_match",
         )

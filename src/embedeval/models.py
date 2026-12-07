@@ -139,6 +139,23 @@ class TokenUsage(BaseModel):
     total_tokens: int
 
 
+class KconfigCheckSpec(BaseModel):
+    """L1 for Kconfig-fragment cases: configure a stub app with the output.
+
+    The fragment is judged by Zephyr's own Kconfig (see
+    :mod:`embedeval.kconfig_check`) instead of being compared to a reference.
+    """
+
+    board: str = Field(
+        default="nrf52840dk/nrf52840",
+        description="Board the stub application is configured for",
+    )
+    mcuboot: bool = Field(
+        default=False,
+        description="Also accept symbols defined by MCUboot's Kconfig tree",
+    )
+
+
 class CaseMetadata(BaseModel):
     """Metadata for an evaluation case.
 
@@ -149,6 +166,8 @@ class CaseMetadata(BaseModel):
       means "compile with Zephyr SDK for nrf52840dk hardware."
     - l1_skip: Skip L1 compile (reference can't build for target board)
     - l2_skip: Skip L2 runtime (peripheral unavailable on native_sim)
+    - kconfig_check: the output is a Kconfig fragment; L1 configures a stub
+      app with it and fails on symbols Zephyr's Kconfig rejects
     """
 
     id: str
@@ -176,6 +195,10 @@ class CaseMetadata(BaseModel):
     l2_skip: bool = Field(
         default=False,
         description="Skip L2 runtime layer (peripheral unavailable)",
+    )
+    kconfig_check: KconfigCheckSpec | None = Field(
+        default=None,
+        description="Verify the output as a Kconfig fragment (L1)",
     )
 
 

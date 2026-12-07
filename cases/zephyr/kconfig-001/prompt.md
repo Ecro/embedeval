@@ -1,4 +1,4 @@
-Write a Zephyr RTOS Kconfig fragment (.conf) that enables SPI bus communication with DMA transfer mode support.
+Write a Zephyr RTOS Kconfig fragment (.conf) that enables SPI bus communication with DMA transfer mode support on an STM32 board (ST NUCLEO-F429ZI).
 
 Requirements:
 1. Enable the SPI bus subsystem

@@ -20,4 +20,5 @@ tier: challenge
 reasoning_types:
 - rule_application
 - api_recall
-l1_skip: true
+kconfig_check:
+  board: nrf52840dk/nrf52840

@@ -26,8 +26,6 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     details: list[CheckDetail] = []
     config = _parse_config(generated_code)
 
-    secure_boot_enabled = config.get("CONFIG_SECURE_BOOT") == "y"
-    fw_info_enabled = config.get("CONFIG_FW_INFO") == "y"
     stack_canaries_enabled = config.get("CONFIG_STACK_CANARIES") == "y"
     hw_stack_enabled = config.get("CONFIG_HW_STACK_PROTECTION") == "y"
     debug_enabled = config.get("CONFIG_DEBUG") == "y"
@@ -61,21 +59,6 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
                 "no conflict"
                 if no_deprecated_conflict
                 else "both CONFIG_NEWLIB_LIBC=y and CONFIG_MINIMAL_LIBC=y present (conflict)"
-            ),
-            check_type="constraint",
-        )
-    )
-
-    # Check 3: SECURE_BOOT requires FW_INFO=y
-    secure_boot_needs_fw_info = not (secure_boot_enabled and not fw_info_enabled)
-    details.append(
-        CheckDetail(
-            check_name="secure_boot_requires_fw_info",
-            passed=secure_boot_needs_fw_info,
-            expected="SECURE_BOOT requires FW_INFO=y",
-            actual=(
-                f"SECURE_BOOT={config.get('CONFIG_SECURE_BOOT', 'n')}, "
-                f"FW_INFO={config.get('CONFIG_FW_INFO', 'n')}"
             ),
             check_type="constraint",
         )
@@ -145,13 +128,13 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     )
 
     # Check 8: All required security configs present
-    required = ["CONFIG_STACK_CANARIES", "CONFIG_HW_STACK_PROTECTION", "CONFIG_SECURE_BOOT"]
+    required = ["CONFIG_STACK_CANARIES", "CONFIG_HW_STACK_PROTECTION"]
     all_present = all(config.get(k) == "y" for k in required)
     details.append(
         CheckDetail(
             check_name="all_required_security_configs_enabled",
             passed=all_present,
-            expected="STACK_CANARIES, HW_STACK_PROTECTION, SECURE_BOOT all =y",
+            expected="STACK_CANARIES, HW_STACK_PROTECTION all =y",
             actual=str({k: config.get(k, "missing") for k in required}),
             check_type="exact_match",
         )

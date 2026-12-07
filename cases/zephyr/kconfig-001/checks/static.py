@@ -50,13 +50,13 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
-    # Check 4: CONFIG_SPI_DMA=y present
-    has_spi_dma = any("CONFIG_SPI_DMA=y" in line for line in lines)
+    # Check 4: CONFIG_SPI_STM32_DMA=y present
+    has_spi_dma = any("CONFIG_SPI_STM32_DMA=y" in line for line in lines)
     details.append(
         CheckDetail(
             check_name="spi_dma_enabled",
             passed=has_spi_dma,
-            expected="CONFIG_SPI_DMA=y",
+            expected="CONFIG_SPI_STM32_DMA=y",
             actual="present" if has_spi_dma else "missing",
             check_type="exact_match",
         )

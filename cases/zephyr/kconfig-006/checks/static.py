@@ -50,18 +50,6 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
-    # Check 4: CONFIG_SECURE_BOOT=y present
-    has_secure_boot = any("CONFIG_SECURE_BOOT=y" in line for line in lines)
-    details.append(
-        CheckDetail(
-            check_name="secure_boot_enabled",
-            passed=has_secure_boot,
-            expected="CONFIG_SECURE_BOOT=y",
-            actual="present" if has_secure_boot else "missing",
-            check_type="exact_match",
-        )
-    )
-
     # Check 5: CONFIG_DEBUG=y must NOT be present (production hardening)
     no_debug = not any(line == "CONFIG_DEBUG=y" for line in lines)
     details.append(

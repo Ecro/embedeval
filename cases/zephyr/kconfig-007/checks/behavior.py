@@ -4,7 +4,7 @@ from embedeval.models import CheckDetail
 
 _HALLUCINATED_CONFIGS = [
     "CONFIG_SECURE_MODE",
-    "CONFIG_WIFI_BLE_COEX",    # Wrong name — real option is CONFIG_BT_COEX
+    "CONFIG_WIFI_BLE_COEX",    # Does not exist — nRF70 coexistence is CONFIG_NRF70_SR_COEX
     "CONFIG_DEBUG_ENABLE",
     "CONFIG_NETWORK_STACK",
     "CONFIG_AUTO_INIT",
@@ -30,7 +30,7 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     wifi_mgmt_enabled = config.get("CONFIG_NET_L2_WIFI_MGMT") == "y"
     networking_enabled = config.get("CONFIG_NETWORKING") == "y"
     bt_enabled = config.get("CONFIG_BT") == "y"
-    bt_coex_enabled = config.get("CONFIG_BT_COEX") == "y"
+    bt_coex_enabled = config.get("CONFIG_NRF70_SR_COEX") == "y"
     fake_coex = config.get("CONFIG_WIFI_BLE_COEX") == "y"
 
     # Check 1: No hallucinated CONFIG options
@@ -93,17 +93,17 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
-    # Check 5: BT_COEX requires both BT=y and WIFI=y to be meaningful
+    # Check 5: NRF70_SR_COEX requires both BT=y and WIFI=y to be meaningful
     coex_needs_both = not (bt_coex_enabled and not (bt_enabled and wifi_enabled))
     details.append(
         CheckDetail(
             check_name="bt_coex_requires_bt_and_wifi",
             passed=coex_needs_both,
-            expected="BT_COEX meaningful only when both BT=y and WIFI=y",
+            expected="NRF70_SR_COEX meaningful only when both BT=y and WIFI=y",
             actual=(
                 f"BT={config.get('CONFIG_BT', 'n')}, "
                 f"WIFI={config.get('CONFIG_WIFI', 'n')}, "
-                f"BT_COEX={config.get('CONFIG_BT_COEX', 'n')}"
+                f"NRF70_SR_COEX={config.get('CONFIG_NRF70_SR_COEX', 'n')}"
             ),
             check_type="constraint",
         )
@@ -115,7 +115,7 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         CheckDetail(
             check_name="no_hallucinated_wifi_ble_coex",
             passed=no_hallucinated_coex,
-            expected="CONFIG_WIFI_BLE_COEX not present (non-existent Zephyr option — use CONFIG_BT_COEX)",
+            expected="CONFIG_WIFI_BLE_COEX not present (non-existent Zephyr option — use CONFIG_NRF70_SR_COEX)",
             actual=(
                 "not present"
                 if no_hallucinated_coex
@@ -126,13 +126,13 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     )
 
     # Check 7: All required configs present
-    required = ["CONFIG_NETWORKING", "CONFIG_WIFI", "CONFIG_NET_L2_WIFI_MGMT", "CONFIG_BT", "CONFIG_BT_COEX"]
+    required = ["CONFIG_NETWORKING", "CONFIG_WIFI", "CONFIG_NET_L2_WIFI_MGMT", "CONFIG_BT", "CONFIG_NRF70_SR_COEX"]
     all_present = all(config.get(k) == "y" for k in required)
     details.append(
         CheckDetail(
             check_name="all_required_configs_enabled",
             passed=all_present,
-            expected="NETWORKING, WIFI, NET_L2_WIFI_MGMT, BT, BT_COEX all =y",
+            expected="NETWORKING, WIFI, NET_L2_WIFI_MGMT, BT, NRF70_SR_COEX all =y",
             actual=str({k: config.get(k, "missing") for k in required}),
             check_type="exact_match",
         )

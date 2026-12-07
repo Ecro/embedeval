@@ -74,13 +74,13 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
-    # Check 6: CONFIG_BT_COEX=y present
-    has_bt_coex = any("CONFIG_BT_COEX=y" in line for line in lines)
+    # Check 6: CONFIG_NRF70_SR_COEX=y present
+    has_bt_coex = any("CONFIG_NRF70_SR_COEX=y" in line for line in lines)
     details.append(
         CheckDetail(
             check_name="bt_coex_enabled",
             passed=has_bt_coex,
-            expected="CONFIG_BT_COEX=y",
+            expected="CONFIG_NRF70_SR_COEX=y",
             actual="present" if has_bt_coex else "missing",
             check_type="exact_match",
         )

@@ -11,11 +11,18 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any
 
+from embedeval.kconfig_check import (
+    MCUBOOT_APP_DIR,
+    KconfigDiagnostics,
+    judge,
+    parse_diagnostics,
+)
 from embedeval.models import (
     CaseCategory,
     CaseMetadata,
     CheckDetail,
     EvalResult,
+    KconfigCheckSpec,
     LayerResult,
     TokenUsage,
     VerificationLevel,
@@ -113,6 +120,7 @@ def evaluate(
         _get_build_mode() != "skip"
         and (case_dir / "CMakeLists.txt").is_file()
         and not _is_l1_skipped(case_dir)
+        and _kconfig_spec(case_dir) is None
     ):
         build_dir = _prepare_build_dir(case_dir, generated_code)
 
@@ -322,6 +330,10 @@ def _run_compile_gate(
             duration_seconds=0.0,
         )
 
+    kconfig_spec = _kconfig_spec(case_dir)
+    if kconfig_spec is not None:
+        return _run_kconfig_gate(generated_code, kconfig_spec, timeout, build_mode)
+
     # Cases without CMakeLists.txt are not compilable (kconfig, device-tree, etc.)
     if not (case_dir / "CMakeLists.txt").is_file():
         logger.info(
@@ -458,6 +470,144 @@ def _prepare_build_dir(case_dir: Path, generated_code: str) -> Path:
     (src_dir / "main.c").write_text(generated_code, encoding="utf-8")
 
     return tmpdir
+
+
+_STUB_CMAKELISTS = (
+    "cmake_minimum_required(VERSION 3.20.0)\n"
+    "find_package(Zephyr REQUIRED HINTS $ENV{ZEPHYR_BASE})\n"
+    "project(kconfig_stub)\n"
+    "target_sources(app PRIVATE src/main.c)\n"
+)
+
+
+def _kconfig_spec(case_dir: Path) -> KconfigCheckSpec | None:
+    """The case's ``kconfig_check`` spec, or None for ordinary cases."""
+    meta = _load_case_meta(case_dir)
+    return meta.kconfig_check if meta is not None else None
+
+
+def _configure_fragment_docker(
+    workspace: Path, board: str, app_dir: str, extra_args: list[str], timeout: float
+) -> str:
+    """``west build --cmake-only`` inside the image; returns the combined log.
+
+    The workspace is mounted read-only and the build tree lives in the
+    container's own /tmp, so nothing root-owned is left on the host.
+    """
+    cmd = [
+        "docker",
+        "run",
+        "--rm",
+        "--entrypoint",
+        "",
+        "-v",
+        f"{workspace}:/workspace:ro",
+        "-w",
+        "/tmp",
+        _get_docker_image(),
+        "west",
+        "build",
+        "--cmake-only",
+        "-p",
+        "always",
+        "-b",
+        board,
+        "-d",
+        "/tmp/kconfig_build",
+        app_dir,
+    ]
+    if extra_args:
+        cmd += ["--", *extra_args]
+    result = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+    return (result.stdout or "") + "\n" + (result.stderr or "")
+
+
+def _run_kconfig_gate(
+    generated_code: str,
+    spec: KconfigCheckSpec,
+    timeout: float,
+    build_mode: str,
+) -> LayerResult:
+    """Layer 1 for Kconfig-fragment cases: let Zephyr's Kconfig judge the output.
+
+    Configures a stub application with the fragment as ``prj.conf`` (and, for
+    MCUboot cases, MCUboot itself with the fragment as ``EXTRA_CONF_FILE``),
+    then applies :func:`embedeval.kconfig_check.judge`.
+    """
+    if build_mode != "docker":
+        return LayerResult(
+            layer=1,
+            name="compile_gate",
+            passed=True,
+            details=[
+                CheckDetail(
+                    check_name="build_env",
+                    passed=True,
+                    expected="EMBEDEVAL_ENABLE_BUILD=docker",
+                    actual=f"skipped (Kconfig check needs docker; mode {build_mode})",
+                    check_type="environment",
+                )
+            ],
+            error=None,
+            duration_seconds=0.0,
+        )
+
+    start = time.monotonic()
+    workspace = Path(tempfile.mkdtemp(prefix="embedeval_kconfig_"))
+    try:
+        (workspace / "src").mkdir()
+        (workspace / "CMakeLists.txt").write_text(_STUB_CMAKELISTS)
+        (workspace / "src" / "main.c").write_text("int main(void) { return 0; }\n")
+        (workspace / "prj.conf").write_text(generated_code)
+        (workspace / "frag.conf").write_text(generated_code)
+
+        app_diag = parse_diagnostics(
+            _configure_fragment_docker(workspace, spec.board, "/workspace", [], timeout)
+        )
+        mcuboot_diag: KconfigDiagnostics | None = None
+        if spec.mcuboot:
+            mcuboot_diag = parse_diagnostics(
+                _configure_fragment_docker(
+                    workspace,
+                    spec.board,
+                    MCUBOOT_APP_DIR,
+                    ["-DEXTRA_CONF_FILE=/workspace/frag.conf"],
+                    timeout,
+                )
+            )
+    except subprocess.TimeoutExpired:
+        return LayerResult(
+            layer=1,
+            name="compile_gate",
+            passed=False,
+            details=[],
+            error=f"Kconfig configure timed out after {timeout}s",
+            duration_seconds=timeout,
+        )
+    finally:
+        shutil.rmtree(workspace, ignore_errors=True)
+
+    if not app_diag.ran or (mcuboot_diag is not None and not mcuboot_diag.ran):
+        problems = ["Kconfig never ran (configure failed before parsing Kconfig)"]
+    else:
+        problems = judge(generated_code, app_diag, mcuboot_diag)
+    passed = not problems
+    return LayerResult(
+        layer=1,
+        name="compile_gate",
+        passed=passed,
+        details=[
+            CheckDetail(
+                check_name="kconfig_fragment_valid",
+                passed=passed,
+                expected="each assigned symbol exists, is settable, takes its value",
+                actual="valid" if passed else "; ".join(problems)[:500],
+                check_type="compile",
+            )
+        ],
+        error="\n".join(problems)[:4000] if problems else None,
+        duration_seconds=time.monotonic() - start,
+    )
 
 
 def _run_compile_docker(
@@ -614,6 +764,24 @@ def _run_runtime(
     native_sim and QEMU (`qemu_*`) boards execute; hardware targets
     (nrf52840dk, etc.) are skipped since they need physical hardware.
     """
+    if _kconfig_spec(case_dir) is not None:
+        return LayerResult(
+            layer=2,
+            name="runtime_execution",
+            passed=True,
+            details=[
+                CheckDetail(
+                    check_name="build_env",
+                    passed=True,
+                    expected="an executable build",
+                    actual="skipped (Kconfig fragment: nothing to run)",
+                    check_type="environment",
+                )
+            ],
+            error=None,
+            duration_seconds=0.0,
+        )
+
     if not (case_dir / "CMakeLists.txt").is_file():
         logger.info("No CMakeLists.txt, skipping runtime execution (pass)")
         return LayerResult(
