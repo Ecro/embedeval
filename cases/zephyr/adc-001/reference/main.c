@@ -1,6 +1,8 @@
 #include <zephyr/kernel.h>
 #include <zephyr/drivers/adc.h>
 
+int32_t latest_mv;
+
 static const struct adc_dt_spec adc_channel =
 	ADC_DT_SPEC_GET(DT_PATH(zephyr_user));
 
@@ -42,6 +44,7 @@ int main(void)
 		if (err < 0) {
 			printk("Conversion error: %d\n", err);
 		} else {
+			latest_mv = val_mv;
 			printk("ADC value: %d mV\n", val_mv);
 		}
 

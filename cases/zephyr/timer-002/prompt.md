@@ -2,7 +2,7 @@ Write a Zephyr RTOS application that uses a one-shot kernel timer to submit work
 
 Requirements:
 1. Define a work item using k_work_init() and a worker function
-2. The worker function prints "Work executed" using printk
+2. The worker function prints "Work executed" using printk and calls `void work_executed(void);` (the grader provides this function: declare it, but do not define it)
 3. Define a one-shot timer using K_TIMER_DEFINE with an expiry function
 4. The expiry function submits the work item to the system work queue using k_work_submit()
 5. In main(), start the timer for a single one-shot firing at 1 second (configure as one-shot with no periodic repeat)

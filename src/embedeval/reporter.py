@@ -364,13 +364,14 @@ def _model_comparison_table(reports: list[BenchmarkReport]) -> list[str]:
 
 
 VERIFICATION_COLUMNS: list[tuple[str, str]] = [
-    ("executed_slice", "Executed (D+E)"),
+    ("executed_slice", "Executed (D+E+F)"),
     ("static_slice", "Static (A+B)"),
     ("static", "A. Static only"),
     ("l1_skipped", "B. l1_skip"),
     ("compile_only", "C. Compile only"),
     ("executed", "D. Run"),
     ("executed_output", "E. Run + output"),
+    ("executed_tests", "F. Run + hidden tests"),
     ("unknown", "Unknown"),
 ]
 

@@ -7,6 +7,7 @@ Requirements:
 4. Declare a struct k_work_delayable for the delayed work item
 5. Implement a work handler function that:
    - Prints "Work handler executed" using printk
+   - Calls `void work_tick(void);` once per execution. The grader provides this function: declare it, but do not define it
    - Re-schedules itself on the custom work queue with a 500ms delay using k_work_schedule_for_queue()
 6. In main():
    - Initialize the custom work queue with k_work_queue_start(), using the defined stack, stack size (K_THREAD_STACK_SIZEOF), priority 5, and NULL config

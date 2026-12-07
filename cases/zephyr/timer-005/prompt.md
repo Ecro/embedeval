@@ -1,7 +1,7 @@
 Write a Zephyr RTOS application that coordinates three kernel timers running at different rates, all updating shared state safely using atomic operations.
 
 Requirements:
-1. Define three global atomic variables: fast_count, mid_count, slow_count, initialized to 0
+1. Define three global atomic variables: fast_count, mid_count, slow_count, initialized to 0 (not `static`: the grader reads them)
 2. Define three timers using K_TIMER_DEFINE: fast_timer (100ms), mid_timer (250ms), slow_timer (1000ms)
 3. Each timer's expiry function increments its corresponding atomic variable using atomic_inc()
 4. In main(), start all three timers with their respective periods (first expiry same as period)

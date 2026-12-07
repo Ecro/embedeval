@@ -26,7 +26,7 @@ NEGATIVES = [
             "float variable added to CRC function — Cortex-M0 lacks FPU; "
             "soft-float library routines bloat flash by several kB"
         ),
-        # Insert a float declaration just after the opening brace of crc16_ccitt.
+        # Insert a float declaration just after the opening brace of crc16_ccitt_calc.
         # The reference has 'uint16_t crc = CRC16_CCITT_INIT;' as first line in body.
         "mutation": lambda code: code.replace(
             "    uint16_t crc = CRC16_CCITT_INIT;",

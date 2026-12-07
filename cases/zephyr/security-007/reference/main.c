@@ -19,7 +19,7 @@ static const char client_key[] =
 	"MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC2placeholder==\n"
 	"-----END PRIVATE KEY-----\n";
 
-int main(void)
+int load_tls_credentials(void)
 {
 	int ret;
 
@@ -29,7 +29,6 @@ int main(void)
 				 ca_cert, sizeof(ca_cert));
 	if (ret != 0) {
 		printk("Failed to add CA cert: %d\n", ret);
-		printk("TLS CREDS FAILED\n");
 		return ret;
 	}
 
@@ -39,7 +38,6 @@ int main(void)
 				 client_cert, sizeof(client_cert));
 	if (ret != 0) {
 		printk("Failed to add client cert: %d\n", ret);
-		printk("TLS CREDS FAILED\n");
 		return ret;
 	}
 
@@ -49,8 +47,17 @@ int main(void)
 				 client_key, sizeof(client_key));
 	if (ret != 0) {
 		printk("Failed to add client key: %d\n", ret);
-		printk("TLS CREDS FAILED\n");
 		return ret;
+	}
+
+	return 0;
+}
+
+int main(void)
+{
+	if (load_tls_credentials() != 0) {
+		printk("TLS CREDS FAILED\n");
+		return -1;
 	}
 
 	printk("TLS CREDS OK\n");

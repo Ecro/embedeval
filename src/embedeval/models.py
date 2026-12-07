@@ -123,10 +123,17 @@ class VerificationLevel(str, Enum):
     EXECUTED = "executed"
     # Runs on native_sim or QEMU and stdout must contain checks/expected_output.txt.
     EXECUTED_OUTPUT = "executed_output"
+    # Runs on native_sim or QEMU and a hidden Ztest suite (checks/ztest/)
+    # asserts on the behaviour through an interface the prompt names.
+    EXECUTED_TESTS = "executed_tests"
 
 
 EXECUTED_LEVELS = frozenset(
-    {VerificationLevel.EXECUTED, VerificationLevel.EXECUTED_OUTPUT}
+    {
+        VerificationLevel.EXECUTED,
+        VerificationLevel.EXECUTED_OUTPUT,
+        VerificationLevel.EXECUTED_TESTS,
+    }
 )
 STATIC_LEVELS = frozenset({VerificationLevel.STATIC, VerificationLevel.L1_SKIPPED})
 

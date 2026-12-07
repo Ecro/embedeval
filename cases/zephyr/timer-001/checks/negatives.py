@@ -32,9 +32,9 @@ NEGATIVES = [
             "volatile qualifier removed from counter — ISR and main thread "
             "may see stale cached values, leading to incorrect counts"
         ),
-        # Reference line: "static volatile int counter;"
+        # Reference line: "volatile int counter;"
         # Removing 'volatile ' leaves a plain int, which fails counter_is_volatile.
-        "mutation": lambda code: code.replace("static volatile int counter", "static int counter"),
+        "mutation": lambda code: code.replace("volatile int counter", "int counter"),
         "must_fail": ["counter_is_volatile"],
     },
     {

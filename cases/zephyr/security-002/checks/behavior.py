@@ -4,12 +4,11 @@ import re
 
 from embedeval.check_utils import (
     check_no_cross_platform_apis,
-    extract_error_blocks,
     scoped_contains,
     strip_comments,
 )
 from embedeval.models import CheckDetail
-from embedeval.check_utils import find_in_code
+from embedeval.check_utils import ordered_in_call_flow
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
@@ -18,17 +17,18 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
 
     stripped = strip_comments(generated_code)
 
-    # Check 1: init before hash compute (correct ordering)
-    init_pos = find_in_code(generated_code, "psa_crypto_init")
-    hash_pos = find_in_code(generated_code, "psa_hash_compute")
-    if hash_pos == -1:
-        hash_pos = find_in_code(generated_code, "psa_hash_setup")
+    # Check 1: init before psa_hash_compute, following calls into helpers (the
+    # PSA work lives in the interface functions; init may be in main or in
+    # each function)
+    init_first = ordered_in_call_flow(
+        generated_code, ["psa_crypto_init"], ['psa_hash_compute', 'psa_hash_setup']
+    )
     details.append(
         CheckDetail(
             check_name="init_before_hash",
-            passed=init_pos != -1 and hash_pos != -1 and init_pos < hash_pos,
-            expected="psa_crypto_init() before hash operation",
-            actual="correct order" if (init_pos != -1 and hash_pos != -1 and init_pos < hash_pos) else "wrong order or missing",
+            passed=init_first,
+            expected="psa_crypto_init() before psa_hash_compute()",
+            actual="correct order" if init_first else "wrong order or missing",
             check_type="constraint",
         )
     )

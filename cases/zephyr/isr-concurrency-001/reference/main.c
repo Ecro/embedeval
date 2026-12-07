@@ -1,63 +1,52 @@
 /*
  * ISR-safe lock-free ring buffer for Zephyr RTOS
- * Uses atomic operations for thread-safe producer/consumer access
+ * Single producer (ISR) / single consumer (thread); atomic indices.
  */
 
 #include <zephyr/kernel.h>
 #include <zephyr/sys/atomic.h>
-#include <string.h>
+#include <errno.h>
 
-#define RING_BUF_SIZE 256
+#define RING_BUF_SIZE 64 /* one slot stays free: holds 63 bytes */
 
 struct isr_ring_buf {
-    uint8_t buffer[RING_BUF_SIZE];
-    atomic_t head;
-    atomic_t tail;
-    uint32_t size;
+	uint8_t buffer[RING_BUF_SIZE];
+	atomic_t head; /* written only by the producer */
+	atomic_t tail; /* written only by the consumer */
 };
 
-static inline void isr_ring_buf_init(struct isr_ring_buf *rb, uint32_t size)
+static struct isr_ring_buf rb;
+
+void rb_init(void)
 {
-    atomic_set(&rb->head, 0);
-    atomic_set(&rb->tail, 0);
-    rb->size = (size <= RING_BUF_SIZE) ? size : RING_BUF_SIZE;
-    memset(rb->buffer, 0, sizeof(rb->buffer));
+	atomic_set(&rb.head, 0);
+	atomic_set(&rb.tail, 0);
 }
 
-static inline bool isr_ring_buf_is_empty(const struct isr_ring_buf *rb)
+int rb_put(uint8_t byte)
 {
-    return atomic_get(&rb->head) == atomic_get(&rb->tail);
+	uint32_t head = (uint32_t)atomic_get(&rb.head);
+	uint32_t next_head = (head + 1) % RING_BUF_SIZE;
+
+	if (next_head == (uint32_t)atomic_get(&rb.tail)) {
+		return -ENOMEM; /* buffer full */
+	}
+
+	rb.buffer[head] = byte;
+	/* publish the byte before moving head */
+	atomic_set(&rb.head, next_head);
+	return 0;
 }
 
-static inline bool isr_ring_buf_is_full(const struct isr_ring_buf *rb)
+int rb_get(uint8_t *byte)
 {
-    uint32_t next_head = (atomic_get(&rb->head) + 1) % rb->size;
-    return next_head == (uint32_t)atomic_get(&rb->tail);
-}
+	uint32_t tail = (uint32_t)atomic_get(&rb.tail);
 
-static inline int isr_ring_buf_put(struct isr_ring_buf *rb, uint8_t data)
-{
-    uint32_t head = atomic_get(&rb->head);
-    uint32_t next_head = (head + 1) % rb->size;
+	if (tail == (uint32_t)atomic_get(&rb.head)) {
+		return -EAGAIN; /* buffer empty */
+	}
 
-    if (next_head == (uint32_t)atomic_get(&rb->tail)) {
-        return -1; /* buffer full */
-    }
-
-    rb->buffer[head] = data;
-    atomic_set(&rb->head, next_head);
-    return 0;
-}
-
-static inline int isr_ring_buf_get(struct isr_ring_buf *rb, uint8_t *data)
-{
-    uint32_t tail = atomic_get(&rb->tail);
-
-    if (tail == (uint32_t)atomic_get(&rb->head)) {
-        return -1; /* buffer empty */
-    }
-
-    *data = rb->buffer[tail];
-    atomic_set(&rb->tail, (tail + 1) % rb->size);
-    return 0;
+	*byte = rb.buffer[tail];
+	atomic_set(&rb.tail, (tail + 1) % RING_BUF_SIZE);
+	return 0;
 }

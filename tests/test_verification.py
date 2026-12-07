@@ -238,7 +238,7 @@ class TestLeaderboardSection:
         text = "\n".join(_verification_breakdown([report]))
         assert "## Verification Level Breakdown" in text
         assert f"| {MODEL} |" in text
-        assert "Executed (D+E)" in text and "0.0% (0/1)" in text
+        assert "Executed (D+E+F)" in text and "0.0% (0/1)" in text
         assert "Static (A+B)" in text and "100.0% (1/1)" in text
 
     def test_absent_levels_are_not_columns(self) -> None:

@@ -14,6 +14,7 @@ Requirements:
    - Loops 5 times
    - Calls k_sem_take() with a blocking wait (waits indefinitely until the event arrives)
    - Prints "Consumer: event received" using printk
+   - Calls `void event_received(void);` once per received event. The grader provides this function: declare it, but do not define it
 7. main() sleeps forever
 
 The semaphore initial count MUST be 0 (not 1) so the consumer blocks until the producer signals.

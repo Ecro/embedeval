@@ -22,7 +22,7 @@ def _find_error_flag(code_only: str) -> "re.Match[str] | None":
 
     Matches the *declaration* rather than any ``*err*`` token so the
     ``error_callback_dis`` field of ``struct dma_config`` is not mistaken for
-    the flag, and covers both storage choices: ``volatile int dma_error_flag``
+    the flag, and covers both storage choices: ``volatile int dma_error``
     and ``atomic_t dma_error``.
     """
     return _ERROR_FLAG_DECL.search(code_only)
@@ -166,7 +166,7 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
             after_status_check = cb_body[status_check_match.start():status_check_match.start() + 200]
             # Recording the error can be an assignment or an atomic store —
             # `atomic_set(&dma_error, status)` propagates it exactly like
-            # `dma_error_flag = 1`, and requiring `=` failed the atomic form.
+            # `dma_error = 1`, and requiring `=` failed the atomic form.
             flag_pattern = re.escape(error_flag_name) if error_flag_name else r"\w*(?:error|err)\w*"
             flag_set_in_error = bool(
                 re.search(r'(?:dma_error\w*|error_flag|error_status)\s*=\s*(?!\s*0\b)', after_status_check)
@@ -201,7 +201,7 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     # LLM failure: reads the flag and prints a message but never returns on error,
     # allowing execution to proceed as if the DMA completed successfully.
     # Find error flag check in main — use the detected variable name
-    # The guard may test the flag directly (`if (dma_error_flag != 0)`) or a
+    # The guard may test the flag directly (`if (dma_error != 0)`) or a
     # local snapshot of it (`err = atomic_get(&dma_error); if (err != 0)`).
     # Either way the *branch body* must leave — a `return 0;` at the end of main
     # is not error handling.
@@ -257,7 +257,7 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         CheckDetail(
             check_name="error_flag_read_after_sync",
             passed=error_check_in_tail,
-            expected="Error flag checked (if dma_error_flag) AFTER k_sem_take completes",
+            expected="Error flag checked (if dma_error) AFTER k_sem_take completes",
             actual=actual_order_msg,
             check_type="constraint",
         )

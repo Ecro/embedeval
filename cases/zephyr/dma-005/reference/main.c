@@ -7,40 +7,39 @@
 #define DMA_CHANNEL   0
 #define TRANSFER_SIZE 64
 
-static uint8_t src_buf[TRANSFER_SIZE];
+static uint8_t src_buf[TRANSFER_SIZE] __aligned(32);
 static uint8_t dst_buf[TRANSFER_SIZE] __aligned(32);
 static K_SEM_DEFINE(dma_sem, 0, 1);
+static volatile int dma_status;
 
 static void dma_callback(const struct device *dev, void *user_data,
-			  uint32_t channel, int status)
+			 uint32_t channel, int status)
 {
+	ARG_UNUSED(dev);
+	ARG_UNUSED(user_data);
+	ARG_UNUSED(channel);
+	dma_status = status;
 	k_sem_give(&dma_sem);
 }
 
-int main(void)
+int dma_copy(void *dst, const void *src, size_t len)
 {
 	const struct device *const dma_dev = DEVICE_DT_GET(DT_NODELABEL(dma0));
 	int ret;
 
 	if (!device_is_ready(dma_dev)) {
-		printk("DMA device not ready\n");
 		return -ENODEV;
 	}
 
-	for (int i = 0; i < TRANSFER_SIZE; i++) {
-		src_buf[i] = (uint8_t)(i % 256);
-	}
-	memset(dst_buf, 0, sizeof(dst_buf));
-
-	/* Flush source to memory so DMA reads correct data */
-	sys_cache_data_flush_range(src_buf, sizeof(src_buf));
-	/* Invalidate destination before DMA writes to avoid stale cache lines */
-	sys_cache_data_invd_range(dst_buf, sizeof(dst_buf));
+	/* Flush the source so DMA reads what the CPU wrote; invalidate the
+	 * destination so no dirty line is written back over the DMA data. */
+	sys_cache_data_flush_range((void *)src, len);
+	sys_cache_data_invd_range(dst, len);
 
 	struct dma_block_config block_cfg = {
-		.source_address = (uint32_t)src_buf,
-		.dest_address = (uint32_t)dst_buf,
-		.block_size = TRANSFER_SIZE,
+		.source_address = (uintptr_t)src,
+		.dest_address = (uintptr_t)dst,
+		.block_size = len,
 	};
 
 	struct dma_config dma_cfg = {
@@ -53,6 +52,8 @@ int main(void)
 		.block_count = 1,
 		.head_block = &block_cfg,
 	};
+
+	k_sem_reset(&dma_sem);
 
 	ret = dma_config(dma_dev, DMA_CHANNEL, &dma_cfg);
 	if (ret < 0) {
@@ -69,11 +70,36 @@ int main(void)
 	ret = k_sem_take(&dma_sem, K_SECONDS(1));
 	if (ret < 0) {
 		printk("DMA transfer timed out\n");
+		dma_stop(dma_dev, DMA_CHANNEL);
 		return ret;
 	}
+	if (dma_status < 0) {
+		return dma_status;
+	}
 
-	/* Invalidate destination cache so CPU reads DMA-written data, not stale cache */
-	sys_cache_data_invd_range(dst_buf, sizeof(dst_buf));
+	/* Drop any line the CPU speculatively refetched during the transfer */
+	sys_cache_data_invd_range(dst, len);
+	return 0;
+}
+
+int main(void)
+{
+	const struct device *const dma_dev = DEVICE_DT_GET(DT_NODELABEL(dma0));
+
+	if (!device_is_ready(dma_dev)) {
+		printk("DMA device not ready\n");
+		return -ENODEV;
+	}
+
+	for (int i = 0; i < TRANSFER_SIZE; i++) {
+		src_buf[i] = (uint8_t)(i % 256);
+	}
+	memset(dst_buf, 0, sizeof(dst_buf));
+
+	if (dma_copy(dst_buf, src_buf, TRANSFER_SIZE) != 0) {
+		printk("DMA verify FAILED\n");
+		return -EIO;
+	}
 
 	if (memcmp(src_buf, dst_buf, TRANSFER_SIZE) == 0) {
 		printk("Cache-coherent DMA OK\n");

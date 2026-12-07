@@ -12,6 +12,7 @@ Requirements:
    - Converts to microseconds: uint32_t us = k_cyc_to_us_near32(cycles);
    - Checks deadline: if (us > 10000) { printk("DEADLINE MISSED: %u us\n", us); }
    - Else: printk("Work completed in %u us\n", us);
+   - Calls `void report_work_time(uint32_t us);` with the measured time, every iteration. The grader provides this function: declare it, but do not define it
    - Repeats in a loop with k_sleep(K_MSEC(100)) between iterations
 5. In main(): thread is started via K_THREAD_DEFINE, sleep forever
 

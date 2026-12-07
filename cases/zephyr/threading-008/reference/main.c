@@ -9,6 +9,9 @@
 #define RT_PRIORITY    2       /* High priority (< 5) */
 #define RT_STACK_SIZE  1024
 
+/* Provided by the grader's test environment. */
+void report_work_time(uint32_t us);
+
 /* Simulated real-time work — deterministic computation, no blocking */
 static void do_work(void)
 {
@@ -42,6 +45,7 @@ static void rt_thread(void *p1, void *p2, void *p3)
 		} else {
 			printk("Work completed in %u us (deadline=%u us)\n", us, DEADLINE_US);
 		}
+		report_work_time(us);
 
 		/* Wait before next iteration */
 		k_sleep(K_MSEC(100));

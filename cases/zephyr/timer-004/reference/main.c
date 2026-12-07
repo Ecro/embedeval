@@ -1,8 +1,12 @@
 #include <zephyr/kernel.h>
 
+/* Provided by the grader's test environment. */
+void delayed_work_ran(void);
+
 void delayed_work_handler(struct k_work *work)
 {
 	printk("Delayed work executed\n");
+	delayed_work_ran();
 }
 
 K_WORK_DELAYABLE_DEFINE(my_dwork, delayed_work_handler);

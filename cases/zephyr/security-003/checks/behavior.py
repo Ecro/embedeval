@@ -8,7 +8,7 @@ from embedeval.check_utils import (
     strip_comments,
 )
 from embedeval.models import CheckDetail
-from embedeval.check_utils import find_in_code
+from embedeval.check_utils import ordered_in_call_flow
 
 
 def _extract_psa_error_blocks(code: str) -> list[str]:
@@ -37,15 +37,18 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
 
     stripped = strip_comments(generated_code)
 
-    # Check 1: init before generate (correct ordering)
-    init_pos = find_in_code(generated_code, "psa_crypto_init")
-    rng_pos = find_in_code(generated_code, "psa_generate_random")
+    # Check 1: init before psa_generate_random, following calls into helpers (the
+    # PSA work lives in the interface functions; init may be in main or in
+    # each function)
+    init_first = ordered_in_call_flow(
+        generated_code, ["psa_crypto_init"], ['psa_generate_random']
+    )
     details.append(
         CheckDetail(
             check_name="init_before_generate",
-            passed=init_pos != -1 and rng_pos != -1 and init_pos < rng_pos,
+            passed=init_first,
             expected="psa_crypto_init() before psa_generate_random()",
-            actual="correct order" if (init_pos != -1 and rng_pos != -1 and init_pos < rng_pos) else "wrong order or missing",
+            actual="correct order" if init_first else "wrong order or missing",
             check_type="constraint",
         )
     )

@@ -249,6 +249,102 @@ security-001은 `psa_import_key failed`를 출력해도 L2를 통과한다. 3단
 **Acceptance:** 케이스마다 참조 통과 + negatives 변이가 assert에서 실패. 프롬프트가
 바뀐 케이스는 기존 모델 결과와 비교 불가로 표시.
 
+**설계 (2026-12-07 확정, 시범 5건으로 검증)**
+- 케이스에 `checks/ztest/*.c`가 있으면 L1이 그 묶음을 모델 코드와 같은 펌웨어에 링크하고,
+  L2는 Ztest 요약으로 판정한다(`src/embedeval/ztest_harness.py`). 새 검증 레벨 F
+  (`executed_tests`).
+- Ztest가 `main`을 제공하므로 빌드할 때만 모델의 `main()`을 `embedeval_app_main()`으로
+  바꾼다(`-Dmain=embedeval_app_main`, `src/main.c`에만). 정적 스레드는 그대로 뜨고,
+  `main()`의 설정이 필요한 테스트는 `embedeval_start_app_main()`으로 스레드에서 돌린다.
+- 프롬프트가 인터페이스를 이름으로 밝힌다. 세 가지 형태:
+  - 정확한 시그니처의 함수(`nvs_store_put`, `rb_put`, `aes256_cbc_encrypt`)
+  - 테스트가 읽는 전역(`counter`)
+  - 모델 코드가 호출해야 하는 훅(`consume_value()`; 정의는 테스트 쪽)
+  Zephyr API 이름을 새로 알려주지는 않는다(암묵 프롬프트 원칙 유지).
+- L2 통과 조건: 모든 숨은 suite가 PASS 요약을 낸다. 요약 전에 타임아웃(10초)이나
+  `ZEPHYR FATAL ERROR`면 실패. 인터페이스가 없거나 시그니처가 다르면 L1(빌드) 실패.
+- 각 케이스는 `checks/ztest_negatives.py`(결함 심은 참조 변이 3개 이상)를 갖고,
+  `scripts/verify_hidden_tests.py`(Docker)가 참조 통과 + 변이 전부 L1/L2 실패를 증명한다.
+  `tests/test_hidden_test_cases.py`는 빌드 없이: 테스트가 링크하는 심볼이 전부 프롬프트에
+  나오는지, 변이가 참조를 실제로 바꾸는지, `expected_output.txt`가 같이 있지 않은지.
+- 숨은 테스트가 다루는 동작을 텍스트 위치로 흉내 내던 L3 체크(마운트→쓰기 순서,
+  init→import 순서, "head/tail이 있으면 FIFO")는 지우거나 `ordered_in_call_flow`로 바꾼다.
+
+**시범 결과 (5건, 결함 25개 전부 검출)**
+- storage-001 NVS: 덮어쓰기, id 독립, 32비트 전체, 없는 id → `-ENOENT`, 재마운트 후 유지
+- isr-concurrency-001 링버퍼: FIFO, full 보고·덮어쓰기 없음, wraparound, k_timer ISR
+  생산자 + 스레드 소비자 400바이트 무손실. 프롬프트의 "header and source"(단일 파일
+  채점과 모순)도 고침
+- timer-001: 250/1250/2750 ms 시점 카운트 0/2/5
+- threading-001: `consume_value()` 훅으로 ~1초간 0부터 빈틈·중복 없이 도착
+- security-001: NIST SP 800-38A F.2.5 벡터 복호, 테스트 자체 키로 모델 암호문 복호,
+  호출마다 새 IV, 부분 블록 거부, 성공·오류 경로 키 슬롯 누수(40회 반복)
+- **발견:** security-001 참조는 처음부터 런타임에 실패하고 있었다. prj.conf에
+  `PSA_WANT_KEY_TYPE_AES`/`PSA_WANT_ALG_CBC_NO_PADDING`이 없어 `psa_import_key()`가
+  `PSA_ERROR_NOT_SUPPORTED`(-134)를 냈는데, D 레벨 L2는 "죽지 않았다"만 봐서 통과했다.
+  실행 레벨 참조 전부를 출력과 함께 다시 돌려 같은 문제를 찾는 중.
+
+**확대 (2026-12-07, 공개 E 레벨)** — 시범 5건 + 24건 = 29건 F 레벨. 모두 참조 통과 +
+결함 변이 전부 L2에서 검출(`verify_hidden_tests.py`는 이제 빌드조차 안 되는 변이도 문제로 센다).
+- threading-002/003/004/005/008, timer-002/003/004: 훅(`event_received`, `work_tick`,
+  `alarm_fired` …)이 호출 시각·문맥(ISR/워크큐/스레드)·우선순위를 기록하고 테스트가 판정.
+- security-002..008: 알려진 답 벡터(FIPS 180-2, RFC 5869 A.1, RFC 4231 1·2, NIST
+  SP 800-38A)와 PSA에서 다시 읽은 상태(키 정책, protected storage, TLS 자격증명)로 판정.
+  security-002는 프로그램 자신의 `expected_hash` 상수를 테스트가 다시 계산해 비교한다(지어낸
+  다이제스트를 잡는다).
+- dma-005/006/008/011/012: 테스트가 자기 버퍼로 `dma_copy()`를 길이별·연속 5회 호출하고
+  독립 패턴과 비교(역방향 복사는 memcmp만으로는 통과했다).
+- storage-007/008, sensor-driver-003/004: LittleFS 복구·기존 데이터 보존, NVS 스테이징
+  이력(`nvs_read_hist`)과 남은 temp 폐기, BMI160 에뮬레이터에 값을 넣고 축별로 읽기, 속성
+  읽어오기.
+- E 레벨에 남긴 케이스: timer-008, isr-concurrency-007(native_sim엔 IRQ 우선순위가 없어
+  검사할 동작이 없다), memory-opt-004(thread analyzer 출력 자체가 과제).
+
+**확대 2 (2026-12-07, D 레벨 공개 12 + 비공개 4)** — F 레벨 공개 41건, 비공개 4건.
+- 하네스에 `embedeval_run_app_main()`/`EMBEDEVAL_RUN_MAIN_EXPECT_OK()` 추가: 일을 하고
+  return하는 프로그램은 `main()`을 끝까지 돌린 뒤 반환값과 남긴 상태(settings, LittleFS 파일,
+  플래시 섹터, NVS)를 테스트가 직접 읽는다. 인터페이스가 `main()`뿐이라 **프롬프트가 안 바뀌고
+  저장된 답을 그대로 재채점할 수 있다**: storage-002/003/004/005, gpio-basic-001/005/006
+  (GPIO 에뮬레이터로 버튼 입력·채터링을 넣고 LED 출력을 샘플링), 비공개 timer-009(2초 이벤트에
+  맞춰 반환), threading-009(워크 5개 완료 전엔 반환 불가).
+- 인터페이스 한 줄 추가(프롬프트 변경 → 재생성): isr-concurrency-008(`spsc_q`, ISR 생산자),
+  timer-005(전역 카운터 vs 경과 시간), adc-001(`latest_mv`가 에뮬레이터 입력을 따라감),
+  memory-opt-007(`pool_init/alloc/free`, 외부 포인터 거부), memory-opt-012
+  (`crc16_ccitt_calc`, 카탈로그 check 값 0x29B1 + 독립 구현 대조, 255바이트 초과 길이),
+  비공개 threading-010(`rw_*`: 읽기 공유, 쓰기 배타, 1초 스트레스), security-010
+  (`generate_signing_key`: 키 정책, 내보낸 공개키로 서명 검증, 작은 버퍼 오류).
+- 저장된 Sonnet 5.5 답(프롬프트 불변 9건 × 3)으로 오탐 확인: 올바른 코드는 전부 통과.
+  storage-003은 끝에 언마운트하는 정답이 있어 테스트가 `/lfs`를 다시 마운트하게 고쳤다.
+- D 레벨에 남긴 케이스와 이유
+  - uart-001: 프롬프트가 sleep 없는 폴링 루프를 요구한다. native_sim은 CPU가 쉬어야 시간이
+    가므로 테스트 스레드가 영영 돌지 못한다. uart-002도 같은 보드 UART(pty)라 에뮬레이터 주입 불가.
+  - dma-009(타임아웃·abort): 에뮬레이터 전송은 항상 끝나서 검사할 경로가 실행되지 않는다.
+  - isr-concurrency-002..006/011, threading-006/011/012/013, memory-opt-001/003/011,
+    timer-006, adc-002, sensor-driver-008, storage-012: 결과가 printk로만 드러나는 데모다.
+    인터페이스를 붙이면 과제 자체가 바뀌어, 이번 범위에서 뺐다. threading-006(교착 회피)은
+    단일 CPU에서 순서 역전을 강제할 방법이 없다.
+  - memory-opt-005: qemu_x86 userspace라 별도 작업.
+  - 비공개 isr-concurrency-009/010, memory-opt-009/010, security-009, storage-009/010,
+    timer-010, ble-009/010, networking-009/010: 같은 이유(출력 전용, 컴파일 시점 검사, 에뮬레이터 한계).
+- 고친 체크: 비공개 threading-010 `multiple_reader_threads`가 `writer_thread`를 reader로
+  셌다("thread"에 "read"가 들어 있다). 루프 하나로 만든 reader 2개는 못 셌다. security-010
+  순서 체크는 `ordered_in_call_flow`로. 둘 다 negatives에 결함 변이 추가.
+
+**이 작업에서 나온 참조·프롬프트 결함** (기존 L2는 전부 통과시키고 있었다)
+- dma-011·dma-012 참조는 데이터를 한 바이트도 옮기지 않았다. burst length 0이면 native_sim
+  DMA 에뮬레이터가 아무것도 복사하지 않는데, 둘 다 성공 문구를 그대로 찍었다. 프롬프트에 1바이트
+  data size·burst length를 명시. (앞서 "에뮬레이터가 multi-block을 못 한다"고 적은 것도 같은
+  원인이었다.)
+- storage-007: Zephyr LittleFS는 `FS_MOUNT_FLAG_NO_FORMAT`이 없으면 마운트 실패 시 스스로
+  포맷한다. 참조의 복구 분기는 한 번도 실행되지 않았다. 프롬프트가 플래그를 요구하고 테스트가 확인.
+- sensor-driver-004: 프롬프트가 full scale을 `{ .val1 = 4 }`로 지시했는데 Zephyr 단위는
+  m/s²라 실제로는 ±2 g가 설정됐다. 또 `SENSOR_CHAN_ACCEL_XYZ`를 값 하나짜리 변수에 읽어
+  스택을 덮어썼다. 둘 다 고침(`sensor_g_to_ms2()`, 3원소 배열).
+- security-001(앞서): PSA_WANT 심볼 누락으로 처음부터 런타임 실패.
+- dma-003/004/007: 에뮬레이터가 주 경로를 실행하지 못해(cyclic, 다중 채널) 컴파일 전용으로 내림.
+- 비공개(스테이징만, 메인 재채점 끝난 뒤 적용): dma-010 컴파일 전용, security-010 prj.conf에
+  ECC/ECDSA PSA_WANT 추가.
+
 ### 4단계 — 비-Claude 대조군
 
 **What**
@@ -279,6 +375,6 @@ security-001은 `psa_import_key failed`를 출력해도 L2를 통과한다. 3단
 | 0 | 완료 (2026-12-07) | 체크 15케이스 수정 + L2 키워드 재생성, Sonnet 5.5 재채점 78.5% (기존 체크 71.7%). /tmp 빌드 디렉터리 누수 수정 |
 | 1 | 완료 (2026-12-07) | `verification.py`, 리더보드 "Verification Level Breakdown", `list`/`categories` 레벨 표시, `embedeval leaderboard`(tracker만으로 재생성). 5개 모델 전부 소급 적용. 주의: 예전 모델의 D 레벨 판정은 문구 키워드가 있던 시절 결과라 실행 slice가 특히 낮게 나온다 |
 | 2 | 완료 (2026-12-07) | 2a: `l1_skip` 36건 제거(78.4%). 2b: L2 QEMU 실행 + `ZEPHYR FATAL ERROR` 판정, 35케이스 수정·이동(78.2%). 2c: Kconfig 조각을 Zephyr Kconfig로 판정(76.0%). 2d: DT overlay를 실제 보드 DT에 병합해 판정, 106개 프롬프트의 잘못된 `Target board: native_sim` 제거 후 재생성(75.0%). 2d 재채점에서 결과가 바뀐 케이스를 읽다가 정상 코드를 떨어뜨리는 체크 5개를 더 찾아 고침(같은 생성물 기준 77.2%, 다음 재채점에 반영) |
-| 3 | 진행 중 | 숨겨진 Ztest 하네스(레벨 F). 브랜치 `feat/stage3-ztest`에서 공개 E 레벨 29건 변환·검증, 이어서 D 레벨 |
+| 3 | 진행 중 | 숨겨진 Ztest 하네스(레벨 F). 공개 41건(E 29 + D 12), 비공개 4건 변환·검증. 프롬프트가 바뀐 36건 Sonnet 5.5 재생성 → 전체 재채점 |
 | 4 | 하지 않음 | 사용자 결정 (2026-12-07): 비-Claude 대조군 없이 진행 |
 | 5+ | 대기 | |

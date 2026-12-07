@@ -2,7 +2,7 @@
 
 K_MUTEX_DEFINE(counter_mutex);
 
-static uint32_t shared_counter;
+uint32_t shared_counter;
 
 void thread_a_entry(void *p1, void *p2, void *p3)
 {

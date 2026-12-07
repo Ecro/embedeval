@@ -17,7 +17,7 @@ def _move_error_check_before_sem(code: str) -> str:
     """Move the error flag check to before k_sem_take — introduces race condition."""
     # Remove the existing post-sem error check block
     modified = re.sub(
-        r'\n\tif \(dma_error_flag[^}]+\}',
+        r'\n\tif \(dma_error[^}]+\}',
         '',
         code,
         count=1,
@@ -25,7 +25,7 @@ def _move_error_check_before_sem(code: str) -> str:
     # Insert an early check before k_sem_take
     modified = modified.replace(
         "k_sem_take(",
-        "if (dma_error_flag != 0) { return dma_error_flag; }\n\tk_sem_take(",
+        "if (dma_error != 0) { return dma_error; }\n\tk_sem_take(",
         1,
     )
     return modified
@@ -54,8 +54,8 @@ NEGATIVES = [
     {
         "name": "volatile_on_wrong_variable",
         "mutation": lambda code: code.replace(
-            "volatile int dma_error_flag",
-            "int dma_error_flag"
+            "volatile int dma_error",
+            "int dma_error"
         ) + "\nvolatile int _unused_volatile_marker = 0;\n",
         "should_fail": ["error_flag_is_volatile"],
         "bug_description": "volatile exists in code but on wrong variable — flag is not volatile",
@@ -63,7 +63,7 @@ NEGATIVES = [
     {
         "name": "error_detected_but_no_return",
         "mutation": lambda code: code.replace(
-            "return dma_error_flag;",
+            "return dma_error;",
             'printk("error detected but continuing anyway\\n");'
         ),
         "should_fail": ["error_flag_causes_return"],

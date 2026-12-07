@@ -27,6 +27,7 @@ from embedeval.models import (
     STATIC_LEVELS,
     VerificationLevel,
 )
+from embedeval.ztest_harness import has_hidden_tests
 
 # Slice labels used alongside the per-level scores.
 EXECUTED_SLICE = "executed_slice"
@@ -48,9 +49,9 @@ def classify_case(case_dir: Path) -> VerificationLevel:
        auto-passes either way) and "static" is the accurate description.
     3. ``l1_skip`` -> L1_SKIPPED.
     4. Hardware ``build_board`` or ``l2_skip`` -> COMPILE_ONLY.
-    5. native_sim or a ``qemu_*`` board with ``checks/expected_output.txt``
-       -> EXECUTED_OUTPUT,
-       without it -> EXECUTED.
+    5. native_sim or a ``qemu_*`` board with a hidden Ztest suite
+       (``checks/ztest/*.c``) -> EXECUTED_TESTS; else with
+       ``checks/expected_output.txt`` -> EXECUTED_OUTPUT; else EXECUTED.
     """
     from embedeval.evaluator import (
         _is_esp_idf_case,
@@ -80,6 +81,8 @@ def classify_case(case_dir: Path) -> VerificationLevel:
     board = (meta.build_board if meta is not None else None) or "native_sim"
     if not _is_runnable_board(board) or _is_l2_skipped(case_dir):
         return VerificationLevel.COMPILE_ONLY
+    if has_hidden_tests(case_dir):
+        return VerificationLevel.EXECUTED_TESTS
     if (case_dir / "checks" / "expected_output.txt").is_file():
         return VerificationLevel.EXECUTED_OUTPUT
     return VerificationLevel.EXECUTED

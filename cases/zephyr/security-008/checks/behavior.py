@@ -5,10 +5,9 @@ import re
 from embedeval.check_utils import (
     check_no_cross_platform_apis,
     scoped_contains,
-    strip_comments,
 )
 from embedeval.models import CheckDetail
-from embedeval.check_utils import find_in_code
+from embedeval.check_utils import find_in_code, ordered_in_call_flow
 
 
 def _label_tail(code: str, label: str) -> str:
@@ -62,23 +61,24 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     """Validate HMAC-SHA256 behavioral flow properties."""
     details: list[CheckDetail] = []
 
-    stripped = strip_comments(generated_code)
-
-    # Check 1: init before mac_sign_setup (correct ordering)
-    init_pos = find_in_code(generated_code, "psa_crypto_init")
-    setup_pos = find_in_code(generated_code, "psa_mac_sign_setup")
-    init_before_setup = init_pos != -1 and setup_pos != -1 and init_pos < setup_pos
+    # Check 1: init before psa_mac_sign_setup, following calls into helpers (the
+    # PSA work lives in the interface functions; init may be in main or in
+    # each function)
+    init_first = ordered_in_call_flow(
+        generated_code, ["psa_crypto_init"], ['psa_mac_sign_setup']
+    )
     details.append(
         CheckDetail(
             check_name="init_before_mac_setup",
-            passed=init_before_setup,
+            passed=init_first,
             expected="psa_crypto_init() before psa_mac_sign_setup()",
-            actual="correct order" if init_before_setup else "wrong order or missing",
+            actual="correct order" if init_first else "wrong order or missing",
             check_type="constraint",
         )
     )
 
     # Check 2: setup -> update -> finish ordering
+    setup_pos = find_in_code(generated_code, "psa_mac_sign_setup")
     update_pos = find_in_code(generated_code, "psa_mac_update")
     finish_pos = find_in_code(generated_code, "psa_mac_sign_finish")
     correct_order = (

@@ -29,6 +29,12 @@ from embedeval.models import (
     TokenUsage,
     VerificationLevel,
 )
+from embedeval.ztest_harness import (
+    has_hidden_tests,
+    install_harness,
+    judge_ztest,
+    parse_ztest_log,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -475,6 +481,9 @@ def _prepare_build_dir(case_dir: Path, generated_code: str) -> Path:
     src_dir = tmpdir / "src"
     src_dir.mkdir(parents=True, exist_ok=True)
     (src_dir / "main.c").write_text(generated_code, encoding="utf-8")
+
+    if has_hidden_tests(case_dir) and (tmpdir / "CMakeLists.txt").is_file():
+        install_harness(case_dir, tmpdir)
 
     return tmpdir
 
@@ -1022,6 +1031,10 @@ def _run_runtime(
     # local client a slightly longer leash so that one fires first and the
     # container exits (and is reaped) instead of being orphaned.
     rt_timeout = RUNTIME_TIMEOUT + 5 if build_mode == "docker" else RUNTIME_TIMEOUT
+    hidden_tests = has_hidden_tests(case_dir)
+    # A failing Ztest suite exits 1 (through `west build -t run`); that is a
+    # graded failure reported below, not a failure to start.
+    ok_codes = (0, 1, 124, 137) if hidden_tests else (0, 124, 137)
     start = time.monotonic()
     try:
         result = subprocess.run(
@@ -1036,7 +1049,7 @@ def _run_runtime(
         stdout = result.stdout + result.stderr
         # 124/137 = `timeout` stopped the firmware (TERM / KILL). For a while(1)
         # program that is the expected outcome, not a failure to start.
-        exited_ok = result.returncode in (0, 124, 137)
+        exited_ok = result.returncode in ok_codes
     except subprocess.TimeoutExpired as exc:
         # Expected: firmware runs forever, we killed it after rt_timeout
         elapsed = time.monotonic() - start
@@ -1071,6 +1084,22 @@ def _run_runtime(
         )
     )
     exited_ok = exited_ok and not fatal
+
+    if hidden_tests:
+        problems = judge_ztest(parse_ztest_log(stdout)) if exited_ok else []
+        tests_passed = exited_ok and not problems
+        details.append(
+            CheckDetail(
+                check_name="hidden_tests",
+                passed=tests_passed,
+                expected="every hidden Ztest suite passes",
+                actual="all passed"
+                if tests_passed
+                else "; ".join(problems)[:1000] or "run failed before the tests",
+                check_type="runtime",
+            )
+        )
+        exited_ok = tests_passed
 
     # Validate output against expected_output.txt
     expected_file = case_dir / "checks" / "expected_output.txt"

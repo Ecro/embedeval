@@ -15,14 +15,14 @@ struct app_config {
 	uint32_t value;
 };
 
-static struct nvs_fs nvs = {
+struct nvs_fs nvs = {
 	.flash_device = NVS_PARTITION_DEVICE,
 	.offset = NVS_PARTITION_OFFSET,
 	.sector_size = 4096,
 	.sector_count = 2,
 };
 
-static int atomic_config_update(struct app_config *new_cfg)
+int config_commit(const struct app_config *new_cfg)
 {
 	struct app_config verify_buf;
 	ssize_t ret;
@@ -59,20 +59,14 @@ static int atomic_config_update(struct app_config *new_cfg)
 		printk("nvs_delete temp failed: %d\n", (int)ret);
 	}
 
-	printk("CONFIG COMMIT OK\n");
 	return 0;
 }
 
-int main(void)
+int config_init(void)
 {
-	int ret;
 	struct app_config cfg_read;
-	struct app_config new_cfg = {
-		.version = 2U,
-		.value   = 0xDEADBEEFU,
-	};
+	int ret = nvs_mount(&nvs);
 
-	ret = nvs_mount(&nvs);
 	if (ret < 0) {
 		printk("NVS mount failed: %d\n", ret);
 		return ret;
@@ -82,9 +76,31 @@ int main(void)
 	ssize_t rc = nvs_read(&nvs, CONFIG_ID_TEMP, &cfg_read, sizeof(cfg_read));
 
 	if (rc > 0) {
-		printk("Stale temp config found — cleaning up\n");
-		nvs_delete(&nvs, CONFIG_ID_TEMP);
+		printk("Stale temp config found - cleaning up\n");
+		ret = nvs_delete(&nvs, CONFIG_ID_TEMP);
+		if (ret < 0) {
+			return ret;
+		}
+	}
+	return 0;
+}
+
+int main(void)
+{
+	int ret;
+	struct app_config new_cfg = {
+		.version = 2U,
+		.value   = 0xDEADBEEFU,
+	};
+
+	ret = config_init();
+	if (ret < 0) {
+		return ret;
 	}
 
-	return atomic_config_update(&new_cfg);
+	ret = config_commit(&new_cfg);
+	if (ret == 0) {
+		printk("CONFIG COMMIT OK\n");
+	}
+	return ret;
 }

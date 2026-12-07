@@ -2,10 +2,14 @@
 #include <zephyr/device.h>
 #include <zephyr/drivers/counter.h>
 
+/* Provided by the grader's test environment. */
+void alarm_fired(void);
+
 void alarm_callback(const struct device *dev, uint8_t chan_id,
 		    uint32_t ticks, void *user_data)
 {
 	printk("Alarm fired\n");
+	alarm_fired();
 }
 
 int main(void)

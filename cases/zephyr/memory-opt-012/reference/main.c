@@ -1,14 +1,15 @@
 #include <zephyr/kernel.h>
+#include <stddef.h>
 
 #define CRC16_CCITT_POLY  0x1021U
 #define CRC16_CCITT_INIT  0xFFFFU
 #define TEST_BUF_SIZE     16U
 
-static uint16_t crc16_ccitt(const uint8_t *data, uint16_t len)
+uint16_t crc16_ccitt_calc(const uint8_t *data, size_t len)
 {
     uint16_t crc = CRC16_CCITT_INIT;
 
-    for (uint16_t i = 0; i < len; i++) {
+    for (size_t i = 0; i < len; i++) {
         crc ^= (uint16_t)((uint16_t)data[i] << 8);
         for (uint8_t bit = 0; bit < 8; bit++) {
             if (crc & 0x8000U) {
@@ -28,7 +29,7 @@ int main(void)
         0x39, 0x3A, 0x3B, 0x3C, 0x3D, 0x3E, 0x3F, 0x40,
     };
 
-    uint16_t result = crc16_ccitt(test_buf, TEST_BUF_SIZE);
+    uint16_t result = crc16_ccitt_calc(test_buf, TEST_BUF_SIZE);
 
     printk("CRC-16-CCITT: 0x%04X\n", result);
     return 0;
