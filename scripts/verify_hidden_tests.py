@@ -3,7 +3,9 @@
 For every case with a hidden suite:
   1. the reference must pass L1 (build with the suite linked in) and L2
      (every hidden test passes);
-  2. every seeded bug in checks/ztest_negatives.py must fail L1 or L2.
+  2. every seeded bug in checks/ztest_negatives.py must build (L1) and then
+     fail the hidden tests (L2): a mutation that does not compile proves
+     nothing about the suite.
 
 Only L1/L2 run, so a mutation is judged by the hidden tests alone, not by an
 L0/L3 regex that happens to reject it first.
@@ -85,9 +87,16 @@ def verify_case(case_dir: Path) -> list[str]:
             print(f"  {neg['name']}: NO-OP")
             continue
         ok, why = _l1_l2(case_dir, mutated)
-        print(f"  {neg['name']}: {'SURVIVED' if ok else 'caught'} ({why[:120]})")
         if ok:
+            verdict = "SURVIVED"
             problems.append(f"{case_dir.name}/{neg['name']}: survived the hidden tests")
+        elif why.startswith("L1"):
+            # A seeded bug that does not build proves nothing about the suite.
+            verdict = "DOES NOT BUILD"
+            problems.append(f"{case_dir.name}/{neg['name']}: mutation does not build")
+        else:
+            verdict = "caught"
+        print(f"  {neg['name']}: {verdict} ({why[:120]})")
     return problems
 
 

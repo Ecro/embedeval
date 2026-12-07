@@ -1,10 +1,14 @@
 #include <zephyr/kernel.h>
 
+/* Provided by the grader's test environment. */
+void work_executed(void);
+
 static struct k_work my_work;
 
 void work_handler(struct k_work *work)
 {
 	printk("Work executed\n");
+	work_executed();
 }
 
 void timer_expiry(struct k_timer *timer)
