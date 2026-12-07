@@ -18,3 +18,6 @@ created_date: '2026-03-24'
 tier: core
 reasoning_types:
 - api_recall
+# Compile only: the native_sim DMA emulator does not run this reference's main path
+# (refrun 2026-12-07: the multi-block scatter-gather config is rejected with -EINVAL), so a run proves nothing beyond the build.
+l2_skip: true

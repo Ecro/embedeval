@@ -331,7 +331,7 @@ All Zephyr compilation uses temporary directories (copied from case files + gene
 
 **Board target selection:** Each Zephyr case declares `build_board` in metadata.yaml (default: `native_sim`); a fragment case's board is its `kconfig_check`/`devicetree_check` board. That board is appended to the LLM prompt (`Target board: {board}`). Non-Zephyr cases get no board line (until 2026-12 every case got one, defaulting to `native_sim`, which contradicted Linux, ESP-IDF and STM32 HAL prompts). L1 compiles every Zephyr case that ships a `CMakeLists.txt` for its board, hardware boards included. L2 executes only boards that run without hardware: `native_sim` and QEMU boards (`qemu_*`, using the QEMU binaries in the Zephyr SDK of the benchmark image). See `scripts/verify_references_build.py` for reference solution build validation.
 
-**L1/L2 scope (verification levels):** How much of a case's grading actually executes is recorded per case as a verification level (`src/embedeval/verification.py`), reported per model in the leaderboard's *Verification Level Breakdown* and per case by `embedeval list` / `embedeval categories`. Of the 219 public cases: 61 are graded statically only (A: no build files, or an SDK the image has no toolchain for), 12 still carry `l1_skip` because their reference does not build (B), 75 are built or configured but not run (C: hardware board, `l2_skip`, or a Kconfig fragment or devicetree overlay checked against a real board), 39 run with only a clean exit checked (D), 27 run with stdout checked against `checks/expected_output.txt` (E), and 5 run a hidden Ztest suite against an interface the prompt names (F). A case is promoted to D/E only when the reference's main path actually executes in the emulated environment; where the emulator sends it straight to an error path (no BT controller, no network interface, no SPI target, a counter-based watchdog that rejects `WDT_OPT_PAUSE_HALTED_BY_DBG`), it stays compile-only.
+**L1/L2 scope (verification levels):** How much of a case's grading actually executes is recorded per case as a verification level (`src/embedeval/verification.py`), reported per model in the leaderboard's *Verification Level Breakdown* and per case by `embedeval list` / `embedeval categories`. Of the 219 public cases: 61 are graded statically only (A: no build files, or an SDK the image has no toolchain for), 12 still carry `l1_skip` because their reference does not build (B), 78 are built or configured but not run (C: hardware board, `l2_skip`, or a Kconfig fragment or devicetree overlay checked against a real board), 36 run with only a clean exit checked (D), 19 run with stdout checked against `checks/expected_output.txt` (E), and 13 run a hidden Ztest suite against an interface the prompt names (F). A case is promoted to D/E only when the reference's main path actually executes in the emulated environment; where the emulator sends it straight to an error path (no BT controller, no network interface, no SPI target, a counter-based watchdog that rejects `WDT_OPT_PAUSE_HALTED_BY_DBG`), it stays compile-only.
 
 **Kconfig fragments (`kconfig_check`):** Kconfig and MCUboot cases output a `.conf` fragment. Since 2026-12, L1 configures a stub application with the fragment (`west build --cmake-only`, plus MCUboot itself when `kconfig_check.mcuboot` is set) on the case's `kconfig_check.board` and fails it on any symbol Zephyr's Kconfig rejects: undefined in every tree, not user-configurable, a choice member that lost, malformed text, or an assignment that did not take because a dependency is off. Dependencies that only a board or devicetree can provide (`DT_HAS_*`, `HAS_*`, `SOC_*`…) are exempt. See `src/embedeval/kconfig_check.py`.
 
@@ -362,7 +362,7 @@ Verification level per category (public cases):
 | ble | 8 | · | · | 8 | · | · | · | native_sim 8 |
 | boot | 11 | 4 | · | 7 | · | · | · | — |
 | device-tree | 8 | · | · | 8 | · | · | · | — |
-| dma | 11 | · | · | 1 | 5 | 5 | · | native_sim 11 |
+| dma | 11 | · | · | 4 | 2 | 5 | · | native_sim 11 |
 | gpio-basic | 5 | 2 | · | · | 3 | · | · | native_sim 3 |
 | isr-concurrency | 10 | · | · | 1 | 7 | 1 | 1 | native_sim 10 |
 | kconfig | 8 | · | · | 8 | · | · | · | — |
@@ -377,12 +377,12 @@ Verification level per category (public cases):
 | sensor-driver | 8 | · | 4 | 1 | 1 | 2 | · | nrf52840dk 5, native_sim 3 |
 | spi-i2c | 12 | 4 | · | 8 | · | · | · | nrf52840dk 5, native_sim 3 |
 | storage | 10 | · | · | 1 | 6 | 2 | 1 | native_sim 10 |
-| threading | 13 | 1 | · | 1 | 5 | 5 | 1 | native_sim 12 |
-| timer | 9 | 1 | · | 1 | 2 | 4 | 1 | native_sim 7, nrf52840dk 1 |
+| threading | 13 | 1 | · | 1 | 5 | · | 6 | native_sim 12 |
+| timer | 9 | 1 | · | 1 | 2 | 1 | 4 | native_sim 7, nrf52840dk 1 |
 | uart | 2 | · | · | · | 2 | · | · | native_sim 2 |
 | watchdog | 9 | · | · | 9 | · | · | · | nrf52840dk 9 |
 | yocto | 12 | 12 | · | · | · | · | · | — |
-| **Total** | **219** | **61** | **12** | **75** | **39** | **27** | **5** | |
+| **Total** | **219** | **61** | **12** | **78** | **36** | **19** | **13** | |
 
 **Legend:** counts per verification level (see `src/embedeval/verification.py`). "Zephyr boards" counts the build targets of Zephyr cases that ship build files. Regenerate this table from case metadata rather than editing it by hand.
 

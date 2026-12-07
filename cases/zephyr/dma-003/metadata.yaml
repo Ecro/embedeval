@@ -19,3 +19,6 @@ tier: challenge
 reasoning_types:
 - system_reasoning
 - cross_domain
+# Compile only: the native_sim DMA emulator does not run this reference's main path
+# (refrun 2026-12-07: cyclic reload from the callback times out after the first block), so a run proves nothing beyond the build.
+l2_skip: true
