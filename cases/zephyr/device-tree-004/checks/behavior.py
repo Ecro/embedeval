@@ -9,6 +9,7 @@ checks cover what the prompt asks for.
 import re
 
 from embedeval.check_utils import (
+    dt_gpio_active_low,
     dt_int,
     dt_iter_nodes,
     dt_node_bodies,
@@ -96,7 +97,7 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         and len(standby[0]) >= 3
         and standby[0][0] == "&gpiob"
         and dt_int(standby[0][1]) == 4
-        and standby[0][2] == "GPIO_ACTIVE_HIGH"
+        and dt_gpio_active_low(" ".join(standby[0][2:])) is False
     )
     details.append(
         CheckDetail(

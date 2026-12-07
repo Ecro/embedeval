@@ -4,6 +4,7 @@ import re
 
 from embedeval.models import CheckDetail
 from embedeval.check_utils import (
+    dt_gpio_active_low,
     dt_int,
     dt_property_cells,
     scoped_contains,
@@ -108,7 +109,9 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     )
 
     # Check 6: GPIO active low polarity
-    has_active_low = scoped_contains(generated_code, 'GPIO_ACTIVE_LOW', scope='code_only')
+    has_active_low = any(
+        len(c) >= 3 and dt_gpio_active_low(" ".join(c[2:])) is True for c in int_cells
+    )
     details.append(
         CheckDetail(
             check_name="gpio_active_low",

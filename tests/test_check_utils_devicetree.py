@@ -143,3 +143,22 @@ class TestDtIterNodes:
         assert "jedec" not in nodes["&spi1"][1]
         assert "ctrl-gpios" in nodes["zephyr,user"][1]
         assert "/" in nodes
+
+
+class TestGpioFlags:
+    @pytest.mark.parametrize(
+        ("flags", "low"),
+        [
+            ("GPIO_ACTIVE_LOW", True),
+            ("GPIO_ACTIVE_HIGH", False),
+            ("(GPIO_ACTIVE_LOW | GPIO_PULL_UP)", True),
+            ("0", False),
+            ("1", True),
+            ("0x11", True),
+            ("&gpio0", None),
+        ],
+    )
+    def test_polarity(self, flags: str, low: bool | None) -> None:
+        from embedeval.check_utils import dt_gpio_active_low
+
+        assert dt_gpio_active_low(flags) is low

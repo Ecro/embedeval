@@ -1875,3 +1875,17 @@ def dt_iter_nodes(code: str) -> list[tuple[str | None, str, str]]:
         body = text[open_brace + 1 : _brace_span(text, open_brace)]
         nodes.append((m.group("label"), m.group("name"), dt_strip_children(body)))
     return nodes
+
+
+def dt_gpio_active_low(flags: str) -> bool | None:
+    """Polarity of a GPIO specifier's flags cell: True = active low.
+
+    Accepts the macros (``GPIO_ACTIVE_LOW``, ``(GPIO_ACTIVE_HIGH | GPIO_PULL_UP)``)
+    and plain numbers (bit 0 is ``GPIO_ACTIVE_LOW``). None if unreadable.
+    """
+    if "GPIO_ACTIVE_LOW" in flags:
+        return True
+    if "GPIO_ACTIVE_HIGH" in flags:
+        return False
+    value = dt_int(flags)
+    return None if value is None else bool(value & 1)

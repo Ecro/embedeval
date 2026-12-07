@@ -7,6 +7,7 @@ devicetree. These checks cover what the prompt asks for.
 import re
 
 from embedeval.check_utils import (
+    dt_gpio_active_low,
     dt_int,
     dt_iter_nodes,
     dt_node_bodies,
@@ -140,8 +141,12 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         "present" if gpios is not None else "missing or elsewhere",
         "constraint",
     )
-    want = [["&gpio0", 4, "GPIO_ACTIVE_HIGH"], ["&gpio0", 5, "GPIO_ACTIVE_LOW"]]
-    got = [[c[0], dt_int(c[1]), " ".join(c[2:])] for c in (gpios or []) if len(c) >= 3]
+    want = [["&gpio0", 4, False], ["&gpio0", 5, True]]  # active low?
+    got = [
+        [c[0], dt_int(c[1]), dt_gpio_active_low(" ".join(c[2:]))]
+        for c in (gpios or [])
+        if len(c) >= 3
+    ]
     add(
         "ctrl_gpios_pins_and_polarity",
         got == want,
