@@ -4,11 +4,100 @@ import re
 
 from embedeval.check_utils import (
     check_no_cross_platform_apis,
-    extract_error_blocks,
+    extract_module_init_body,
     scoped_contains,
     strip_comments,
 )
 from embedeval.models import CheckDetail
+
+# Calls in module init that leave state behind once they succeed.
+_ACQUIRE_APIS = (
+    "alloc_chrdev_region",
+    "register_chrdev_region",
+    "register_chrdev",
+    "cdev_add",
+    "class_create",
+    "device_create",
+    "misc_register",
+    "kmalloc",
+    "kzalloc",
+    "vmalloc",
+    "request_irq",
+    "request_mem_region",
+)
+_RELEASE_APIS = (
+    "unregister_chrdev_region",
+    "unregister_chrdev",
+    "cdev_del",
+    "class_destroy",
+    "device_destroy",
+    "misc_deregister",
+    "kfree",
+    "vfree",
+    "free_irq",
+    "release_mem_region",
+)
+_ACQUIRE_RE = re.compile(rf"\b(?:{'|'.join(_ACQUIRE_APIS)})\s*\(")
+_RELEASE_RE = re.compile(rf"\b(?:{'|'.join(_RELEASE_APIS)})\s*\(")
+
+
+def _error_exits(body: str) -> list[tuple[int, str]]:
+    """``(offset, branch)`` of every ``if (...)`` branch that returns or jumps.
+
+    Handles both ``if (c) { ...; return x; }`` and brace-less
+    ``if (c)\\n\\treturn x;``.
+    """
+    exits: list[tuple[int, str]] = []
+    for match in re.finditer(r"\bif\s*\(", body):
+        pos, depth = match.end(), 1
+        while pos < len(body) and depth:
+            depth += {"(": 1, ")": -1}.get(body[pos], 0)
+            pos += 1
+        while pos < len(body) and body[pos].isspace():
+            pos += 1
+        if pos < len(body) and body[pos] == "{":
+            depth, end = 0, pos
+            for end in range(pos, len(body)):
+                depth += {"{": 1, "}": -1}.get(body[end], 0)
+                if depth == 0:
+                    break
+            branch = body[pos : end + 1]
+        else:
+            end = body.find(";", pos)
+            branch = body[pos : len(body) if end == -1 else end + 1]
+        if re.search(r"\b(?:return|goto)\b", branch):
+            exits.append((match.start(), branch))
+    return exits
+
+
+def _init_error_paths_release(code: str) -> bool:
+    """Every init failure exit after the 2nd acquisition releases something.
+
+    The failure check for the *first* acquisition has nothing to undo, so a
+    single-step init (``misc_register`` and return its error) is correct. Once
+    one resource is held, a later failure exit must release (directly, or by
+    ``goto`` to a label that does).
+    """
+    body = extract_module_init_body(code)
+    if body is None:
+        return False
+    acquisitions = [m.start() for m in _ACQUIRE_RE.finditer(body)]
+    if not acquisitions:
+        return False
+    labels_release = any(
+        _RELEASE_RE.search(body[m.end() :])
+        for m in re.finditer(r"^\s*\w+:\s*$", body, re.MULTILINE)
+    )
+    for pos, branch in _error_exits(body):
+        held = sum(1 for a in acquisitions if a < pos)
+        if held < 2:
+            continue
+        if _RELEASE_RE.search(branch):
+            continue
+        if re.search(r"\bgoto\b", branch) and labels_release:
+            continue
+        return False
+    return True
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
@@ -91,17 +180,14 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
 
     # Check 7: Error path in init frees previously allocated resources
     # LLM failure: alloc_chrdev_region succeeds, cdev_add or class_create fails,
-    # but prior allocations are not freed
-    error_blocks = extract_error_blocks(generated_code)
-    error_path_cleanup = any(
-        "unregister_chrdev_region" in block or "cdev_del" in block
-        for block in error_blocks
-    )
+    # but prior allocations are not freed. A single-step init (misc_register)
+    # holds nothing before its only failure check, so it has nothing to undo.
+    error_path_cleanup = _init_error_paths_release(generated_code)
     details.append(
         CheckDetail(
             check_name="init_error_path_cleanup",
             passed=error_path_cleanup,
-            expected="cdev_del/unregister_chrdev_region in init error paths",
+            expected="every init failure after a resource is held releases it (or a single-step init)",
             actual="cleanup in error paths" if error_path_cleanup else "resource leak on init failure",
             check_type="constraint",
         )

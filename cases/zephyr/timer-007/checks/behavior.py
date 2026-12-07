@@ -1,38 +1,151 @@
 """Behavioral checks for watchdog-fed-by-timer cascaded safety application."""
 
+import ast
 import re
 
-from embedeval.check_utils import extract_function_body, check_no_cross_platform_apis
+from embedeval.check_utils import (
+    check_no_cross_platform_apis,
+    extract_function_body,
+    strip_comments,
+)
 from embedeval.models import CheckDetail
 from embedeval.check_utils import scoped_contains
 from embedeval.check_utils import find_in_code
+
+_INT_CAST = re.compile(r"\(\s*(?:unsigned\s+|signed\s+)?(?:u?int(?:8|16|32|64)_t|int|long|unsigned)\s*\)")
+_BINOPS = {
+    ast.Add: lambda a, b: a + b,
+    ast.Sub: lambda a, b: a - b,
+    ast.Mult: lambda a, b: a * b,
+    ast.Div: lambda a, b: a // b,  # C integer division
+    ast.FloorDiv: lambda a, b: a // b,
+    ast.Mod: lambda a, b: a % b,
+}
+
+
+def _define_body(code: str, name: str) -> str | None:
+    match = re.search(rf"^\s*#\s*define\s+{re.escape(name)}\s+([^\n]+)", code, re.MULTILINE)
+    if not match:
+        return None
+    return re.sub(r"/\*.*?\*/|//.*", "", match.group(1)).strip()
+
+
+def _eval_int(code: str, expr: str, depth: int = 6) -> int | None:
+    """Integer value of a C constant expression, expanding object-like #defines.
+
+    Only integer literals (U/L suffixes stripped), + - * / %, parentheses and
+    integer casts are accepted; anything else yields None. Never evals text.
+    """
+    if depth < 0:
+        return None
+    expr = _INT_CAST.sub("", expr)
+    expr = re.sub(r"\b(0[xX][0-9a-fA-F]+|\d+)[uUlL]+\b", r"\1", expr)
+
+    def _expand(match: "re.Match[str]") -> str:
+        value = _eval_int(code, _define_body(code, match.group(0)) or "", depth - 1)
+        return "None" if value is None else f"({value})"
+
+    expr = re.sub(r"\b[A-Za-z_]\w*\b", _expand, expr)
+    try:
+        tree = ast.parse(expr.strip(), mode="eval")
+    except SyntaxError:
+        return None
+
+    def _walk(node: ast.AST) -> int | None:
+        if isinstance(node, ast.Expression):
+            return _walk(node.body)
+        if isinstance(node, ast.Constant) and type(node.value) is int:
+            return node.value
+        if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.USub, ast.UAdd)):
+            inner = _walk(node.operand)
+            if inner is None:
+                return None
+            return -inner if isinstance(node.op, ast.USub) else inner
+        if isinstance(node, ast.BinOp) and type(node.op) in _BINOPS:
+            left, right = _walk(node.left), _walk(node.right)
+            if left is None or right is None:
+                return None
+            if isinstance(node.op, (ast.Div, ast.FloorDiv, ast.Mod)) and right == 0:
+                return None
+            return _BINOPS[type(node.op)](left, right)
+        return None
+
+    return _walk(tree)
+
+
+def _call_args(code: str, api: str) -> list[list[str]]:
+    """Top-level argument texts of every ``api(...)`` call (comments stripped)."""
+    calls: list[list[str]] = []
+    for match in re.finditer(rf"\b{re.escape(api)}\s*\(", code):
+        depth, args, cur = 1, [], ""
+        for ch in code[match.end():]:
+            if ch == "(":
+                depth += 1
+            elif ch == ")":
+                depth -= 1
+                if depth == 0:
+                    args.append(cur.strip())
+                    break
+            if ch == "," and depth == 1:
+                args.append(cur.strip())
+                cur = ""
+                continue
+            cur += ch
+        calls.append(args)
+    return calls
+
+
+_TIMEOUT_SCALE_MS = {"K_SECONDS": 1000.0, "K_MSEC": 1.0, "K_USEC": 0.001, "K_MINUTES": 60000.0}
+
+
+def _timeout_ms(code: str, arg: str, depth: int = 4) -> float | None:
+    """Milliseconds of a k_timeout_t expression (K_SECONDS/K_MSEC/K_USEC/K_MINUTES)."""
+    arg = arg.strip()
+    match = re.fullmatch(r"(K_SECONDS|K_MSEC|K_USEC|K_MINUTES)\s*\((.*)\)", arg, re.DOTALL)
+    if match:
+        value = _eval_int(code, match.group(2))
+        return None if value is None else value * _TIMEOUT_SCALE_MS[match.group(1)]
+    if depth > 0 and re.fullmatch(r"[A-Za-z_]\w*", arg):
+        body = _define_body(code, arg)
+        if body:
+            return _timeout_ms(code, body, depth - 1)
+    return None
+
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
     """Validate cascaded safety behavioral properties and domain invariants."""
     details: list[CheckDetail] = []
 
-    # Check 1: Timer period < WDT timeout
-    # WDT max must be > timer period (in seconds)
-    # Heuristic: find window.max value and timer period, compare
-    wdt_max_match = re.search(r"\.max\s*=\s*(\d+)", generated_code)
-    timer_period_match = re.search(r"K_SECONDS\((\d+)\)", generated_code)
-    period_ok = False
-    if wdt_max_match and timer_period_match:
-        wdt_max_ms = int(wdt_max_match.group(1))
-        timer_period_s = int(timer_period_match.group(1))
-        period_ok = (timer_period_s * 1000) < wdt_max_ms
-    elif wdt_max_match and re.search(r"K_MSEC\((\d+)\)", generated_code):
-        msec_match = re.search(r"K_MSEC\((\d+)\)", generated_code)
-        if msec_match:
-            wdt_max_ms = int(wdt_max_match.group(1))
-            period_ok = int(msec_match.group(1)) < wdt_max_ms
+    # Check 1: Timer period < WDT timeout.
+    # The period is the third k_timer_start() argument; it and window.max may be
+    # literals, #define-d constants or constant expressions.
+    code_nc = strip_comments(generated_code)
+    max_values = [
+        _eval_int(code_nc, m.group(1))
+        for m in re.finditer(r"\.max\s*=\s*([^,}\n]+)", code_nc)
+    ]
+    max_values = [v for v in max_values if v is not None]
+    periods = [
+        _timeout_ms(code_nc, args[2])
+        for args in _call_args(code_nc, "k_timer_start")
+        if len(args) == 3
+    ]
+    period_ok = (
+        bool(max_values)
+        and bool(periods)
+        and all(p is not None and 0 < p < min(max_values) for p in periods)
+    )
     details.append(
         CheckDetail(
             check_name="timer_period_less_than_wdt_timeout",
             passed=period_ok,
             expected="Timer period < WDT window.max timeout",
-            actual="satisfied" if period_ok else "period >= timeout or not determinable",
+            actual=(
+                "satisfied"
+                if period_ok
+                else f"timer periods (ms) {periods} vs window.max {max_values}"
+            ),
             check_type="constraint",
         )
     )

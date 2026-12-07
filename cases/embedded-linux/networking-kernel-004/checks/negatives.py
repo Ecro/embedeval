@@ -212,4 +212,10 @@ NEGATIVES = [
         "must_fail": ["no_cross_platform_apis"],
         "factor_id": "F2.1",
     },
+    {
+        "name": "drop_genetlink_header",
+        "description": "Remove #include <net/genetlink.h> — genl_family, genl_ops and genlmsg_* are undeclared.",
+        "mutation": lambda code: code.replace("#include <net/genetlink.h>\n", ""),
+        "must_fail": ["genetlink_header_included"],
+    },
 ]

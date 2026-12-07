@@ -248,4 +248,13 @@ NEGATIVES = [
         "must_fail": ["no_cross_platform_apis"],
         "factor_id": "F2.1",
     },
+    {
+        "name": "multicast_instead_of_unicast",
+        "description": "Reply goes out with nlmsg_multicast to a group instead of unicast to the sender's port id — the requester never gets it.",
+        "mutation": lambda code: code.replace(
+            "netlink_unicast(nl_sk, reply, pid, 0)",
+            "nlmsg_multicast(nl_sk, reply, 0, 1, GFP_KERNEL)",
+        ),
+        "must_fail": ["input_cb_sends_netlink_unicast"],
+    },
 ]

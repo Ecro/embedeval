@@ -24,6 +24,21 @@ from embedeval.check_utils import (
 from embedeval.models import CheckDetail
 
 
+# reset framework getters: all return ERR_PTR on failure.
+_RESET_GET_APIS = (
+    "reset_control_get",
+    "reset_control_get_exclusive",
+    "reset_control_get_shared",
+    "reset_control_get_optional_exclusive",
+    "reset_control_get_optional_shared",
+    "of_reset_control_get",
+    "of_reset_control_get_exclusive",
+    "of_reset_control_get_shared",
+)
+# non-managed iomap APIs: all return NULL on failure (never ERR_PTR).
+_IOMAP_APIS = ("ioremap", "ioremap_wc", "ioremap_cache", "of_iomap")
+
+
 def _init_has_plain_null_check(body: str, var: str) -> bool:
     """Whether ``if (!<var>)`` or ``if (<var> == NULL)`` appears in body."""
     return bool(
@@ -70,24 +85,33 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
-    # 3. reset_control_get used + IS_ERR-guarded.
-    uses_reset_get = has_api_call(init_body, "reset_control_get")
-    reset_guarded = has_is_err_guard(init_body, "reset_control_get")
+    # 3. A reset_control_get* variant used + IS_ERR-guarded. In 5.15 plain
+    # reset_control_get() is a deprecated wrapper for
+    # reset_control_get_exclusive(); the explicit variants (and the of_*
+    # forms) share the ERR_PTR convention, so every variant used must be
+    # IS_ERR-guarded.
+    used_reset_apis = [api for api in _RESET_GET_APIS if has_api_call(init_body, api)]
+    uses_reset_get = bool(used_reset_apis)
+    reset_guarded = uses_reset_get and all(
+        has_is_err_guard(init_body, api) for api in used_reset_apis
+    )
     details.append(
         CheckDetail(
             check_name="is_err_guards_reset_control_get",
             passed=uses_reset_get and reset_guarded,
-            expected="reset_control_get + IS_ERR guard",
-            actual=f"used={uses_reset_get}, guarded={reset_guarded}",
+            expected="reset_control_get[_exclusive|_shared|...] + IS_ERR guard",
+            actual=f"used={used_reset_apis or False}, guarded={reset_guarded}",
             check_type="constraint",
         )
     )
 
-    # 4. ioremap used AND guarded with NULL check (NOT IS_ERR).
-    uses_ioremap = has_api_call(init_body, "ioremap")
-    # Find the variable assigned from ioremap.
+    # 4. A NULL-returning iomap API (ioremap, of_iomap, ioremap_wc,
+    # ioremap_cache) used AND guarded with NULL check (NOT IS_ERR).
+    uses_ioremap = any(has_api_call(init_body, api) for api in _IOMAP_APIS)
+    # Find the variable assigned from the iomap call.
     regs_match = re.search(
-        r"([A-Za-z_]\w*(?:(?:\s*->\s*|\s*\.\s*)\w+)*)\s*=\s*ioremap\s*\([^;]*\)\s*;",
+        r"([A-Za-z_]\w*(?:(?:\s*->\s*|\s*\.\s*)\w+)*)\s*=\s*"
+        rf"(?:{'|'.join(_IOMAP_APIS)})\s*\([^;]*\)\s*;",
         init_body,
     )
     regs_var = re.sub(r"\s+", "", regs_match.group(1)) if regs_match else ""

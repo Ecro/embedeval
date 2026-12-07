@@ -1,6 +1,7 @@
 """Static analysis checks for DMA channel priority configuration."""
 
 from embedeval.models import CheckDetail
+from embedeval.check_utils import api_called_repeatedly
 from embedeval.check_utils import scoped_contains
 
 
@@ -33,27 +34,27 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     )
 
     # Check 3: Two dma_config calls (one per channel)
-    config_count = generated_code.count("dma_config(")
-    has_two_configs = config_count >= 2
+    # Call flow, not spelling: one dma_config() inside a per-channel setup
+    # helper that main() calls twice configures both channels.
+    has_two_configs = api_called_repeatedly(generated_code, "dma_config")
     details.append(
         CheckDetail(
             check_name="two_dma_config_calls",
             passed=has_two_configs,
             expected="dma_config() called at least twice (one per channel)",
-            actual=f"dma_config calls={config_count}",
+            actual="reached twice" if has_two_configs else "reached once or never",
             check_type="constraint",
         )
     )
 
     # Check 4: Two dma_start calls
-    start_count = generated_code.count("dma_start(")
-    has_two_starts = start_count >= 2
+    has_two_starts = api_called_repeatedly(generated_code, "dma_start")
     details.append(
         CheckDetail(
             check_name="two_dma_start_calls",
             passed=has_two_starts,
             expected="dma_start() called at least twice (one per channel)",
-            actual=f"dma_start calls={start_count}",
+            actual="reached twice" if has_two_starts else "reached once or never",
             check_type="constraint",
         )
     )

@@ -15,6 +15,7 @@ from embedeval.check_utils import (
     extract_function_body,
     extract_module_exit_body,
     extract_module_init_body,
+    has_any_api_call,
     has_api_call,
     has_netlink_kernel_api,
     strip_comments,
@@ -163,13 +164,14 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
-    # 9. Input callback sends via unicast.
-    cb_unicasts = has_api_call(cb_body, "netlink_unicast")
+    # 9. Input callback sends via unicast. nlmsg_unicast() is the
+    # <net/netlink.h> wrapper for netlink_unicast(..., MSG_DONTWAIT).
+    cb_unicasts = has_any_api_call(cb_body, ["netlink_unicast", "nlmsg_unicast"])
     details.append(
         CheckDetail(
             check_name="input_cb_sends_netlink_unicast",
             passed=cb_unicasts,
-            expected="netlink_unicast(nl_sk, reply, pid, 0)",
+            expected="netlink_unicast / nlmsg_unicast to the sender's port id",
             actual="present" if cb_unicasts else "missing",
             check_type="constraint",
         )

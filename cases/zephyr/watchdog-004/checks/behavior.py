@@ -3,9 +3,134 @@
 import re
 
 from embedeval.models import CheckDetail
-from embedeval.check_utils import check_no_cross_platform_apis, resolve_define
-from embedeval.check_utils import scoped_contains
-from embedeval.check_utils import find_in_code
+from embedeval.check_utils import (
+    api_called_repeatedly,
+    check_no_cross_platform_apis,
+    find_in_code,
+    function_bodies,
+    resolve_define,
+    scoped_contains,
+    strip_comments,
+    strip_string_literals,
+)
+
+
+def _noise_free(code: str) -> str:
+    return strip_string_literals(strip_comments(code))
+
+
+def _installers(code: str, depth: int = 2) -> set[str]:
+    """wdt_install_timeout plus every helper that (transitively) calls it."""
+    bodies = function_bodies(_noise_free(code))
+    names = {"wdt_install_timeout"}
+    for _ in range(depth):
+        names |= {
+            name
+            for name, body in bodies
+            if name != "main" and any(re.search(rf"\b{n}\s*\(", body) for n in names)
+        }
+    return names
+
+
+def _channel_id_targets(code: str) -> set[str]:
+    """Distinct places installed channel IDs are stored (``x = installer(...)``).
+
+    Installer helpers are followed, so ``fast = install_channel(...)`` counts.
+    An array slot indexed by a variable (``ids[i] = ...`` in a loop) counts as
+    two slots; two writes to the same scalar count once.
+    """
+    clean = _noise_free(code)
+    alt = "|".join(sorted(re.escape(n) for n in _installers(code)))
+    targets: set[str] = set()
+    for match in re.finditer(rf"([\w.\->]+(?:\[[^\]]*\])?)\s*=\s*(?:{alt})\s*\(", clean):
+        lhs = re.sub(r"\s+", "", match.group(1))
+        if re.search(r"\[[A-Za-z_]\w*\]", lhs):
+            targets |= {lhs + "#0", lhs + "#1"}
+        else:
+            targets.add(lhs)
+    return targets
+
+
+def _call_args(code: str, api: str) -> list[list[str]]:
+    """Top-level argument texts of every ``api(...)`` call site."""
+    calls: list[list[str]] = []
+    for match in re.finditer(rf"\b{re.escape(api)}\s*\(", code):
+        before = code[: match.start()].rstrip()
+        if re.search(r"[\w*]$", before) and not re.search(r"\b(?:return|else)$", before):
+            continue  # definition or prototype, not a call
+        depth, args, cur = 1, [], ""
+        for ch in code[match.end():]:
+            if ch == "(":
+                depth += 1
+            elif ch == ")":
+                depth -= 1
+                if depth == 0:
+                    args.append(cur.strip())
+                    break
+            if ch == "," and depth == 1:
+                args.append(cur.strip())
+                cur = ""
+                continue
+            cur += ch
+        calls.append(args)
+    return calls
+
+
+def _timeout_value(code: str, expr: str) -> int | str:
+    expr = expr.strip()
+    value = resolve_define(code, expr) if re.fullmatch(r"[A-Za-z_]\w*", expr) else None
+    if value is None and re.fullmatch(r"\d+[uUlL]*", expr):
+        value = int(re.sub(r"[uUlL]+$", "", expr))
+    return value if value is not None else expr
+
+
+def _channel_timeouts(code: str) -> set[int | str]:
+    """Every window.max a channel is installed with.
+
+    ``.max = <helper parameter>`` is resolved to the argument passed at each
+    call site of that helper; ``.max = table[i]`` to the table's initialiser.
+    Unresolvable expressions are kept as text.
+    """
+    clean = _noise_free(code)
+    values: set[int | str] = set()
+
+    def _add(expr: str, params: list[str], func: str | None) -> None:
+        table = re.fullmatch(r"(\w+)\s*\[[^\]]*\](?:\.\w+)?", expr)
+        if func and expr in params:
+            k = params.index(expr)
+            for args in _call_args(clean, func):
+                if k < len(args):
+                    values.add(_timeout_value(clean, args[k]))
+        elif table:
+            init = re.search(
+                rf"\b{re.escape(table.group(1))}\s*\[[^\]]*\]\s*=\s*\{{(.*?)\}}\s*;",
+                clean,
+                re.DOTALL,
+            )
+            if not init:
+                values.add(expr)
+                return
+            items = re.findall(r"\.max\s*=\s*(\w+)", init.group(1)) or [
+                item.strip() for item in init.group(1).split(",") if item.strip()
+            ]
+            values.update(_timeout_value(clean, item) for item in items)
+        else:
+            values.add(_timeout_value(clean, expr))
+
+    outside = clean
+    for name, body in function_bodies(clean):
+        sig = re.search(rf"\b{re.escape(name)}\s*\(([^)]*)\)\s*\{{", clean)
+        params = [
+            (re.findall(r"(\w+)\s*$", p.strip()) or [""])[0]
+            for p in (sig.group(1).split(",") if sig else [])
+        ]
+        for match in re.finditer(r"\.max\s*=\s*([^,}\n;]+)", body):
+            _add(match.group(1).strip(), params, name)
+        outside = outside.replace(body, "")
+    for match in re.finditer(r"\.max\s*=\s*([^,}\n;]+)", outside):
+        _add(match.group(1).strip(), [], None)
+    return values
+
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
@@ -29,21 +154,14 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     # Check 2: Two different timeout windows (distinct .max values)
     # AI failure: using same timeout for both channels
     # Accept both literal digits and macro identifiers (resolve via #define)
-    max_values: set[int | str] = set()
-    for m in re.finditer(r"\.max\s*=\s*(\w+)", generated_code):
-        val = m.group(1)
-        if val.isdigit():
-            max_values.add(int(val))
-        else:
-            resolved = resolve_define(generated_code, val)
-            max_values.add(resolved if resolved is not None else val)
+    max_values = _channel_timeouts(generated_code)
     has_distinct_timeouts = len(max_values) >= 2
     details.append(
         CheckDetail(
             check_name="distinct_channel_timeouts",
             passed=has_distinct_timeouts,
             expected="At least 2 distinct .max timeout values for different channels",
-            actual=f"found {len(max_values)} distinct value(s): {sorted(max_values)}",
+            actual=f"found {len(max_values)} distinct value(s): {sorted(map(str, max_values))}",
             check_type="exact_match",
         )
     )
@@ -64,17 +182,15 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
 
     # Check 4: Channel IDs from install stored separately (two separate variables)
     # Check for two separate assignments from wdt_install_timeout
-    install_assignments = re.findall(
-        r"(\w+)\s*=\s*wdt_install_timeout\s*\(", generated_code
-    )
-    has_distinct_ids = len(set(install_assignments)) >= 2
+    install_assignments = _channel_id_targets(generated_code)
+    has_distinct_ids = len(install_assignments) >= 2
     details.append(
         CheckDetail(
             check_name="channel_ids_stored_separately",
             passed=has_distinct_ids,
             expected="Two distinct variables store the channel IDs",
             actual=(
-                f"distinct vars: {set(install_assignments)}"
+                f"distinct targets: {sorted(install_assignments)}"
                 if install_assignments
                 else "no assignments found"
             ),
@@ -85,18 +201,19 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     # Check 5: WDT_FLAG_RESET_SOC used for both channels
     # Accept either: flag appears >= 2 times, or flag appears once + struct reuse
     # (wdt_install_timeout called >= 2 times with shared config)
-    reset_flag_count = generated_code.count("WDT_FLAG_RESET_SOC")
-    install_count = generated_code.count("wdt_install_timeout")
+    clean = _noise_free(generated_code)
+    reset_flag_count = len(re.findall(r"\bWDT_FLAG_RESET_SOC\b", clean))
+    installs_repeat = api_called_repeatedly(generated_code, "wdt_install_timeout")
     has_reset_flags = (
         reset_flag_count >= 2
-        or (reset_flag_count >= 1 and install_count >= 2)
+        or (reset_flag_count >= 1 and installs_repeat)
     )
     details.append(
         CheckDetail(
             check_name="reset_flag_on_both_channels",
             passed=has_reset_flags,
             expected="WDT_FLAG_RESET_SOC used on both channel configurations",
-            actual=f"{reset_flag_count} WDT_FLAG_RESET_SOC, {install_count} wdt_install_timeout",
+            actual=f"{reset_flag_count} WDT_FLAG_RESET_SOC, installs repeated={installs_repeat}",
             check_type="constraint",
         )
     )

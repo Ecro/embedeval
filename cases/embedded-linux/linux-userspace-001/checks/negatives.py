@@ -184,4 +184,20 @@ NEGATIVES = [
         "must_fail": ["direction_set_output"],
         "factor_id": "A1.1",
     },
+    {
+        "name": "always_exit_zero",
+        "description": "Every failure path returns 0 (and the status variable starts at 0) — scripts cannot tell that the toggle failed.",
+        "mutation": lambda code: code.replace("return 1;", "return 0;").replace(
+            "int ret = 1;", "int ret = 0;"
+        ),
+        "must_fail": ["nonzero_exit_on_error"],
+    },
+    {
+        "name": "exit_success_on_error",
+        "description": "Failure paths return EXIT_SUCCESS; only a helper's internal -1 is non-zero.",
+        "mutation": lambda code: code.replace("return 1;", "return EXIT_SUCCESS;").replace(
+            "int ret = 1;", "int ret = EXIT_SUCCESS;"
+        ).replace("int main(", "static int helper(void)\n{\n\treturn -1;\n}\n\nint main("),
+        "must_fail": ["nonzero_exit_on_error"],
+    },
 ]

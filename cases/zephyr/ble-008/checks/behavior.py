@@ -6,6 +6,10 @@ from embedeval.check_utils import check_no_cross_platform_apis
 from embedeval.models import CheckDetail
 from embedeval.check_utils import scoped_contains
 from embedeval.check_utils import find_in_code
+from embedeval.check_utils import function_bodies
+from embedeval.check_utils import ordered_in_call_flow
+from embedeval.check_utils import strip_comments
+from embedeval.check_utils import strip_string_literals
 
 _BLE_HALLUCINATED_APIS = [
     "BLEDevice.connect",
@@ -16,6 +20,37 @@ _BLE_HALLUCINATED_APIS = [
     "esp_bt_",
     "nimble_port_",
 ]
+
+
+def _callback_name(code: str, field: str) -> str:
+    """Function assigned to ``.field`` in the conn-callback struct (or ``field``)."""
+    match = re.search(
+        rf"\.{field}\s*=\s*(\w+)", strip_string_literals(strip_comments(code))
+    )
+    return match.group(1) if match else field
+
+
+def _reaches(code: str, func: str, apis: set[str], depth: int = 3) -> bool:
+    """True when ``func``'s body calls one of ``apis``, following helpers.
+
+    Callbacks are often factored (``connected`` -> ``start_discovery`` ->
+    ``bt_gatt_discover``), and a body regex that stops at the first ``}`` only
+    sees the first nested block. Brace-matched bodies, comments and strings
+    ignored.
+    """
+    bodies = dict(function_bodies(strip_string_literals(strip_comments(code))))
+
+    def walk(name: str, budget: int, seen: frozenset[str]) -> bool:
+        for match in re.finditer(r"\b(\w+)\s*\(", bodies.get(name, "")):
+            callee = match.group(1)
+            if callee in apis:
+                return True
+            if budget > 0 and callee in bodies and callee not in seen:
+                if walk(callee, budget - 1, seen | {callee}):
+                    return True
+        return False
+
+    return walk(func, depth, frozenset({func}))
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
@@ -45,9 +80,11 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     )
 
     # Check 2: bt_enable before bt_le_scan_start (ordering)
-    enable_pos = find_in_code(generated_code, "bt_enable")
-    scan_pos = find_in_code(generated_code, "bt_le_scan_start")
-    enable_before_scan = enable_pos != -1 and scan_pos != -1 and enable_pos < scan_pos
+    # Follow the call flow: a scan *restart* in the disconnected callback sits
+    # above main() in the file but runs long after bt_enable().
+    enable_before_scan = ordered_in_call_flow(
+        generated_code, ["bt_enable"], ["bt_le_scan_start"]
+    )
     details.append(
         CheckDetail(
             check_name="bt_enable_before_scan",
@@ -73,20 +110,9 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     )
 
     # Check 4: bt_conn_unref called in disconnected callback (ref management)
-    disconnected_fn_match = re.search(
-        r"(?:void\s+disconnected|\.disconnected\s*=)\s*[^{]*\{([^}]*(?:\{[^}]*\}[^}]*)*)\}",
-        generated_code,
-        re.DOTALL,
+    unref_in_disconnected = _reaches(
+        generated_code, _callback_name(generated_code, "disconnected"), {"bt_conn_unref"}
     )
-    if disconnected_fn_match:
-        disconnected_body = disconnected_fn_match.group(1)
-        unref_in_disconnected = "bt_conn_unref" in disconnected_body
-    else:
-        disconnected_pos = find_in_code(generated_code, "void disconnected")
-        if disconnected_pos == -1:
-            disconnected_pos = find_in_code(generated_code, ".disconnected")
-        unref_pos = find_in_code(generated_code, "bt_conn_unref", disconnected_pos) if disconnected_pos != -1 else -1
-        unref_in_disconnected = disconnected_pos != -1 and unref_pos != -1
     details.append(
         CheckDetail(
             check_name="conn_unref_in_disconnected",
@@ -97,13 +123,10 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
-    # Check 5: GATT discovery after connected (ordering)
-    connected_pos = find_in_code(generated_code, "void connected")
-    if connected_pos == -1:
-        connected_pos = find_in_code(generated_code, ".connected")
-    gatt_pos = re.search(r"\bbt_gatt_discover\s*\(", generated_code)
-    gatt_pos_int = gatt_pos.start() if gatt_pos else -1
-    discover_after_connected = connected_pos != -1 and gatt_pos_int != -1 and gatt_pos_int > connected_pos
+    # Check 5: GATT discovery started from the connected callback
+    discover_after_connected = _reaches(
+        generated_code, _callback_name(generated_code, "connected"), {"bt_gatt_discover"}
+    )
     details.append(
         CheckDetail(
             check_name="discovery_after_connected",

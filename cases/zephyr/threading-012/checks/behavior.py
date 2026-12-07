@@ -1,5 +1,6 @@
 """Behavioral checks for sensor-filter-UART task architecture."""
 
+import ast
 import re
 
 from embedeval.check_utils import (
@@ -9,27 +10,145 @@ from embedeval.check_utils import (
 )
 from embedeval.models import CheckDetail
 
+_INT_CAST = re.compile(r"\(\s*(?:unsigned\s+|signed\s+)?(?:u?int(?:8|16|32|64)_t|int|long|unsigned)\s*\)")
+_BINOPS = {
+    ast.Add: lambda a, b: a + b,
+    ast.Sub: lambda a, b: a - b,
+    ast.Mult: lambda a, b: a * b,
+    ast.Div: lambda a, b: a // b,  # C integer division
+    ast.FloorDiv: lambda a, b: a // b,
+    ast.Mod: lambda a, b: a % b,
+}
 
-def _extract_defines(code: str) -> dict[str, int]:
-    """Return all #define NAME NUMBER entries as a name->int dict."""
-    return {
-        name: int(val)
-        for name, val in re.findall(r'#define\s+(\w+)\s+(-?\d+)', code)
-    }
+
+def _define_body(code: str, name: str) -> str | None:
+    match = re.search(rf"^\s*#\s*define\s+{re.escape(name)}\s+([^\n]+)", code, re.MULTILINE)
+    if not match:
+        return None
+    return re.sub(r"/\*.*?\*/|//.*", "", match.group(1)).strip()
 
 
-def _resolve_int(token: str, defines: dict[str, int]) -> int | None:
-    """Resolve a token to an integer — direct literal or via #define lookup."""
+def _eval_int(code: str, expr: str, depth: int = 6) -> int | None:
+    """Integer value of a C constant expression, expanding object-like #defines.
+
+    Only integer literals (U/L suffixes stripped), + - * / %, parentheses and
+    integer casts are accepted; anything else yields None. Never evals text.
+    """
+    if depth < 0:
+        return None
+    expr = _INT_CAST.sub("", expr)
+    expr = re.sub(r"\b(0[xX][0-9a-fA-F]+|\d+)[uUlL]+\b", r"\1", expr)
+
+    def _expand(match: "re.Match[str]") -> str:
+        value = _eval_int(code, _define_body(code, match.group(0)) or "", depth - 1)
+        return "None" if value is None else f"({value})"
+
+    expr = re.sub(r"\b[A-Za-z_]\w*\b", _expand, expr)
     try:
-        return int(token)
-    except ValueError:
-        return defines.get(token)
+        tree = ast.parse(expr.strip(), mode="eval")
+    except SyntaxError:
+        return None
+
+    def _walk(node: ast.AST) -> int | None:
+        if isinstance(node, ast.Expression):
+            return _walk(node.body)
+        if isinstance(node, ast.Constant) and type(node.value) is int:
+            return node.value
+        if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.USub, ast.UAdd)):
+            inner = _walk(node.operand)
+            if inner is None:
+                return None
+            return -inner if isinstance(node.op, ast.USub) else inner
+        if isinstance(node, ast.BinOp) and type(node.op) in _BINOPS:
+            left, right = _walk(node.left), _walk(node.right)
+            if left is None or right is None:
+                return None
+            if isinstance(node.op, (ast.Div, ast.FloorDiv, ast.Mod)) and right == 0:
+                return None
+            return _BINOPS[type(node.op)](left, right)
+        return None
+
+    return _walk(tree)
+
+
+def _call_args(code: str, api: str) -> list[list[str]]:
+    """Top-level argument texts of every ``api(...)`` occurrence."""
+    calls: list[list[str]] = []
+    for match in re.finditer(rf"\b{re.escape(api)}\s*\(", code):
+        depth, args, cur = 1, [], ""
+        for ch in code[match.end():]:
+            if ch == "(":
+                depth += 1
+            elif ch == ")":
+                depth -= 1
+                if depth == 0:
+                    args.append(cur.strip())
+                    break
+            if ch == "," and depth == 1:
+                args.append(cur.strip())
+                cur = ""
+                continue
+            cur += ch
+        calls.append(args)
+    return calls
+
+
+def _timing_values_ms(code: str) -> list[int]:
+    """Millisecond values used for timing: K_MSEC/K_SECONDS/k_msleep arguments,
+    k_timer_start periods, and deadline steps (``next += P`` or
+    ``k_uptime_get() + P``) used for drift-free absolute sleeps."""
+    values: list[int | None] = []
+    for api, scale in (("K_MSEC", 1), ("k_msleep", 1), ("K_SECONDS", 1000)):
+        for args in _call_args(code, api):
+            if len(args) == 1:
+                value = _eval_int(code, args[0])
+                values.append(None if value is None else value * scale)
+    for match in re.finditer(r"\b\w+\s*\+=\s*([^;]+);", code):
+        values.append(_eval_int(code, match.group(1)))
+    for match in re.finditer(r"\bk_uptime_get(?:_32)?\s*\(\s*\)\s*\+\s*([^;)]+)", code):
+        values.append(_eval_int(code, match.group(1)))
+    return [v for v in values if v is not None]
+
+
+_IPC_SEND = re.compile(
+    r"\b(?:k_msgq_put|k_fifo_put|k_lifo_put|k_queue_append|k_queue_prepend|k_pipe_put"
+    r"|k_pipe_write|k_mbox_put|k_mbox_async_put|k_sem_give|k_event_post|k_event_set"
+    r"|k_poll_signal_raise|k_work_submit|k_condvar_signal|k_condvar_broadcast)\s*\("
+)
+
+
+def _decimation_factors(code: str) -> list[int]:
+    """N of every ``if (count % N == 0)`` / ``if (++count >= N)`` whose block
+    hands data to another thread — "send every N-th sample"."""
+    factors: list[int] = []
+    for match in re.finditer(r"\bif\s*\(", code):
+        depth, i = 1, match.end()
+        while i < len(code) and depth:
+            depth += {"(": 1, ")": -1}.get(code[i], 0)
+            i += 1
+        cond = code[match.end() : i - 1]
+        brace = re.match(r"\s*\{", code[i:])
+        if not brace:
+            continue
+        start = i + brace.end() - 1
+        depth, j = 0, start
+        for j in range(start, len(code)):
+            depth += {"{": 1, "}": -1}.get(code[j], 0)
+            if depth == 0:
+                break
+        if not _IPC_SEND.search(code[start:j]):
+            continue
+        for operand in re.findall(r"(?:%|>=|==)\s*([A-Za-z_]\w*|\d+[uUlL]*)", cond):
+            value = _eval_int(code, operand)
+            if value:
+                factors.append(value)
+    return factors
+
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
     details: list[CheckDetail] = []
     stripped = strip_comments(generated_code)
-    defines = _extract_defines(stripped)
 
     # Check 1: At least 2 threads defined (task decomposition)
     thread_defs = len(re.findall(r'K_THREAD_DEFINE|k_thread_create', stripped))
@@ -53,17 +172,14 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         check_type="constraint",
     ))
 
-    # Check 3: Sensor thread has higher priority than output thread.
-    # K_THREAD_DEFINE(name, stack_size, entry, p1, p2, p3, prio, options, delay)
-    # prio is the 7th argument (index 6); may be a numeric literal or #define symbol.
-    raw_prios = re.findall(
-        r'K_THREAD_DEFINE\s*\([^,]+,[^,]+,[^,]+,[^,]+,[^,]+,[^,]+,\s*(-?\w+)',
-        stripped,
-        re.DOTALL,
-    )
-    priorities = [_resolve_int(p, defines) for p in raw_prios]
+    # Check 3: Sensor thread has a different priority than the output thread.
+    # K_THREAD_DEFINE(name, stack, entry, p1, p2, p3, prio, options, delay)
+    # k_thread_create(thread, stack, size, entry, p1, p2, p3, prio, options, delay)
+    raw_prios = [a[6] for a in _call_args(stripped, "K_THREAD_DEFINE") if len(a) >= 9]
+    raw_prios += [a[7] for a in _call_args(stripped, "k_thread_create") if len(a) >= 10]
+    priorities = [_eval_int(stripped, p) for p in raw_prios]
     priorities = [p for p in priorities if p is not None]
-    has_priority_diff = len(set(priorities)) >= 2 if len(priorities) >= 2 else False
+    has_priority_diff = len(set(priorities)) >= 2
     details.append(CheckDetail(
         check_name="priority_differentiation",
         passed=has_priority_diff,
@@ -72,21 +188,16 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         check_type="constraint",
     ))
 
-    # Check 4: Periodic sensor read (100ms interval).
-    # Accept literal K_MSEC(100) or a named constant that resolves to 100.
-    has_100ms_literal = bool(re.search(r'K_MSEC\s*\(\s*100\s*\)', stripped))
-    # Match K_MSEC(<SYMBOL>) where SYMBOL resolves to 100
-    symbol_match = re.search(r'K_MSEC\s*\(\s*([A-Z_][A-Z0-9_]*)\s*\)', stripped)
-    has_100ms_define = (
-        symbol_match is not None
-        and _resolve_int(symbol_match.group(1), defines) == 100
-    )
-    has_periodic = has_100ms_literal or has_100ms_define
+    # Check 4: Periodic sensor read (100ms interval): a relative sleep, timer
+    # period or absolute-deadline step that resolves to 100 ms.
+    timing_ms = _timing_values_ms(stripped)
+    sensor_period = 100
+    has_periodic = sensor_period in timing_ms
     details.append(CheckDetail(
         check_name="periodic_sensor_read",
         passed=has_periodic,
         expected="100ms periodic sensor read interval",
-        actual="100ms period found" if has_periodic else "no 100ms period detected",
+        actual="100ms period found" if has_periodic else f"no 100ms period (timing ms {timing_ms})",
         check_type="constraint",
     ))
 
@@ -102,23 +213,21 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         check_type="constraint",
     ))
 
-    # Check 6: UART output at 1-second interval (not 100ms).
-    # Accept K_SECONDS(1), K_MSEC(1000), or a named constant resolving to 1000.
-    has_1s_literal = bool(re.search(r'K_SECONDS\s*\(\s*1\s*\)', stripped)) or \
-                     bool(re.search(r'K_MSEC\s*\(\s*1000\s*\)', stripped))
-    output_symbol_match = re.search(
-        r'K_(?:MSEC|SECONDS)\s*\(\s*([A-Z_][A-Z0-9_]*)\s*\)', stripped
+    # Check 6: UART output at 1-second interval (not 100ms): a 1000 ms timing
+    # value, or every N-th 100 ms sample handed to the output thread (N = 10).
+    decimation = _decimation_factors(stripped)
+    has_uart_period = 1000 in timing_ms or any(
+        n * sensor_period == 1000 for n in decimation
     )
-    has_1s_define = (
-        output_symbol_match is not None
-        and _resolve_int(output_symbol_match.group(1), defines) in (1, 1000)
-    )
-    has_uart_period = has_1s_literal or has_1s_define
     details.append(CheckDetail(
         check_name="uart_output_1s_interval",
         passed=has_uart_period,
         expected="UART output every 1 second (not coupled to 100ms sensor rate)",
-        actual="1s interval found" if has_uart_period else "no 1s interval — output may block sensor",
+        actual=(
+            "1s interval found"
+            if has_uart_period
+            else f"no 1s interval (timing ms {timing_ms}, every-N {decimation})"
+        ),
         check_type="constraint",
     ))
 

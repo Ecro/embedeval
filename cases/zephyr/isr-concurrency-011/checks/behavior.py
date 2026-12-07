@@ -4,6 +4,35 @@ import re
 
 from embedeval.models import CheckDetail
 from embedeval.check_utils import check_no_cross_platform_apis
+from embedeval.check_utils import function_bodies
+from embedeval.check_utils import scoped_contains
+from embedeval.check_utils import strip_comments
+from embedeval.check_utils import strip_string_literals
+
+
+def _isr_callback_bodies(code: str) -> list[str]:
+    """Bodies of the interrupt-side callback(s).
+
+    The callback is whatever gpio_init_callback()/IRQ_CONNECT() registers —
+    models name it ``adc_ready_cb``, ``data_ready_isr``, ... — plus, for
+    programs that call it directly, any function whose name ends in
+    callback/cb/isr/irq/handler. main() and thread entry points (functions
+    handed to k_thread_create/K_THREAD_DEFINE) are never the ISR.
+    """
+    text = strip_comments(code)
+    registered = set(re.findall(r"\bgpio_init_callback\s*\(\s*[^,]+,\s*(\w+)", text))
+    registered |= set(re.findall(r"\bIRQ_CONNECT\s*\([^,]+,[^,]+,\s*(\w+)", text))
+    threads = set(re.findall(r"\bk_thread_create\s*\((?:[^,]+,){3}\s*(\w+)", text))
+    threads |= set(re.findall(r"\bK_THREAD_DEFINE\s*\((?:[^,]+,){2}\s*(\w+)", text))
+    bodies = []
+    for name, body in function_bodies(strip_string_literals(code)):
+        if name == "main" or name in threads:
+            continue
+        if name in registered or re.search(
+            r"(?:callback|_cb|isr|irq|handler)$", name, re.IGNORECASE
+        ):
+            bodies.append(body)
+    return bodies
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
@@ -31,7 +60,9 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     )
 
     # Check 2: CONFIG_STACK_SENTINEL or stack canary protection mentioned/configured
-    has_stack_protection = any(s in generated_code for s in [
+    # Comments and string literals excluded: "/* CONFIG_STACK_SENTINEL=y */" or
+    # printk("... K_THREAD_STACK_SIZEOF ...") configures nothing.
+    has_stack_protection = any(scoped_contains(generated_code, s, scope="stripped") for s in [
         "CONFIG_STACK_SENTINEL",
         "CONFIG_STACK_CANARIES",
         "CONFIG_HW_STACK_PROTECTION",
@@ -53,14 +84,9 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
 
     # Check 3: ISR uses semaphore (not mutex) for signaling
     # Extract ISR function body and verify k_sem_give is inside it
-    isr_body_match = re.search(
-        r'(?:callback|isr|handler|irq)\s*\([^)]*\)\s*\{'
-        r'([^{}]*(?:\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}[^{}]*)*)\}',
-        generated_code, re.DOTALL | re.IGNORECASE,
-    )
-    has_sem_give_in_callback = (
-        bool(isr_body_match)
-        and "k_sem_give" in isr_body_match.group(1)
+    isr_bodies = _isr_callback_bodies(generated_code)
+    has_sem_give_in_callback = any(
+        re.search(r"\bk_sem_give\s*\(", body) for body in isr_bodies
     )
     details.append(
         CheckDetail(
@@ -74,13 +100,13 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     )
 
     # Check 4: No forbidden APIs in ISR (no malloc, no mutex lock, no sleep)
-    # Reuse isr_body_match from check 3 (supports two nesting levels)
-    callback_body = isr_body_match
-    forbidden_in_isr = ["k_mutex_lock", "k_sleep", "k_msleep", "malloc(", "printk("]
-    has_forbidden = False
-    if callback_body:
-        body = callback_body.group(1)
-        has_forbidden = any(f in body for f in forbidden_in_isr)
+    # Same callback bodies as check 3 (brace-matched, comments/strings blanked)
+    forbidden_in_isr = ["k_mutex_lock", "k_sleep", "k_msleep", "malloc", "k_malloc", "printk"]
+    has_forbidden = any(
+        re.search(rf"\b{api}\s*\(", body)
+        for body in isr_bodies
+        for api in forbidden_in_isr
+    )
 
     details.append(
         CheckDetail(

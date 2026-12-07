@@ -32,6 +32,22 @@ NEGATIVES = [
         "mutation": lambda code: code.replace("K_SECONDS(1)", "K_SECONDS(3)"),
         "must_fail": ["timer_period_less_than_wdt_timeout"],
     },
+    {
+        "name": "defined_period_exceeds_timeout",
+        "description": (
+            "Timer period given through #define constants (5000 ms) exceeds the "
+            "3000 ms WDT timeout — the check must resolve the macros, not skip them"
+        ),
+        "mutation": lambda code: code.replace(
+            "k_timer_start(&wdt_feed_timer, K_SECONDS(1), K_SECONDS(1));",
+            "k_timer_start(&wdt_feed_timer, K_MSEC(FEED_PERIOD_MS), K_MSEC(FEED_PERIOD_MS));",
+        ).replace(
+            "#include <zephyr/drivers/watchdog.h>\n",
+            "#include <zephyr/drivers/watchdog.h>\n\n#define FEED_PERIOD_MS (5U * 1000U)\n",
+            1,
+        ),
+        "must_fail": ["timer_period_less_than_wdt_timeout"],
+    },
     # --- Subtle ---
     {
         "name": "period_almost_equals_timeout",

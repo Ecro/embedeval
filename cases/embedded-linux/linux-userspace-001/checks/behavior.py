@@ -9,6 +9,7 @@ import re
 
 from embedeval.check_utils import (
     check_no_cross_platform_apis,
+    extract_function_body,
     has_api_call,
     has_libgpiod_v1_api,
     has_libgpiod_v2_api,
@@ -16,6 +17,56 @@ from embedeval.check_utils import (
     strip_comments,
 )
 from embedeval.models import CheckDetail
+
+
+def _is_nonzero_status(expr: str, code: str, body: str, depth: int = 2) -> bool:
+    """Whether an exit-status expression can be non-zero.
+
+    Accepts non-zero literals (``1``, ``-1``, ``0x2``), ``EXIT_FAILURE``, a
+    negated errno (``-errno``, ``-ENOENT``), a ``#define`` resolving to a
+    non-zero value, and a variable that ``body`` initialises or assigns to any
+    of those (``int ret = EXIT_FAILURE; ... return ret;``).
+    """
+    expr = expr.strip()
+    while expr.startswith("(") and expr.endswith(")"):
+        expr = expr[1:-1].strip()
+    expr = re.sub(r"^\(\s*\w+\s*\)\s*", "", expr)  # drop a cast
+    if re.fullmatch(r"-\s*\w+", expr):
+        return expr.replace(" ", "") not in ("-0",)
+    if re.fullmatch(r"0[xX][0-9a-fA-F]+|\d+", expr):
+        return int(expr, 0) != 0
+    if expr == "EXIT_FAILURE":
+        return True
+    if expr == "EXIT_SUCCESS":
+        return False
+    if not re.fullmatch(r"[A-Za-z_]\w*", expr):
+        return False
+    define = re.search(rf"#define\s+{re.escape(expr)}\s+(.+)", code)
+    if define and depth > 0:
+        return _is_nonzero_status(define.group(1), code, body, depth - 1)
+    if depth == 0:
+        return False
+    return any(
+        _is_nonzero_status(m.group(1), code, body, depth - 1)
+        for m in re.finditer(rf"\b{re.escape(expr)}\s*=(?!=)\s*([^;,]+)[;,]", body)
+    )
+
+
+def _exits_nonzero(code: str) -> bool:
+    """Whether the program can terminate with a non-zero status.
+
+    Looks at ``return <expr>;`` statements inside ``main`` and at
+    ``exit(<expr>)`` calls anywhere (a ``usage()`` helper that exits).
+    A helper's own ``return -1;`` is not an exit status.
+    """
+    main_body = extract_function_body(code, "main") or ""
+    for m in re.finditer(r"\breturn\s+([^;]+);", main_body):
+        if _is_nonzero_status(m.group(1), code, main_body):
+            return True
+    for m in re.finditer(r"\b_?exit\s*\(([^;]*)\)\s*;", code):
+        if _is_nonzero_status(m.group(1), code, main_body):
+            return True
+    return False
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
@@ -139,14 +190,15 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
-    # 9. Exit code non-zero on error — at least one ``return 1;`` or
-    # ``return <nonzero>;``.
-    nonzero_return = bool(re.search(r"return\s+[1-9]\d*\s*;", stripped))
+    # 9. Exit code non-zero on error — main returns (or the program exits
+    # with) something non-zero: ``return 1;``, ``return EXIT_FAILURE;``,
+    # ``exit(2)``, or ``return ret;`` where ``ret`` is set to such a value.
+    nonzero_return = _exits_nonzero(stripped)
     details.append(
         CheckDetail(
             check_name="nonzero_exit_on_error",
             passed=nonzero_return,
-            expected="return non-zero on error (return 1; or similar)",
+            expected="main returns/exits non-zero on error (1, EXIT_FAILURE, or a variable set to one)",
             actual="present" if nonzero_return else "missing",
             check_type="constraint",
         )

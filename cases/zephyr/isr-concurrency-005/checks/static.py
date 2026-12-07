@@ -3,7 +3,37 @@
 import re
 
 from embedeval.models import CheckDetail
+from embedeval.check_utils import function_bodies
+from embedeval.check_utils import ordered_in_call_flow
 from embedeval.check_utils import scoped_contains
+from embedeval.check_utils import strip_comments
+from embedeval.check_utils import strip_string_literals
+
+# Ways a program makes its simulated interrupt fire (besides calling the ISR).
+_ISR_TRIGGERS = [
+    "k_timer_start",
+    "irq_offload",
+    "irq_enable",
+    "NVIC_SetPendingIRQ",
+    "gpio_pin_interrupt_configure",
+    "gpio_pin_interrupt_configure_dt",
+]
+
+
+def _isr_functions(code: str) -> list[str]:
+    """Functions other than main/the work handler that submit the work item."""
+    handlers = set(
+        re.findall(
+            r"\b(?:k_work_init(?:_delayable)?|K_WORK_(?:DELAYABLE_)?DEFINE)\s*\(\s*[^,]+,\s*(\w+)",
+            strip_comments(code),
+        )
+    )
+    submit = re.compile(r"\bk_work_(?:submit|submit_to_queue|schedule|reschedule)\s*\(")
+    return [
+        name
+        for name, body in function_bodies(strip_string_literals(code))
+        if name != "main" and name not in handlers and submit.search(body)
+    ]
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
@@ -78,27 +108,23 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
-    # Check 6: k_work_init called BEFORE any ISR-like function invocation in main
-    # Dynamically find any function with isr/interrupt/handler in its name.
-    init_pos = generated_code.find("k_work_init")
-    isr_calls = list(re.finditer(
-        r'(?<![a-zA-Z_])(?:\w+_)?(?:isr|interrupt|handler)\s*\(',
-        generated_code, re.IGNORECASE
-    ))
-    # Filter out the definition: a call is not preceded by a return type keyword on the same line
-    isr_call_positions = []
-    for m in isr_calls:
-        line_start = generated_code.rfind('\n', 0, m.start()) + 1
-        line = generated_code[line_start:m.start()]
-        if not re.search(r'\b(void|static|inline)\b', line):
-            isr_call_positions.append(m.start())
-    first_isr_call = isr_call_positions[0] if isr_call_positions else -1
+    # Check 6: work item initialised before the first simulated interrupt.
+    # Follows the call flow (an ISR called from a k_timer expiry function
+    # defined above main() is not "before init"); a statically defined
+    # K_WORK_DEFINE item is initialised before main() runs.
+    static_init = scoped_contains(generated_code, "K_WORK_DEFINE", scope="code_only") or \
+        scoped_contains(generated_code, "K_WORK_DELAYABLE_DEFINE", scope="code_only")
+    init_ok = static_init or ordered_in_call_flow(
+        generated_code,
+        ["k_work_init", "k_work_init_delayable"],
+        _isr_functions(generated_code) + _ISR_TRIGGERS,
+    )
     details.append(
         CheckDetail(
             check_name="init_before_isr_call",
-            passed=init_pos != -1 and first_isr_call != -1 and init_pos < first_isr_call,
+            passed=init_ok,
             expected="k_work_init() before first ISR-like function call in main",
-            actual="correct" if (init_pos != -1 and first_isr_call != -1 and init_pos < first_isr_call) else "wrong order or missing",
+            actual="correct" if init_ok else "wrong order or missing",
             check_type="constraint",
         )
     )

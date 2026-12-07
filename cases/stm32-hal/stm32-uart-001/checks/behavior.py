@@ -1,9 +1,48 @@
 """Behavioral checks for STM32 HAL UART interrupt receive application."""
 
+import re
+
 from embedeval.models import CheckDetail
 from embedeval.check_utils import check_no_cross_platform_apis
 from embedeval.check_utils import scoped_contains
-from embedeval.check_utils import find_in_code
+from embedeval.check_utils import function_bodies
+from embedeval.check_utils import ordered_in_call_flow
+from embedeval.check_utils import strip_comments
+
+_CLK_ENABLE = re.compile(r"\b(__HAL_RCC_U(?:S)?ART\d*_CLK_ENABLE)\s*\(")
+_CALL = re.compile(r"\b(\w+)\s*\(")
+_STRING = re.compile(r'"(?:[^"\\\n]|\\.)*"')
+
+
+def _reaches(bodies: dict[str, str], body: str, api: str, depth: int, seen: frozenset[str]) -> bool:
+    """Whether ``body`` calls ``api`` directly or via local helpers (``depth`` levels)."""
+    body = _STRING.sub('""', body)  # printf("... HAL_UART_Receive_IT(") is no call
+    for m in _CALL.finditer(body):
+        name = m.group(1)
+        if name == api:
+            return True
+        if depth > 0 and name in bodies and name not in seen:
+            if _reaches(bodies, bodies[name], api, depth - 1, seen | {name}):
+                return True
+    return False
+
+
+def _uart_clock_before_init(code: str) -> bool:
+    """USART clock is enabled before HAL_UART_Init touches the peripheral.
+
+    Either the clock enable precedes HAL_UART_Init along the call flow
+    (helpers followed), or it sits in HAL_UART_MspInit(), which
+    HAL_UART_Init() itself calls before programming the registers — the
+    standard CubeMX layout.
+    """
+    stripped = strip_comments(code)
+    clk_names = sorted(set(_CLK_ENABLE.findall(stripped)))
+    if not clk_names or not re.search(r"\bHAL_UART_Init\s*\(", stripped):
+        return False
+    msp = dict(function_bodies(code)).get("HAL_UART_MspInit")
+    if msp is not None and _CLK_ENABLE.search(msp):
+        return True
+    return ordered_in_call_flow(code, clk_names, ["HAL_UART_Init"])
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
@@ -50,12 +89,12 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
 
     # Check 4: Receive re-armed in callback (critical: _IT is one-shot, must re-arm)
     # LLM failure: calls Receive_IT once in main but never re-arms in callback
-    callback_start = find_in_code(generated_code, "HAL_UART_RxCpltCallback")
-    rearm_in_callback = False
-    if callback_start != -1:
-        # Look for Receive_IT after the callback definition
-        callback_body = generated_code[callback_start:callback_start + 400]
-        rearm_in_callback = "HAL_UART_Receive_IT" in callback_body
+    # (directly, or through a local helper such as a `rx_start()` wrapper).
+    bodies = dict(function_bodies(generated_code))
+    rx_cb = bodies.get("HAL_UART_RxCpltCallback")
+    rearm_in_callback = rx_cb is not None and _reaches(
+        bodies, rx_cb, "HAL_UART_Receive_IT", 2, frozenset({"HAL_UART_RxCpltCallback"})
+    )
     details.append(
         CheckDetail(
             check_name="receive_it_rearmed_in_callback",
@@ -79,13 +118,7 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     )
 
     # Check 6: Clock enable before HAL_UART_Init (ordering)
-    clk_pos = -1
-    for token in ["__HAL_RCC_USART2_CLK_ENABLE", "__HAL_RCC_UART"]:
-        pos = find_in_code(generated_code, token)
-        if pos != -1:
-            clk_pos = pos if clk_pos == -1 else min(clk_pos, pos)
-    uart_init_pos = find_in_code(generated_code, "HAL_UART_Init")
-    clock_before_init = clk_pos != -1 and uart_init_pos != -1 and clk_pos < uart_init_pos
+    clock_before_init = _uart_clock_before_init(generated_code)
     details.append(
         CheckDetail(
             check_name="uart_clock_before_init",

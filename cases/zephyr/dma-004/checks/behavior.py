@@ -1,6 +1,11 @@
 """Behavioral checks for DMA scatter-gather multi-block transfer."""
 
+import re
+
 from embedeval.models import CheckDetail
+from embedeval.check_utils import resolve_define
+from embedeval.check_utils import strip_comments
+from embedeval.check_utils import strip_string_literals
 from embedeval.check_utils import check_no_cross_platform_apis
 from embedeval.check_utils import scoped_contains
 from embedeval.check_utils import find_in_code
@@ -10,11 +15,15 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     """Validate DMA scatter-gather behavioral properties and domain invariants."""
     details: list[CheckDetail] = []
 
-    # Check 1: Last block's next_block is NULL
-    has_null_termination = (
-        scoped_contains(generated_code, 'next_block = NULL', scope='code_only')
-        or scoped_contains(generated_code, '.next_block = NULL', scope='code_only')
-        or scoped_contains(generated_code, 'next_block = 0', scope='code_only')
+    # Check 1: Last block's next_block is NULL — a plain assignment, a
+    # designated initializer, or the NULL arm of a ternary in a chaining loop
+    # (``next_block = (i + 1 < N) ? &blk[i + 1] : NULL``).
+    code_only = strip_string_literals(strip_comments(generated_code))
+    _null = r"(?:NULL|0|\(\s*void\s*\*\s*\)\s*0)"
+    has_null_termination = bool(
+        re.search(rf"next_block\s*=\s*{_null}\s*[;,}}]", code_only)
+        or re.search(rf"next_block\s*=[^;]*\?[^;]*:\s*\(?\s*{_null}\s*\)?\s*;", code_only)
+        or re.search(rf"next_block\s*=[^;]*\?\s*\(?\s*{_null}\s*\)?\s*:", code_only)
     )
     details.append(
         CheckDetail(
@@ -26,25 +35,38 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
-    # Check 2: block_count matches number of blocks (3 in reference)
-    # Detect numeric literal or constant equal to number of block descriptors
-    block_struct_count = generated_code.count("dma_block_config")
-    # block_struct_count includes the struct keyword usage; at least 3 struct definitions + 1 typedef = 4+
-    has_matching_count = (
-        scoped_contains(generated_code, 'block_count', scope='code_only')
-        and (
-            scoped_contains(generated_code, 'block_count = 3', scope='code_only')
-            or scoped_contains(generated_code, 'block_count=3', scope='code_only')
-            or scoped_contains(generated_code, '.block_count = 3', scope='code_only')
-            or scoped_contains(generated_code, 'NUM_BLOCKS', scope='code_only')
-        )
-    )
+    # Check 2: block_count equals the three chained segments the prompt asks
+    # for — a literal, any #define that resolves to 3, or ARRAY_SIZE() of a
+    # 3-element descriptor array.
+    def _count_value(expr: str) -> int | None:
+        expr = expr.strip().strip("()").strip()
+        if expr.isdigit():
+            return int(expr)
+        if re.fullmatch(r"\w+", expr):
+            return resolve_define(generated_code, expr)
+        arr = re.fullmatch(r"ARRAY_SIZE\s*\(\s*(\w+)\s*\)", expr)
+        if arr:
+            dim = re.search(
+                rf"\bdma_block_config\s+{re.escape(arr.group(1))}\s*\[\s*(\w+)\s*\]",
+                code_only,
+            )
+            if dim:
+                return int(dim.group(1)) if dim.group(1).isdigit() else resolve_define(
+                    generated_code, dim.group(1)
+                )
+        return None
+
+    count_values = [
+        _count_value(m.group(1))
+        for m in re.finditer(r"\bblock_count\s*=\s*([^;,}\n]+)", code_only)
+    ]
+    has_matching_count = 3 in count_values
     details.append(
         CheckDetail(
             check_name="block_count_matches_descriptors",
             passed=has_matching_count,
             expected="block_count set to match number of chained descriptors (3)",
-            actual="correct" if has_matching_count else "missing or mismatched",
+            actual="correct" if has_matching_count else f"block_count values resolved: {count_values}",
             check_type="constraint",
         )
     )

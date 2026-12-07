@@ -42,6 +42,39 @@ NEGATIVES = [
         ),
         "must_fail": ["no_cross_platform_ble_apis"],
     },
+    # Guards for the call-flow rewrite of bt_enable_before_scan,
+    # conn_unref_in_disconnected and discovery_after_connected (2026-12-07).
+    {
+        "name": "scan_before_bt_enable",
+        "description": "main() starts scanning before bt_enable() — stack not ready",
+        "mutation": lambda code: code.replace(
+            "\terr = bt_enable(NULL);\n",
+            "\terr = bt_le_scan_start(BT_LE_SCAN_ACTIVE, NULL);\n\terr = bt_enable(NULL);\n",
+            1,
+        ),
+        "must_fail": ["bt_enable_before_scan"],
+    },
+    {
+        "name": "unref_only_in_connect_error_path",
+        "description": "disconnected() clears default_conn without bt_conn_unref(); "
+        "the only unref left is in connected()'s error path",
+        "mutation": lambda code: code.replace(
+            "\tif (default_conn == conn) {\n\t\tbt_conn_unref(default_conn);\n",
+            "\tif (default_conn == conn) {\n",
+        ),
+        "must_fail": ["conn_unref_in_disconnected"],
+    },
+    {
+        "name": "discovery_started_from_main",
+        "description": "GATT discovery moved out of connected() into main() — runs before any connection exists",
+        "mutation": lambda code: code.replace(
+            "\tret = bt_gatt_discover(conn, &discover_params);\n", "\tret = 0;\n"
+        ).replace(
+            "\tk_sleep(K_FOREVER);\n",
+            "\tbt_gatt_discover(default_conn, &discover_params);\n\tk_sleep(K_FOREVER);\n",
+        ),
+        "must_fail": ["discovery_after_connected"],
+    },
     # --- Subtle ---
     {
         "name": "unref_only_in_normal_path",

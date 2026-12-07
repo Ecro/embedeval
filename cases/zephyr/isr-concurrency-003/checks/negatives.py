@@ -31,6 +31,13 @@ def _remove_lines(code: str, pattern: str) -> str:
 
 NEGATIVES = [
     {
+        "name": "no_sleep_anywhere",
+        "description": "neither main() nor the reader thread ever sleeps — "
+        "k_sleep_present now accepts k_msleep/k_usleep, so a sleepless program must still fail",
+        "mutation": lambda code: _remove_lines(code, "k_sleep("),
+        "must_fail": ["k_sleep_present"],
+    },
+    {
         "name": "mutex_instead_of_spinlock",
         "description": "k_mutex used in ISR body — will deadlock because mutex can sleep",
         "mutation": lambda code: (

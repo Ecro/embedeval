@@ -6,6 +6,7 @@ from embedeval.check_utils import (
     check_no_cross_platform_apis,
     check_no_isr_forbidden,
     find_isr_bodies,
+    has_sleep_call,
     scoped_contains,
     strip_comments,
 )
@@ -101,13 +102,14 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
-    # Check 6: k_sleep present (cooperative scheduling)
-    has_sleep = scoped_contains(generated_code, 'k_sleep', scope='code_only')
+    # Check 6: a sleep present (cooperative scheduling) — k_sleep, k_msleep
+    # and k_usleep are the same primitive
+    has_sleep = has_sleep_call(generated_code)
     details.append(
         CheckDetail(
             check_name="k_sleep_present",
             passed=has_sleep,
-            expected="k_sleep() present to allow thread scheduling",
+            expected="k_sleep()/k_msleep() present to allow thread scheduling",
             actual="present" if has_sleep else "missing",
             check_type="constraint",
         )

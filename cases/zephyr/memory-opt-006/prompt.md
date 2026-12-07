@@ -9,4 +9,4 @@ Part 2 - C code:
 - If remaining space is below a given warning threshold, print a warning message
 - In main(), call the function with a threshold of 512 bytes
 
-Output format: First output the Kconfig lines, then a blank line, then the C code.
+Output format: a single fenced code block that contains first the Kconfig lines, then a blank line, then the C code.

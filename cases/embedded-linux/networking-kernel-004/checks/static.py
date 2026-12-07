@@ -9,8 +9,9 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
 
     required_headers = [
         ("linux/module.h", "module_header_included"),
+        # The prompt says net/genetlink.h "pulls in the rest" (it reaches
+        # linux/skbuff.h via net/netlink.h), so skbuff.h is not demanded.
         ("net/genetlink.h", "genetlink_header_included"),
-        ("linux/skbuff.h", "skbuff_header_included"),
     ]
     for header, name in required_headers:
         present = scoped_contains(generated_code, header, scope="code_only")

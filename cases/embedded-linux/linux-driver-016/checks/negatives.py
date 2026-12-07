@@ -184,4 +184,24 @@ NEGATIVES = [
         "must_fail": ["err_header_included"],
         "factor_id": "F5.1",
     },
+    {
+        "name": "of_iomap_guarded_with_is_err",
+        "description": "Map with of_iomap() but guard it with IS_ERR — of_iomap returns NULL on failure, so a failed map is taken as success.",
+        "mutation": lambda code: code.replace(
+            "priv->regs = ioremap(res->start, resource_size(res));\n\tif (!priv->regs) {",
+            "priv->regs = of_iomap(pdev->dev.of_node, 0);\n\tif (IS_ERR(priv->regs)) {",
+        ),
+        "must_fail": ["no_is_err_on_ioremap", "null_check_on_ioremap"],
+        "factor_id": "E6.1",
+    },
+    {
+        "name": "reset_get_exclusive_null_checked",
+        "description": "Use reset_control_get_exclusive() but guard it with a NULL check — ERR_PTR is non-NULL, so a failed lookup is taken as success.",
+        "mutation": lambda code: code.replace(
+            'priv->rst = reset_control_get(dev, "rst");\n\tif (IS_ERR(priv->rst)) {',
+            'priv->rst = reset_control_get_exclusive(dev, "rst");\n\tif (!priv->rst) {',
+        ),
+        "must_fail": ["is_err_guards_reset_control_get"],
+        "factor_id": "E2.1",
+    },
 ]

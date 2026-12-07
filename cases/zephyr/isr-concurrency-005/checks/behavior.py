@@ -5,8 +5,11 @@ import re
 from embedeval.check_utils import (
     check_no_cross_platform_apis,
     extract_function_body,
-    scoped_contains,
+    function_bodies,
+    has_output_call,
+    has_sleep_call,
     strip_comments,
+    strip_string_literals,
 )
 from embedeval.models import CheckDetail
 
@@ -32,19 +35,45 @@ def _check_isr_body_forbidden(isr_body: str) -> list[str]:
     return list(set(violations))
 
 
+_SUBMIT = re.compile(r"\bk_work_(?:submit|submit_to_queue|schedule|reschedule)\s*\(")
+
+
+def _work_handlers(code: str) -> set[str]:
+    """Handlers bound to a work item (k_work_init / K_WORK_DEFINE and delayable forms)."""
+    return set(
+        re.findall(
+            r"\b(?:k_work_init(?:_delayable)?|K_WORK_(?:DELAYABLE_)?DEFINE)\s*\(\s*[^,]+,\s*(\w+)",
+            strip_comments(code),
+        )
+    )
+
+
+def _isr_bodies(code: str) -> dict[str, str]:
+    """Bodies of the ISR-side functions, by name.
+
+    The ISR is whatever function (other than main() and the work handler)
+    submits the work item — models name it ``simulated_isr``, ``sensor_irq``,
+    ``timer_expiry_fn``... If nothing but main/handler submits, fall back to
+    functions whose name says isr/irq so the remaining checks still have a
+    body to judge (and isr_submits_work fails).
+    """
+    bodies = dict(function_bodies(strip_string_literals(code)))
+    skip = {"main"} | _work_handlers(code)
+    submitting = {n: b for n, b in bodies.items() if n not in skip and _SUBMIT.search(b)}
+    if submitting:
+        return submitting
+    return {
+        n: b for n, b in bodies.items()
+        if n not in skip and re.search(r"isr|irq", n, re.IGNORECASE)
+    }
+
+
 def run_checks(generated_code: str) -> list[CheckDetail]:
     """Validate k_work deferred processing behavioral properties."""
     details: list[CheckDetail] = []
 
-    stripped = strip_comments(generated_code)
-
-    # Find ISR body specifically (not work handler)
-    # Use a narrow pattern that matches isr_handler/irq_handler but not work_handler
-    isr_block = re.search(
-        r'(?:static\s+)?void\s+((?:isr|irq)\w*|my_isr|sensor_isr)\s*\([^{]*\)\s*\{([^}]*)\}',
-        generated_code, re.IGNORECASE | re.DOTALL
-    )
-    isr_body = isr_block.group(2) if isr_block else ""
+    isr_bodies = _isr_bodies(generated_code)
+    isr_body = "\n".join(isr_bodies.values())
 
     # Check 1: ISR is minimal — no heavy work directly in ISR
     isr_has_heavy_work = bool(re.search(
@@ -61,7 +90,7 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     )
 
     # Check 2: k_work_submit inside ISR (deferred, not direct call)
-    isr_submits = "k_work_submit" in isr_body if isr_body else False
+    isr_submits = bool(_SUBMIT.search(isr_body))
     details.append(
         CheckDetail(
             check_name="isr_submits_work",
@@ -72,14 +101,14 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
-    # Check 3: Work handler does the actual processing (has printk or computation)
-    work_handler_block = re.search(
-        r'(work_handler|process_work|deferred_work)\s*\([^{]*\)\s*\{([^}]*(?:\{[^}]*\}[^}]*)*)\}',
-        generated_code, re.IGNORECASE | re.DOTALL
+    # Check 3: Work handler (whatever k_work_init/K_WORK_DEFINE binds) does
+    # the actual processing (output or computation)
+    code_only = strip_comments(generated_code)
+    work_body = "\n".join(
+        extract_function_body(code_only, name) or "" for name in _work_handlers(generated_code)
     )
-    work_body = work_handler_block.group(2) if work_handler_block else ""
-    work_has_processing = bool(re.search(
-        r'\bprintk\b|\bfor\s*\(|\bwhile\s*\(|\bsum\b|\bprocess\b',
+    work_has_processing = has_output_call(work_body) or bool(re.search(
+        r'\bfor\s*\(|\bwhile\s*\(|\bsum\b|\bprocess\b',
         work_body, re.IGNORECASE
     ))
     details.append(
@@ -94,7 +123,7 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
 
     # Check 4: Event counter incremented atomically in ISR
     has_atomic_inc = bool(re.search(
-        r'atomic_inc|atomic_add|atomic_set\s*\([^,]+,\s*atomic_get',
+        r'\batomic_(?:inc|add)\s*\(|\batomic_set\s*\([^,]+,\s*atomic_get',
         isr_body
     ))
     details.append(
@@ -108,12 +137,12 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     )
 
     # Check 5: k_sleep in main to allow work queue to drain
-    has_sleep = scoped_contains(generated_code, 'k_sleep', scope='code_only')
+    has_sleep = has_sleep_call(extract_function_body(code_only, "main") or "")
     details.append(
         CheckDetail(
             check_name="k_sleep_for_drain",
             passed=has_sleep,
-            expected="k_sleep() in main to allow work queue to drain",
+            expected="k_sleep()/k_msleep() in main to allow work queue to drain",
             actual="present" if has_sleep else "missing (work may not execute before exit)",
             check_type="constraint",
         )

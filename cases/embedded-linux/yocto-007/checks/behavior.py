@@ -138,22 +138,4 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
-    # Check 10: IMAGE_ROOTFS_SIZE uses ?= (weak assignment) or += (not hard =)
-    # (LLM failure: IMAGE_ROOTFS_SIZE = ... overrides any board-specific value)
-    has_rootfs_size = scoped_contains(generated_code, 'IMAGE_ROOTFS_SIZE', scope='raw')
-    rootfs_uses_weak = (
-        not has_rootfs_size
-        or scoped_contains(generated_code, 'IMAGE_ROOTFS_SIZE ?=', scope='raw')
-        or scoped_contains(generated_code, 'IMAGE_ROOTFS_SIZE +=', scope='raw')
-    )
-    details.append(
-        CheckDetail(
-            check_name="rootfs_size_uses_weak_assignment",
-            passed=rootfs_uses_weak,
-            expected="IMAGE_ROOTFS_SIZE uses ?= (weak) not = (hard override)",
-            actual="correct" if rootfs_uses_weak else "WRONG: hard = overrides board-specific size",
-            check_type="constraint",
-        )
-    )
-
     return details

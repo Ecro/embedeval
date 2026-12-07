@@ -129,4 +129,25 @@ NEGATIVES = [
         "must_fail": ["no_cross_platform_apis"],
         "factor_id": "F5.1",
     },
+    {
+        "name": "cdev_add_failure_leaks_region",
+        "description": "Only the cdev_add failure path forgets unregister_chrdev_region (class_create path still cleans up) — the chrdev region leaks.",
+        "mutation": lambda code: code.replace(
+            '\tif (ret < 0) {\n\t\tunregister_chrdev_region(dev_num, 1);\n\t\treturn ret;\n\t}',
+            '\tif (ret < 0)\n\t\treturn ret;',
+        ),
+        "must_fail": ["init_error_path_cleanup"],
+        "factor_id": "F4.1",
+    },
+    {
+        "name": "misc_after_alloc_leaks_buffer",
+        "description": "A kzalloc'd buffer is held when misc_register fails, and the failure path returns without kfree.",
+        "mutation": lambda code: code.replace(
+            '\tret = alloc_chrdev_region(&dev_num, 0, 1, DEVICE_NAME);\n\tif (ret < 0)\n\t\treturn ret;\n',
+            '\tbuf = kzalloc(64, GFP_KERNEL);\n\tif (!buf)\n\t\treturn -ENOMEM;\n'
+            '\tret = misc_register(&misc);\n\tif (ret)\n\t\treturn ret;\n',
+        ),
+        "must_fail": ["init_error_path_cleanup"],
+        "factor_id": "F4.1",
+    },
 ]

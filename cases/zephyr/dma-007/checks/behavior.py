@@ -6,6 +6,88 @@ from embedeval.models import CheckDetail
 from embedeval.check_utils import check_no_cross_platform_apis
 from embedeval.check_utils import scoped_contains
 from embedeval.check_utils import find_in_code
+from embedeval.check_utils import resolve_define
+from embedeval.check_utils import strip_comments
+from embedeval.check_utils import strip_string_literals
+
+_SIGNATURE = re.compile(
+    r"^[A-Za-z_][\w \t\*]*?\b(\w+)\s*\(([^;{]*?)\)\s*\{", re.MULTILINE | re.DOTALL
+)
+
+
+def _split_args(text: str) -> list[str]:
+    """Split an argument list on commas outside nested brackets."""
+    parts, depth, start = [], 0, 0
+    for i, ch in enumerate(text):
+        if ch in "([{":
+            depth += 1
+        elif ch in ")]}":
+            depth -= 1
+        elif ch == "," and depth == 0:
+            parts.append(text[start:i])
+            start = i + 1
+    parts.append(text[start:])
+    return [p.strip() for p in parts]
+
+
+def _const_value(code: str, expr: str) -> int | None:
+    """Integer value of a literal or a #define name (parentheses stripped)."""
+    expr = expr.strip()
+    while expr.startswith("(") and expr.endswith(")"):
+        expr = expr[1:-1].strip()
+    if re.fullmatch(r"0[xX][0-9a-fA-F]+", expr):
+        return int(expr, 16)
+    if expr.isdigit():
+        return int(expr)
+    if re.fullmatch(r"\w+", expr):
+        return resolve_define(code, expr)
+    return None
+
+
+def _priority_values(code: str) -> list[int]:
+    """Every value ``channel_priority`` can be assigned.
+
+    Literals and #define names resolve directly. When the right-hand side is a
+    parameter of a per-channel setup helper (``cfg->channel_priority =
+    priority``), the argument passed at each call site of that helper is used.
+    """
+    text = strip_string_literals(strip_comments(code))
+    values: list[int] = []
+    for match in re.finditer(r"channel_priority\s*=\s*([^;,}\n]+)", text):
+        expr = match.group(1).strip()
+        value = _const_value(code, expr)
+        if value is not None:
+            values.append(value)
+            continue
+        if not re.fullmatch(r"\w+", expr):
+            continue
+        for sig in _SIGNATURE.finditer(text):
+            open_brace = sig.end() - 1
+            depth, end = 0, open_brace
+            for end in range(open_brace, len(text)):
+                depth += {"{": 1, "}": -1}.get(text[end], 0)
+                if depth == 0:
+                    break
+            if not open_brace < match.start() < end:
+                continue
+            params = [re.findall(r"\w+", p)[-1:] for p in _split_args(sig.group(2))]
+            if [expr] not in params:
+                break
+            index = params.index([expr])
+            for call in re.finditer(rf"\b{re.escape(sig.group(1))}\s*\(", text):
+                if call.start() == sig.start(1):
+                    continue
+                depth, pos = 1, call.end()
+                while pos < len(text) and depth:
+                    depth += {"(": 1, ")": -1}.get(text[pos], 0)
+                    pos += 1
+                args = _split_args(text[call.end() : pos - 1])
+                if index < len(args):
+                    arg_value = _const_value(code, args[index])
+                    if arg_value is not None:
+                        values.append(arg_value)
+            break
+    return values
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
@@ -13,12 +95,8 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     details: list[CheckDetail] = []
 
     # Check 1: Different priority values used (not same for both channels)
-    priority_matches = re.findall(r"channel_priority\s*=\s*(\d+)", generated_code)
-    if len(priority_matches) >= 2:
-        priorities = [int(p) for p in priority_matches]
-        different_priorities = len(set(priorities)) >= 2
-    else:
-        different_priorities = False
+    priority_matches = _priority_values(generated_code)
+    different_priorities = len(set(priority_matches)) >= 2
     details.append(
         CheckDetail(
             check_name="different_priority_values",

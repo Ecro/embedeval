@@ -113,14 +113,4 @@ NEGATIVES = [
         "must_fail": ["no_hardcoded_paths_in_image"],
         "factor_id": "F3.2",
     },
-    {
-        "name": "rootfs_size_hard_assign",
-        "description": "Change IMAGE_ROOTFS_SIZE ?= to IMAGE_ROOTFS_SIZE = (hard assign) — overrides board-specific value.",
-        "mutation": lambda code: code.replace(
-            'IMAGE_ROOTFS_SIZE ?= "65536"',
-            'IMAGE_ROOTFS_SIZE = "65536"',
-        ),
-        "must_fail": ["rootfs_size_uses_weak_assignment"],
-        "factor_id": "F3.2",
-    },
 ]

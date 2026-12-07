@@ -6,6 +6,68 @@ from embedeval.models import CheckDetail
 from embedeval.check_utils import check_no_cross_platform_apis
 from embedeval.check_utils import scoped_contains
 from embedeval.check_utils import find_in_code
+from embedeval.check_utils import strip_comments
+
+# HAL I2C master/mem calls whose 2nd argument is DevAddress.
+_HAL_I2C_ADDR_CALL = re.compile(
+    r"\bHAL_I2C_(?:Mem_Read|Mem_Write|IsDeviceReady|Master_Transmit|Master_Receive)"
+    r"(?:_IT|_DMA)?\s*\("
+)
+_CAST = re.compile(r"\(\s*(?:const\s+)?(?:u?int\d+_t|unsigned(?:\s+\w+)?|int|uint\w*)\s*\)")
+
+
+def _call_args(code: str, open_paren: int) -> list[str]:
+    """Top-level comma-separated arguments of the call whose ``(`` is at open_paren."""
+    args, depth, start = [], 0, open_paren + 1
+    for i in range(open_paren, len(code)):
+        ch = code[i]
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+            if depth == 0:
+                args.append(code[start:i])
+                return args
+        elif ch == "," and depth == 1:
+            args.append(code[start:i])
+            start = i + 1
+    return args
+
+
+def _eval_int(expr: str, code: str, depth: int = 4) -> int | None:
+    """Evaluate a C integer expression, expanding #defines and constants."""
+    expr = _CAST.sub("", expr.strip())
+    if depth > 0:
+        def _sub(m: "re.Match[str]") -> str:
+            name = m.group(0)
+            define = re.search(rf"#define\s+{re.escape(name)}\s+([^\n]+)", code)
+            const = re.search(
+                rf"\b{re.escape(name)}\s*=(?!=)\s*([^;,]+)[;,]", code
+            )
+            source = define or const
+            if not source:
+                return name
+            val = _eval_int(source.group(1), code, depth - 1)
+            return name if val is None else str(val)
+
+        expr = re.sub(r"\b(?!0[xX])[A-Za-z_]\w*\b", _sub, expr)
+    expr = re.sub(r"\b(0[xX][0-9a-fA-F]+|\d+)[uUlL]+\b", r"\1", expr)
+    if not re.fullmatch(r"[0-9a-fA-FxX\s()<>|&+\-*]+", expr):
+        return None
+    try:
+        return int(eval(expr, {"__builtins__": {}}, {}))  # noqa: S307 - charset-restricted
+    except Exception:
+        return None
+
+
+def _i2c_dev_addresses(code: str) -> list[int | None]:
+    """Value of the DevAddress argument at every HAL I2C call site."""
+    stripped = strip_comments(code)
+    values: list[int | None] = []
+    for m in _HAL_I2C_ADDR_CALL.finditer(stripped):
+        args = _call_args(stripped, m.end() - 1)
+        values.append(_eval_int(args[1], stripped) if len(args) > 1 else None)
+    return values
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
@@ -83,16 +145,25 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
-    # Check 6: I2C address left-shifted for STM32 HAL (8-bit format)
-    has_shifted = bool(re.search(r'0x68\s*<<\s*1', generated_code)) or \
-                  bool(re.search(r'0xD0', generated_code, re.IGNORECASE)) or \
-                  bool(re.search(r'0xd0', generated_code))
+    # Check 6: I2C address left-shifted for STM32 HAL (8-bit format).
+    # Evaluate the DevAddress argument of each HAL I2C call (through #define
+    # chains and constants: `#define A7 0x68U` / `#define A (A7 << 1)`). HAL
+    # sets the R/W bit itself, so bit 0 is ignored. Only when no call's
+    # address can be resolved (struct field, runtime variable) fall back to
+    # textual evidence of the shift outside comments.
+    addresses = _i2c_dev_addresses(generated_code)
+    resolved = [a for a in addresses if a is not None]
+    if resolved:
+        has_shifted = all((a & 0xFE) == 0xD0 for a in resolved)
+    else:
+        code_only = strip_comments(generated_code)
+        has_shifted = bool(re.search(r"0x68[uU]?\s*<<\s*1|\b0x[dD]0\b", code_only))
     details.append(
         CheckDetail(
             check_name="i2c_address_left_shifted",
             passed=has_shifted,
             expected="I2C address left-shifted for STM32 HAL (0x68 << 1 = 0xD0)",
-            actual="correct 8-bit address format" if has_shifted else "possible 7-bit address used directly",
+            actual="correct 8-bit address format" if has_shifted else f"7-bit or wrong address passed to HAL: {[hex(a) for a in resolved]}",
             check_type="constraint",
         )
     )

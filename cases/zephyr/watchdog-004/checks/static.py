@@ -1,7 +1,52 @@
 """Static analysis checks for dual-channel watchdog application."""
 
+import re
+
 from embedeval.models import CheckDetail
-from embedeval.check_utils import scoped_contains
+from embedeval.check_utils import (
+    api_called_repeatedly,
+    function_bodies,
+    scoped_contains,
+    strip_comments,
+    strip_string_literals,
+)
+
+
+def _noise_free(code: str) -> str:
+    return strip_string_literals(strip_comments(code))
+
+
+def _installers(code: str, depth: int = 2) -> set[str]:
+    """wdt_install_timeout plus every helper that (transitively) calls it."""
+    bodies = function_bodies(_noise_free(code))
+    names = {"wdt_install_timeout"}
+    for _ in range(depth):
+        names |= {
+            name
+            for name, body in bodies
+            if name != "main" and any(re.search(rf"\b{n}\s*\(", body) for n in names)
+        }
+    return names
+
+
+def _channel_id_targets(code: str) -> set[str]:
+    """Distinct places installed channel IDs are stored (``x = installer(...)``).
+
+    Installer helpers are followed, so ``fast = install_channel(...)`` counts.
+    An array slot indexed by a variable (``ids[i] = ...`` in a loop) counts as
+    two slots; two writes to the same scalar count once.
+    """
+    clean = _noise_free(code)
+    alt = "|".join(sorted(re.escape(n) for n in _installers(code)))
+    targets: set[str] = set()
+    for match in re.finditer(rf"([\w.\->]+(?:\[[^\]]*\])?)\s*=\s*(?:{alt})\s*\(", clean):
+        lhs = re.sub(r"\s+", "", match.group(1))
+        if re.search(r"\[[A-Za-z_]\w*\]", lhs):
+            targets |= {lhs + "#0", lhs + "#1"}
+        else:
+            targets.add(lhs)
+    return targets
+
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
@@ -21,14 +66,16 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     )
 
     # Check 2: Calls wdt_install_timeout twice (two channels)
-    install_count = generated_code.count("wdt_install_timeout")
-    has_two_installs = install_count >= 2
+    # Counted along the call flow: one wdt_install_timeout() inside a helper
+    # that main calls twice (or inside a loop) installs two channels.
+    install_sites = len(re.findall(r"\bwdt_install_timeout\s*\(", _noise_free(generated_code)))
+    has_two_installs = api_called_repeatedly(generated_code, "wdt_install_timeout")
     details.append(
         CheckDetail(
             check_name="two_channels_installed",
             passed=has_two_installs,
             expected="wdt_install_timeout() called twice for two channels",
-            actual=f"{install_count} wdt_install_timeout calls found",
+            actual=f"{install_sites} wdt_install_timeout call site(s); repeated={has_two_installs}",
             check_type="exact_match",
         )
     )
@@ -46,20 +93,16 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     )
 
     # Check 4: Two separate channel ID variables (AI failure: using same ID for both)
-    has_two_ids = (
-        scoped_contains(generated_code, 'ch0_id', scope='code_only') or scoped_contains(generated_code, 'channel_id_0', scope='code_only')
-        or generated_code.count("wdt_channel_id") >= 2
-        or (
-            generated_code.count("wdt_install_timeout") >= 2
-            and generated_code.count("wdt_feed") >= 2
-        )
-    )
+    # Two distinct variables (or loop-filled array slots) receive the IDs
+    # returned by wdt_install_timeout() or by a helper that wraps it.
+    id_targets = _channel_id_targets(generated_code)
+    has_two_ids = len(id_targets) >= 2
     details.append(
         CheckDetail(
             check_name="separate_channel_ids",
             passed=has_two_ids,
             expected="Separate channel IDs stored for each watchdog channel",
-            actual="present" if has_two_ids else "may be using same channel ID",
+            actual=f"ID targets: {sorted(id_targets)}",
             check_type="constraint",
         )
     )
