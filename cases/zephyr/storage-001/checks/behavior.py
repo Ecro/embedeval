@@ -3,47 +3,15 @@
 from embedeval.models import CheckDetail
 from embedeval.check_utils import check_no_cross_platform_apis
 from embedeval.check_utils import scoped_contains
-from embedeval.check_utils import find_in_code
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
     """Validate NVS behavioral properties."""
     details: list[CheckDetail] = []
 
-    # Check 1: mount before write/read (correct ordering)
-    mount_pos = find_in_code(generated_code, "nvs_mount")
-    write_pos = find_in_code(generated_code, "nvs_write")
-    read_pos = find_in_code(generated_code, "nvs_read")
-    mount_first = (
-        mount_pos != -1
-        and write_pos != -1
-        and read_pos != -1
-        and mount_pos < write_pos
-        and mount_pos < read_pos
-    )
-    details.append(
-        CheckDetail(
-            check_name="mount_before_io",
-            passed=mount_first,
-            expected="nvs_mount() before nvs_write/nvs_read",
-            actual="correct order" if mount_first else "wrong order",
-            check_type="constraint",
-        )
-    )
-
-    # Check 2: write before read (write-then-verify pattern)
-    write_before_read = (
-        write_pos != -1 and read_pos != -1 and write_pos < read_pos
-    )
-    details.append(
-        CheckDetail(
-            check_name="write_before_read",
-            passed=write_before_read,
-            expected="nvs_write() before nvs_read() (verify pattern)",
-            actual="correct" if write_before_read else "wrong order",
-            check_type="constraint",
-        )
-    )
+    # Mount-before-I/O and write-then-read are graded at L2 by the hidden
+    # Ztest suite (checks/ztest/): with helper functions the text order of
+    # nvs_mount/nvs_write/nvs_read says nothing about the call order.
 
     # Check 3: sector_size configured
     has_sector_size = scoped_contains(generated_code, 'sector_size', scope='code_only')

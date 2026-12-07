@@ -4,6 +4,9 @@ struct data_item {
 	uint32_t value;
 };
 
+/* Provided by the grader's test environment. */
+void consume_value(uint32_t value);
+
 K_MSGQ_DEFINE(my_msgq, sizeof(struct data_item), 10, 4);
 
 void producer_entry(void *p1, void *p2, void *p3)
@@ -26,7 +29,7 @@ void consumer_entry(void *p1, void *p2, void *p3)
 
 	while (1) {
 		if (k_msgq_get(&my_msgq, &msg, K_FOREVER) == 0) {
-			printk("Consumer received: %u\n", msg.value);
+			consume_value(msg.value);
 		}
 	}
 }

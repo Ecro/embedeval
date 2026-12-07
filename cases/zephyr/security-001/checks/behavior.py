@@ -8,7 +8,7 @@ from embedeval.check_utils import (
     strip_comments,
 )
 from embedeval.models import CheckDetail
-from embedeval.check_utils import find_in_code
+from embedeval.check_utils import ordered_in_call_flow
 
 
 def _extract_psa_error_blocks(code: str) -> list[str]:
@@ -37,15 +37,17 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
 
     stripped = strip_comments(generated_code)
 
-    # Check 1: init before import (correct ordering)
-    init_pos = find_in_code(generated_code, "psa_crypto_init")
-    import_pos = find_in_code(generated_code, "psa_import_key")
+    # Check 1: init before import, following calls into helpers (the key
+    # import lives in the encrypt/decrypt functions, init in main)
+    init_first = ordered_in_call_flow(
+        generated_code, ["psa_crypto_init"], ["psa_import_key"]
+    )
     details.append(
         CheckDetail(
             check_name="init_before_import",
-            passed=init_pos != -1 and import_pos != -1 and init_pos < import_pos,
+            passed=init_first,
             expected="psa_crypto_init() before psa_import_key()",
-            actual="correct" if init_pos < import_pos else "wrong order",
+            actual="correct" if init_first else "wrong order or missing",
             check_type="constraint",
         )
     )
@@ -112,19 +114,10 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
-    # Check 7: Error path key destruction — psa_destroy_key in error blocks
-    # LLM failure: importing key, failing on encrypt, then leaking the key slot
-    error_blocks = _extract_psa_error_blocks(generated_code)
-    error_blocks_destroy = any("psa_destroy_key" in block for block in error_blocks)
-    details.append(
-        CheckDetail(
-            check_name="error_path_key_destroyed",
-            passed=error_blocks_destroy,
-            expected="psa_destroy_key() called in error paths (not just on success)",
-            actual="key cleanup in error path" if error_blocks_destroy else "key leaked on error path",
-            check_type="constraint",
-        )
-    )
+    # Key destruction on error paths is graded at L2 by the hidden Ztest
+    # suite: it runs more failing operations than PSA has key slots, so a key
+    # leaked on any path exhausts them. The block scan that stood here
+    # rejected the goto-cleanup idiom.
 
     # Check 8: No insecure cipher modes — no ECB mode
     # LLM failure: using PSA_ALG_ECB which is not semantically secure for general use

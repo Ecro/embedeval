@@ -1,6 +1,6 @@
 #include <zephyr/kernel.h>
 
-static volatile int counter;
+volatile int counter;
 
 void timer_expiry(struct k_timer *timer)
 {
