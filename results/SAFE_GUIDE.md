@@ -2,7 +2,7 @@
 
 *Auto-generated from benchmark results. Use this to decide when LLM-generated code needs human review.*
 
-**Last updated:** 2026-12-07 05:47 UTC
+**Last updated:** 2026-12-07 09:09 UTC
 
 ## Models Tested
 
@@ -10,7 +10,7 @@
 |-------|--------|-------|
 | claude-opus-5 | 70.0% | 267 |
 | claude-sonnet-5 | 67.3% | 263 |
-| claude-sonnet-5-5 | 74.9% | 267 |
+| claude-sonnet-5-5 | 79.0% | 267 |
 | haiku | 57.1% | 233 |
 | sonnet | 67.4% | 233 |
 | mock | 0.0% | 8 |
@@ -22,10 +22,10 @@
 | Category | claude-opus-5 | claude-sonnet-5 | claude-sonnet-5-5 | haiku | sonnet | mock |
 |----------|------|------|------|------|------|------|
 | boot | 100% | 100% | 77% | 100% | 90% | 0% |
-| dma | 54% | 38% | 62% | 8% | 31% | - |
-| isr-concurrency | 31% | 38% | 38% | 38% | 23% | - |
-| storage | 54% | 54% | 69% | 31% | 54% | - |
-| memory-opt | 58% | 50% | 83% | 33% | 67% | - |
+| dma | 54% | 38% | 69% | 8% | 31% | - |
+| isr-concurrency | 31% | 38% | 54% | 38% | 23% | - |
+| storage | 54% | 54% | 77% | 31% | 54% | - |
+| memory-opt | 58% | 50% | 92% | 33% | 67% | - |
 | threading | 40% | 53% | 87% | 33% | 33% | - |
 | uart | 67% | 67% | 67% | 67% | 33% | - |
 | security | 40% | 60% | 90% | 70% | 50% | - |
@@ -37,18 +37,18 @@
 
 | Category | claude-opus-5 | claude-sonnet-5 | claude-sonnet-5-5 | haiku | sonnet | mock |
 |----------|------|------|------|------|------|------|
-| adc | 100% | 100% | 50% | 50% | 100% | - |
+| adc | 100% | 100% | 100% | 50% | 100% | - |
 | timer | 75% | 83% | 83% | 50% | 83% | - |
-| ota | 72% | 61% | 67% | 58% | 67% | - |
+| ota | 72% | 61% | 78% | 58% | 67% | - |
 | yocto | 79% | 58% | 93% | 70% | 80% | - |
 | networking | 65% | 59% | 71% | 75% | 75% | - |
 | kconfig | 90% | 70% | 70% | 60% | 90% | - |
 | watchdog | 80% | 80% | 70% | 60% | 90% | - |
 | spi-i2c | 71% | 79% | 79% | 64% | 79% | - |
 | gpio-basic | 83% | 83% | 83% | 83% | 67% | - |
-| linux-driver | 78% | 69% | 67% | 70% | 70% | - |
-| power-mgmt | 75% | 83% | 75% | 67% | 75% | - |
+| power-mgmt | 75% | 83% | 83% | 67% | 75% | - |
 | sensor-driver | 83% | 67% | 83% | 67% | 75% | - |
+| linux-driver | 78% | 69% | 78% | 70% | 70% | - |
 | linux-userspace | 88% | 75% | 88% | - | - | - |
 
 ## RELIABLE — Generally Safe
@@ -66,26 +66,26 @@
 
 | Pattern | Failures | What to Check |
 |---------|----------|---------------|
-| `west_build_docker` | 319 | Review LLM output against hardware/RTOS requirements |
+| `west_build_docker` | 423 | Review LLM output against hardware/RTOS requirements |
+| `kconfig_fragment_valid` | 52 | Review LLM output against hardware/RTOS requirements |
 | `output_validation` | 42 | Review LLM output against hardware/RTOS requirements |
-| `kconfig_fragment_valid` | 28 | Review LLM output against hardware/RTOS requirements |
-| `window_min_greater_than_zero` | 18 | Review LLM output against hardware/RTOS requirements |
-| `window_max_greater_than_zero` | 18 | Review LLM output against hardware/RTOS requirements |
-| `window_min_less_than_max` | 18 | Review LLM output against hardware/RTOS requirements |
-| `init_error_path_cleanup` | 18 | Init error paths must free all previously acquired resources |
-| `periodic_battery_check` | 18 | Review LLM output against hardware/RTOS requirements |
-| `no_printk` | 18 | Review LLM output against hardware/RTOS requirements |
-| `prescaler_arr_gives_1khz` | 18 | Review LLM output against hardware/RTOS requirements |
-| `duty_cycle_approximately_50pct` | 18 | Review LLM output against hardware/RTOS requirements |
-| `i2c_address_left_shifted` | 18 | Review LLM output against hardware/RTOS requirements |
-| `is_err_guards_reset_control_get` | 18 | Review LLM output against hardware/RTOS requirements |
-| `explicit_memory_barrier` | 18 | Data + index update needs compiler_barrier() or __dmb() |
-| `shared_flag_volatile` | 18 | Variable shared with ISR/callback must be volatile |
-| `consumer_waits_for_flag` | 18 | Review LLM output against hardware/RTOS requirements |
-| `handler_registered` | 18 | Review LLM output against hardware/RTOS requirements |
-| `k_sleep_present` | 18 | Review LLM output against hardware/RTOS requirements |
-| `multiple_block_descriptors` | 18 | Review LLM output against hardware/RTOS requirements |
-| `input_cb_sends_netlink_unicast` | 18 | Review LLM output against hardware/RTOS requirements |
+| `window_min_greater_than_zero` | 24 | Review LLM output against hardware/RTOS requirements |
+| `window_max_greater_than_zero` | 24 | Review LLM output against hardware/RTOS requirements |
+| `window_min_less_than_max` | 24 | Review LLM output against hardware/RTOS requirements |
+| `init_error_path_cleanup` | 24 | Init error paths must free all previously acquired resources |
+| `periodic_battery_check` | 24 | Review LLM output against hardware/RTOS requirements |
+| `prescaler_arr_gives_1khz` | 24 | Review LLM output against hardware/RTOS requirements |
+| `duty_cycle_approximately_50pct` | 24 | Review LLM output against hardware/RTOS requirements |
+| `i2c_address_left_shifted` | 24 | Review LLM output against hardware/RTOS requirements |
+| `is_err_guards_reset_control_get` | 24 | Review LLM output against hardware/RTOS requirements |
+| `explicit_memory_barrier` | 24 | Data + index update needs compiler_barrier() or __dmb() |
+| `shared_flag_volatile` | 24 | Variable shared with ISR/callback must be volatile |
+| `consumer_waits_for_flag` | 24 | Review LLM output against hardware/RTOS requirements |
+| `handler_registered` | 24 | Review LLM output against hardware/RTOS requirements |
+| `k_sleep_present` | 24 | Review LLM output against hardware/RTOS requirements |
+| `multiple_block_descriptors` | 24 | Review LLM output against hardware/RTOS requirements |
+| `input_cb_sends_netlink_unicast` | 24 | Review LLM output against hardware/RTOS requirements |
+| `timer_period_less_than_wdt_timeout` | 24 | Review LLM output against hardware/RTOS requirements |
 
 ## Practical Recommendations
 

@@ -430,5 +430,53 @@
     "passed": 200,
     "failed": 67,
     "pass_at_1": 0.7490636704119851
+  },
+  {
+    "timestamp": "2026-12-07",
+    "model": "claude-code://claude-sonnet-5-5",
+    "total": 267,
+    "passed": 209,
+    "failed": 58,
+    "pass_at_1": 0.7827715355805244
+  },
+  {
+    "timestamp": "2026-12-07",
+    "model": "claude-code://claude-sonnet-5-5",
+    "total": 267,
+    "passed": 202,
+    "failed": 65,
+    "pass_at_1": 0.7565543071161048
+  },
+  {
+    "timestamp": "2026-12-07",
+    "model": "claude-code://claude-sonnet-5-5",
+    "total": 267,
+    "passed": 205,
+    "failed": 62,
+    "pass_at_1": 0.7677902621722846
+  },
+  {
+    "timestamp": "2026-12-07",
+    "model": "claude-code://claude-sonnet-5-5",
+    "total": 267,
+    "passed": 216,
+    "failed": 51,
+    "pass_at_1": 0.8089887640449438
+  },
+  {
+    "timestamp": "2026-12-07",
+    "model": "claude-code://claude-sonnet-5-5",
+    "total": 267,
+    "passed": 209,
+    "failed": 58,
+    "pass_at_1": 0.7827715355805244
+  },
+  {
+    "timestamp": "2026-12-07",
+    "model": "claude-code://claude-sonnet-5-5",
+    "total": 267,
+    "passed": 211,
+    "failed": 56,
+    "pass_at_1": 0.7902621722846442
   }
 ]

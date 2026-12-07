@@ -4,22 +4,22 @@
 
 | Run | pass@1 | passed | total |
 |-----|--------|--------|-------|
-| n1-rescored | 78.7% | 210 | 267 |
-| n2-rescored | 77.5% | 207 | 267 |
-| n3-rescored | 79.4% | 212 | 267 |
+| n1-rescored-3b | 80.9% | 216 | 267 |
+| n2-rescored-3b | 78.3% | 209 | 267 |
+| n3-rescored-3b | 79.0% | 211 | 267 |
 
 ## Aggregate
 
-- Mean pass@1: **78.5%**
-- Sample stdev: 0.94%
-- 95% CI (Wilson, pooled n×cases=801): [75.6%, 81.2%]
-- Case stability: 84.6% (226/267 stable across all runs)
+- Mean pass@1: **79.4%**
+- Sample stdev: 1.35%
+- 95% CI (Wilson, pooled n×cases=801): [76.5%, 82.1%]
+- Case stability: 86.1% (230/267 stable across all runs)
 
 ## Pass-count distribution
 
 | Passed in k of 3 runs | Cases |
 |------------------------|-------|
 | 0 | 37 |
-| 1 | 20 |
-| 2 | 21 |
-| 3 | 189 |
+| 1 | 17 |
+| 2 | 20 |
+| 3 | 193 |
