@@ -182,6 +182,12 @@ security-001은 `psa_import_key failed`를 출력해도 L2를 통과한다. 3단
   ~100%였다.
 - 케이스: public 18건 + private 4건에 `kconfig_check`. 참조만 고친 4건, 프롬프트까지 고친
   6건(재생성). private boot-009·kconfig-010은 NCS 전용이라 `l1_skip`(재설계 대상).
+- 2c 재채점(2026-12-07, 프롬프트가 그대로인 저장 생성물): 76.4 / 75.3 / 76.4%, 평균 **76.0%**
+  (n=3, 609/801, 95% CI 73.0–78.9%). 2b 대비 21건(3회 합) 변화: 통과→실패 19건은 모두 실제
+  조각 결함(`BT_MESH_PROV` 프롬프트 없음, `MINIMAL_LIBC_MALLOC_ARENA_SIZE` 없음,
+  `_AUTO`가 켜진 채 `BOOT_MAX_IMG_SECTORS`, `STACK_CANARIES` choice 패배, 숨은
+  `BOOT_ENCRYPT_RSA` 대입 등), 실패→통과 2건은 kconfig-001 참조·체크 수정.
+  `verify_results.py` 3회 모두 오판정 없음. 프롬프트를 고친 6건은 2d 재생성분으로 판정.
 
 **2d. DT overlay를 실제 보드 devicetree로 판정 (A→C, 완료)**
 
