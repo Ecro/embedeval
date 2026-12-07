@@ -73,30 +73,9 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
-    # Check 5: Bounds validation in free function
-    import re as _re
-    has_bounds_check = (
-        scoped_contains(generated_code, '>= &pool', scope='code_only')
-        or scoped_contains(generated_code, '< pool', scope='code_only')
-        or scoped_contains(generated_code, '< &pool', scope='code_only')
-        or scoped_contains(generated_code, '>= pool', scope='code_only')
-        or scoped_contains(generated_code, 'obj <', scope='code_only')
-        or scoped_contains(generated_code, 'obj >', scope='code_only')
-        or "within" in generated_code.lower()
-        or bool(_re.search(r'offset\s*<\s*0', generated_code))
-        or bool(_re.search(r'offset\s*>=\s*(?:POOL|MAX|pool_size|POOL_SIZE)', generated_code))
-        or bool(_re.search(r'>=\s*(?:POOL_SIZE|MAX_)', generated_code))
-        or bool(_re.search(r'offset\s*[<>]=?\s', generated_code))
-    )
-    details.append(
-        CheckDetail(
-            check_name="bounds_check_in_free",
-            passed=has_bounds_check,
-            expected="Pointer bounds validated before freeing to pool",
-            actual="present" if has_bounds_check else "missing (invalid pointer not detected)",
-            check_type="constraint",
-        )
-    )
+    # Bounds validation in pool_free is tested by the hidden Ztest suite
+    # (foreign pointers must not enter the pool); the text match missed
+    # uintptr_t range checks.
 
     # Check: No cross-platform API contamination
     cross_plat = check_no_cross_platform_apis(generated_code, skip_platforms=["Linux_Userspace"])

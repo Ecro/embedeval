@@ -1,0 +1,41 @@
+"""Seeded bugs the L0/L3 checks must catch (tests/test_negatives.py)."""
+
+_VERIFY = (
+    "\t/* Step 2: Read back and verify */\n"
+    "\tret = nvs_read(&nvs, CONFIG_ID_TEMP, &verify_buf, sizeof(verify_buf));\n"
+    "\tif (ret < 0) {\n"
+    "\t\tprintk(\"nvs_read verify failed: %d\\n\", (int)ret);\n"
+    "\t\treturn (int)ret;\n"
+    "\t}\n\n"
+    "\tif (memcmp(new_cfg, &verify_buf, sizeof(*new_cfg)) != 0) {\n"
+    "\t\tprintk(\"CONFIG COMMIT FAILED: verify mismatch\\n\");\n"
+    "\t\treturn -EIO;\n"
+    "\t}\n\n"
+)
+_COMMIT = (
+    "\t/* Step 3: Commit to primary slot */\n"
+    "\tret = nvs_write(&nvs, CONFIG_ID_PRIMARY, new_cfg, sizeof(*new_cfg));\n"
+    "\tif (ret < 0) {\n"
+    "\t\tprintk(\"nvs_write primary failed: %d\\n\", (int)ret);\n"
+    "\t\treturn (int)ret;\n"
+    "\t}\n\n"
+)
+
+NEGATIVES = [
+    {
+        "name": "commit_before_verify",
+        "description": "the primary slot is written before the temp copy is verified",
+        "mutation": lambda code: code.replace(_VERIFY + _COMMIT, _COMMIT + _VERIFY),
+        "must_fail": ["write_verify_commit_order", "verify_before_commit"],
+    },
+    {
+        "name": "temp_never_deleted",
+        "description": "the temp slot is left behind after the commit",
+        "mutation": lambda code: code.replace(
+            "\tret = nvs_delete(&nvs, CONFIG_ID_TEMP);\n\tif (ret < 0) {\n"
+            "\t\tprintk(\"nvs_delete temp failed: %d\\n\", (int)ret);\n\t}\n",
+            "",
+        ),
+        "must_fail": ["delete_after_commit"],
+    },
+]

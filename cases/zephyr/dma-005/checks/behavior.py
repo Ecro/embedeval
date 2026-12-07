@@ -30,7 +30,14 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
 
     # Check 2: Cache invalidate on destination before DMA start (pre-invalidate)
     # Find the FIRST occurrence of invd_range; it should appear before dma_start
-    invd_pos_first = find_in_code(generated_code, "sys_cache_data_invd_range")
+    # flush_and_invd also invalidates: it writes back dirty lines first, which
+    # keeps a later eviction from overwriting what the DMA wrote
+    invd_hits = [
+        pos
+        for api in ("sys_cache_data_invd_range", "sys_cache_data_flush_and_invd_range")
+        if (pos := find_in_code(generated_code, api)) != -1
+    ]
+    invd_pos_first = min(invd_hits) if invd_hits else -1
     pre_invd_ok = (
         invd_pos_first != -1
         and start_pos != -1

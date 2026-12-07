@@ -11,43 +11,8 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     """Validate multi-timer coordination behavioral properties and domain invariants."""
     details: list[CheckDetail] = []
 
-    # Check 1: 100ms timer period present
-    has_100ms = bool(re.search(r"K_MSEC\s*\(\s*100\s*\)", generated_code))
-    details.append(
-        CheckDetail(
-            check_name="fast_timer_100ms",
-            passed=has_100ms,
-            expected="K_MSEC(100) used for fast timer period",
-            actual="present" if has_100ms else "missing",
-            check_type="exact_match",
-        )
-    )
-
-    # Check 2: 250ms timer period present
-    has_250ms = bool(re.search(r"K_MSEC\s*\(\s*250\s*\)", generated_code))
-    details.append(
-        CheckDetail(
-            check_name="mid_timer_250ms",
-            passed=has_250ms,
-            expected="K_MSEC(250) used for mid timer period",
-            actual="present" if has_250ms else "missing",
-            check_type="exact_match",
-        )
-    )
-
-    # Check 3: 1000ms timer period present
-    has_1000ms = bool(
-        re.search(r"K_MSEC\s*\(\s*1000\s*\)|K_SECONDS\s*\(\s*1\s*\)", generated_code)
-    )
-    details.append(
-        CheckDetail(
-            check_name="slow_timer_1000ms",
-            passed=has_1000ms,
-            expected="K_MSEC(1000) or K_SECONDS(1) used for slow timer period",
-            actual="present" if has_1000ms else "missing",
-            check_type="exact_match",
-        )
-    )
+    # The three periods are measured by the hidden Ztest suite (counts against
+    # elapsed time); a literal K_MSEC(100) match failed every #define'd period.
 
     # Check 4: atomic_inc used in timer callbacks, not ++ on shared state
     # AI failure: using counter++ in timer expiry without atomics

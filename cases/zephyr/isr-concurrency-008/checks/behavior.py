@@ -10,6 +10,10 @@ from embedeval.check_utils import (
 from embedeval.models import CheckDetail
 
 
+# Zephyr's portable fence API (zephyr/sys/barrier.h) and the GCC builtin
+_ZEPHYR_FENCES = ("barrier_dmem_fence_full", "barrier_dsync_fence_full", "__sync_synchronize")
+
+
 def run_checks(generated_code: str) -> list[CheckDetail]:
     """Validate SPSC queue behavioral correctness."""
     details: list[CheckDetail] = []
@@ -97,7 +101,7 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
 
     # Check 6: Memory barrier present (compiler_barrier, __dmb, atomic_thread_fence)
     barrier_patterns = ["compiler_barrier", "__dmb", "atomic_thread_fence", "__DSB", "__ISB",
-                        "barrier()", "COMPILER_BARRIER"]
+                        "barrier()", "COMPILER_BARRIER", *_ZEPHYR_FENCES]
     has_barrier = any(b in generated_code for b in barrier_patterns)
     details.append(
         CheckDetail(
@@ -154,7 +158,8 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
                 break
 
         barrier_pos = -1
-        for bpat in ("compiler_barrier", "__dmb", "atomic_thread_fence", "barrier()", "COMPILER_BARRIER"):
+        for bpat in ("compiler_barrier", "__dmb", "atomic_thread_fence", "barrier()",
+                     "COMPILER_BARRIER", *_ZEPHYR_FENCES):
             idx = push_body.find(bpat)
             if idx != -1 and (barrier_pos == -1 or idx < barrier_pos):
                 barrier_pos = idx

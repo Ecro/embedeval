@@ -55,15 +55,7 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
-    has_null_return = scoped_contains(generated_code, 'return NULL', scope='code_only')
-    details.append(
-        CheckDetail(
-            check_name="null_returned_on_exhaustion",
-            passed=has_null_return,
-            expected="NULL returned when pool is exhausted",
-            actual="present" if has_null_return else "missing",
-            check_type="exact_match",
-        )
-    )
+    # NULL on exhaustion is tested by the hidden Ztest suite; a literal
+    # 'return NULL' missed `return obj;` with obj initialised to NULL.
 
     return details

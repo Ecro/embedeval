@@ -6,6 +6,7 @@ from embedeval.models import CheckDetail
 from embedeval.check_utils import check_no_cross_platform_apis
 from embedeval.check_utils import scoped_contains
 from embedeval.check_utils import find_in_code
+from embedeval.check_utils import function_bodies
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
@@ -17,9 +18,14 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         """Return list of positions where func_name( appears as a real call."""
         return [m.start() for m in re.finditer(r'\b' + re.escape(func_name) + r'\s*\(', code)]
 
-    write_positions = find_call_positions(generated_code, "nvs_write")
-    read_positions = find_call_positions(generated_code, "nvs_read")
-    delete_positions = find_call_positions(generated_code, "nvs_delete")
+    # The protocol lives in config_commit(); config_init() also reads, writes and
+    # deletes (leftover-temp recovery), so whole-file offsets mix the two.
+    commit = next((b for n, b in function_bodies(generated_code) if n == "config_commit"), None)
+    flow = commit if commit is not None else generated_code
+
+    write_positions = find_call_positions(flow, "nvs_write")
+    read_positions = find_call_positions(flow, "nvs_read")
+    delete_positions = find_call_positions(flow, "nvs_delete")
     mount_positions = find_call_positions(generated_code, "nvs_mount")
 
     # Check 1: temp write → verify read → primary write ordering
@@ -44,16 +50,11 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     )
 
     # Check 2: memcmp or field-by-field verification before primary write
-    memcmp_pos = find_in_code(generated_code, "memcmp")
+    memcmp_pos = find_in_code(flow, "memcmp")
     # Also accept field-by-field comparison (e.g., read_back.field != expected)
     if memcmp_pos == -1:
-        field_cmp = bool(re.search(
-            r'\b(?:read_back|readback|verify)\.\w+\s*!=', generated_code
-        ))
-        if field_cmp:
-            # Find position of first field comparison
-            m = re.search(r'\b(?:read_back|readback|verify)\.\w+\s*!=', generated_code)
-            memcmp_pos = m.start() if m else -1
+        m = re.search(r'\b(?:read_back|readback|verify)\.\w+\s*!=', flow)
+        memcmp_pos = m.start() if m else -1
     verify_before_commit = (
         memcmp_pos != -1
         and primary_write_pos != -1
@@ -70,11 +71,9 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     )
 
     # Check 3: nvs_delete after primary write (cleanup)
-    delete_pos = delete_positions[0] if delete_positions else -1
-    delete_after_commit = (
-        delete_pos != -1
-        and primary_write_pos != -1
-        and primary_write_pos < delete_pos
+    # An error-path delete before the commit is fine; one must follow the commit
+    delete_after_commit = primary_write_pos != -1 and any(
+        pos > primary_write_pos for pos in delete_positions
     )
     details.append(
         CheckDetail(
@@ -126,8 +125,11 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
             break
     mount_pos = mount_positions[0] if mount_positions else -1
     # Find first nvs_read or nvs_write call inside main() (after main_pos)
+    # whole-file offsets here: main_pos and mount_pos are whole-file too
     all_nvs_ops = sorted(
-        read_positions + write_positions + delete_positions
+        pos
+        for api in ("nvs_read", "nvs_write", "nvs_delete")
+        for pos in find_call_positions(generated_code, api)
     )
     first_nvs_op_in_main = next(
         (pos for pos in all_nvs_ops if main_pos != -1 and pos > main_pos), -1
