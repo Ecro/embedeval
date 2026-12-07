@@ -265,6 +265,37 @@ security-001은 `psa_import_key failed`를 출력해도 L2를 통과한다. 3단
   `PSA_ERROR_NOT_SUPPORTED`(-134)를 냈는데, D 레벨 L2는 "죽지 않았다"만 봐서 통과했다.
   실행 레벨 참조 전부를 출력과 함께 다시 돌려 같은 문제를 찾는 중.
 
+**확대 (2026-12-07, 공개 E 레벨)** — 시범 5건 + 24건 = 29건 F 레벨. 모두 참조 통과 +
+결함 변이 전부 L2에서 검출(`verify_hidden_tests.py`는 이제 빌드조차 안 되는 변이도 문제로 센다).
+- threading-002/003/004/005/008, timer-002/003/004: 훅(`event_received`, `work_tick`,
+  `alarm_fired` …)이 호출 시각·문맥(ISR/워크큐/스레드)·우선순위를 기록하고 테스트가 판정.
+- security-002..008: 알려진 답 벡터(FIPS 180-2, RFC 5869 A.1, RFC 4231 1·2, NIST
+  SP 800-38A)와 PSA에서 다시 읽은 상태(키 정책, protected storage, TLS 자격증명)로 판정.
+  security-002는 프로그램 자신의 `expected_hash` 상수를 테스트가 다시 계산해 비교한다(지어낸
+  다이제스트를 잡는다).
+- dma-005/006/008/011/012: 테스트가 자기 버퍼로 `dma_copy()`를 길이별·연속 5회 호출하고
+  독립 패턴과 비교(역방향 복사는 memcmp만으로는 통과했다).
+- storage-007/008, sensor-driver-003/004: LittleFS 복구·기존 데이터 보존, NVS 스테이징
+  이력(`nvs_read_hist`)과 남은 temp 폐기, BMI160 에뮬레이터에 값을 넣고 축별로 읽기, 속성
+  읽어오기.
+- E 레벨에 남긴 케이스: timer-008, isr-concurrency-007(native_sim엔 IRQ 우선순위가 없어
+  검사할 동작이 없다), memory-opt-004(thread analyzer 출력 자체가 과제).
+
+**이 작업에서 나온 참조·프롬프트 결함** (기존 L2는 전부 통과시키고 있었다)
+- dma-011·dma-012 참조는 데이터를 한 바이트도 옮기지 않았다. burst length 0이면 native_sim
+  DMA 에뮬레이터가 아무것도 복사하지 않는데, 둘 다 성공 문구를 그대로 찍었다. 프롬프트에 1바이트
+  data size·burst length를 명시. (앞서 "에뮬레이터가 multi-block을 못 한다"고 적은 것도 같은
+  원인이었다.)
+- storage-007: Zephyr LittleFS는 `FS_MOUNT_FLAG_NO_FORMAT`이 없으면 마운트 실패 시 스스로
+  포맷한다. 참조의 복구 분기는 한 번도 실행되지 않았다. 프롬프트가 플래그를 요구하고 테스트가 확인.
+- sensor-driver-004: 프롬프트가 full scale을 `{ .val1 = 4 }`로 지시했는데 Zephyr 단위는
+  m/s²라 실제로는 ±2 g가 설정됐다. 또 `SENSOR_CHAN_ACCEL_XYZ`를 값 하나짜리 변수에 읽어
+  스택을 덮어썼다. 둘 다 고침(`sensor_g_to_ms2()`, 3원소 배열).
+- security-001(앞서): PSA_WANT 심볼 누락으로 처음부터 런타임 실패.
+- dma-003/004/007: 에뮬레이터가 주 경로를 실행하지 못해(cyclic, 다중 채널) 컴파일 전용으로 내림.
+- 비공개(스테이징만, 메인 재채점 끝난 뒤 적용): dma-010 컴파일 전용, security-010 prj.conf에
+  ECC/ECDSA PSA_WANT 추가.
+
 ### 4단계 — 비-Claude 대조군
 
 **What**
