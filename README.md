@@ -4,7 +4,7 @@
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.12%2B-blue)]()
 [![Cases](https://img.shields.io/badge/cases-267-orange)]()
-[![Tests](https://img.shields.io/badge/tests-2458-green)]()
+[![Tests](https://img.shields.io/badge/tests-2499-green)]()
 
 **LLM Embedded Domain Knowledge Probe** — Do LLMs actually understand embedded firmware, or do they just pattern-match?
 
@@ -57,15 +57,15 @@ Aggregate pass@1 over the full public + private held-out case set. **Scores are 
 
 | Model | pass@1 | Samples | 95% CI | Stability | Weakest Category | Strongest | Cases | Checks |
 |-------|--------|---------|--------|-----------|------------------|-----------|-------|--------|
-| **Sonnet 5.5** | **78.2%** | n=3 mean | [75.2%, 80.9%] | 84.6% | isr-concurrency (41%), dma (59%), networking (61%) | boot, device-tree, yocto (≥95%) | 267 (2026-12-07) | 2026-12 |
+| **Sonnet 5.5** | **76.0%** | n=3 mean | [73.0%, 78.9%] | 84.6% | isr-concurrency (41%), dma (59%), networking (61%) | boot, device-tree, yocto (≥95%) | 267 (2026-12-07) | 2026-12 |
 | Opus 5 | 70.0% | n=1 | [64.3%, 75.2%] | — | isr-concurrency (31%), dma (38%), threading (40%) | boot, device-tree, pwm (100%) | 267 (2026-09-08) | 2026-09 |
 | Sonnet 4.6 | 68.0% | n=3 mean | [64.4%, 71.3%] | 87.1% | isr-concurrency (23%), dma (31%), threading (33%) | adc, device-tree, pwm (100%) | 233 (2026-04-12) | pre-audit |
 | Sonnet 5 | 67.0% | n=3 mean | [63.7%, 70.2%] | 82.1% | dma (31%), isr-concurrency (41%), threading (49%) | boot, adc, pwm (100%) | 263 (2026-07-19) | pre-audit |
 | Haiku 4.5 | 56.9% | n=3 mean | [53.2%, 60.6%] | 73.0% | dma (8%), isr-concurrency (38%), memory-opt (33%) | boot, device-tree, pwm (100%) | 233 (2026-04-12) | pre-audit |
 
-**Sonnet 5.5 — 78.2%, but most of the lead over the older rows is the checks, not the model.** Scored with the 2026-09 checks it was 71.7% (n=3, [68.4%, 74.7%]). The [2026-12 check audit](docs/CHECK-QUALITY-AUDIT-2026-12.md) moved 55 run-results from fail to pass and none from pass to fail. 34 of the 55 were runtime (L2) failures: the firmware worked but printed different words than the reference, e.g. `HMAC OK %02x…` where the check wanted `HMAC OK:`. The other 21 were L3/L0 checks that rejected valid code. The older models were never scored with those fixes, so the 8.5–11.5%p gap to Opus 5 and Sonnet 5 is not a capability measurement. Their generations are gone, so only re-running them would settle it. **The one like-for-like comparison:** on the same 2026-09 checks, Sonnet 5.5 scores 71.7% (n=3) and Opus 5 scores 70.0% (n=1). The difference is inside both confidence intervals. Two more caveats:
+**Sonnet 5.5 — 76.0%, but most of the lead over the older rows is the checks, not the model.** Stage 2c of the audit (Kconfig fragments judged by Zephyr's own Kconfig instead of regex) took it from 78.2% to 76.0%: 17 run-results that had passed set symbols Zephyr does not have, cannot be set by users, or silently drops (e.g. `CONFIG_BT_MESH_PROV`, `CONFIG_MINIMAL_LIBC_MALLOC_ARENA_SIZE`, `CONFIG_BOOT_MAX_IMG_SECTORS` with `_AUTO` still on). Scored with the 2026-09 checks it was 71.7% (n=3, [68.4%, 74.7%]). The [2026-12 check audit](docs/CHECK-QUALITY-AUDIT-2026-12.md) moved 55 run-results from fail to pass and none from pass to fail. 34 of the 55 were runtime (L2) failures: the firmware worked but printed different words than the reference, e.g. `HMAC OK %02x…` where the check wanted `HMAC OK:`. The other 21 were L3/L0 checks that rejected valid code. The older models were never scored with those fixes, so the 8.5–11.5%p gap to Opus 5 and Sonnet 5 is not a capability measurement. Their generations are gone, so only re-running them would settle it. **The one like-for-like comparison:** on the same 2026-09 checks, Sonnet 5.5 scores 71.7% (n=3) and Opus 5 scores 70.0% (n=1). The difference is inside both confidence intervals. Two more caveats:
 
-- **Graded by regex vs. actually run.** Sonnet 5.5 scores 84.5% on the 118 cases graded by regex alone (no build files, or `l1_skip`), 72.1% on the 61 it only compiles, and 73.9% on the 88 it compiles *and* runs on `native_sim` or QEMU. The headline mixes all three. Stage 2 of the [audit plan](plans/PLAN-coverage-bias-audit.md) moved 64 cases out of the regex-only slice (from 182).
+- **Graded by regex vs. actually run.** Sonnet 5.5 scores 82.2% on the 99 cases graded by regex alone (no build files, or `l1_skip`), 70.8% on the 80 it only compiles or configures, and 73.9% on the 88 it compiles *and* runs on `native_sim` or QEMU. The headline mixes all three. Stage 2 of the [audit plan](plans/PLAN-coverage-bias-audit.md) moved 83 cases out of the regex-only slice (from 182).
 - **The private slice is depressed by broken cases.** It reads 59.7% against 82.6% for the public slice. 12 of its 48 references do not build in the benchmark image, so no model can pass those cases.
 
 Raw and re-scored aggregates are in [`docs/BENCHMARK-n3-sonnet55.md`](docs/BENCHMARK-n3-sonnet55.md) and [`docs/BENCHMARK-n3-sonnet55-rescored.md`](docs/BENCHMARK-n3-sonnet55-rescored.md).
@@ -345,7 +345,7 @@ cases/isr-concurrency-003/
 
 ```
 embedeval/
-├── src/embedeval/           # Core library (22 modules)
+├── src/embedeval/           # Core library (23 modules)
 │   ├── cli.py               # Typer CLI entry point
 │   ├── runner.py            # Case discovery, filtering, benchmark orchestration
 │   ├── llm_client.py        # LiteLLM + claude-code:// + mock providers

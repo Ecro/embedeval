@@ -4,26 +4,26 @@
   "models": [
     {
       "model": "claude-code://claude-sonnet-5-5",
-      "pass_at_1": 0.7865168539325843,
-      "pass_at_1_quality": 0.8614232209737828,
+      "pass_at_1": 0.7640449438202247,
+      "pass_at_1_quality": 0.8576779026217228,
       "pass_at_1_comparable": null,
-      "pass_at_3": 0.7865168539325843,
-      "pass_at_5": 0.7865168539325843,
-      "avg_score": 0.7865168539325843,
+      "pass_at_3": 0.7640449438202247,
+      "pass_at_5": 0.7640449438202247,
+      "avg_score": 0.7640449438202247,
       "total_cases": 267,
-      "passed_cases": 210,
-      "passed_cases_quality": 230,
+      "passed_cases": 204,
+      "passed_cases_quality": 229,
       "comparable_cases": null,
       "layer_pass_rates": {
-        "compile_gate": 0.9215686274509803,
+        "compile_gate": 0.9015748031496063,
         "runtime_execution": 1.0,
-        "static_analysis": 0.9550561797752809,
-        "static_heuristic": 0.8936170212765957,
-        "test_quality_proof": 0.9476190476190476
+        "static_analysis": 0.951310861423221,
+        "static_heuristic": 0.8908296943231441,
+        "test_quality_proof": 0.946078431372549
       },
       "pass_at_1_ci": [
-        0.7334823824349261,
-        0.8314234518239174
+        0.709593629882181,
+        0.8110058644347924
       ],
       "n_samples": 1,
       "per_check_stats": [
@@ -446,7 +446,7 @@
         {
           "check_name": "all_required_configs_enabled",
           "category": "boot",
-          "total_runs": 5,
+          "total_runs": 3,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -454,21 +454,13 @@
         {
           "check_name": "all_required_configs_enabled",
           "category": "kconfig",
-          "total_runs": 8,
+          "total_runs": 6,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
         },
         {
           "check_name": "all_required_crypto_configs_enabled",
-          "category": "kconfig",
-          "total_runs": 1,
-          "fail_count": 0,
-          "pass_rate": 1.0,
-          "failing_tc_ids": []
-        },
-        {
-          "check_name": "all_required_security_configs_enabled",
           "category": "kconfig",
           "total_runs": 1,
           "fail_count": 0,
@@ -1304,38 +1296,6 @@
           "failing_tc_ids": []
         },
         {
-          "check_name": "boot_encrypt_rsa_enabled",
-          "category": "boot",
-          "total_runs": 1,
-          "fail_count": 0,
-          "pass_rate": 1.0,
-          "failing_tc_ids": []
-        },
-        {
-          "check_name": "boot_encrypt_rsa_requires_encrypt_image",
-          "category": "boot",
-          "total_runs": 1,
-          "fail_count": 0,
-          "pass_rate": 1.0,
-          "failing_tc_ids": []
-        },
-        {
-          "check_name": "boot_encrypt_rsa_requires_signature_rsa",
-          "category": "boot",
-          "total_runs": 1,
-          "fail_count": 0,
-          "pass_rate": 1.0,
-          "failing_tc_ids": []
-        },
-        {
-          "check_name": "boot_image_number_2",
-          "category": "boot",
-          "total_runs": 2,
-          "fail_count": 0,
-          "pass_rate": 1.0,
-          "failing_tc_ids": []
-        },
-        {
           "check_name": "boot_read_bank_header",
           "category": "ota",
           "total_runs": 1,
@@ -1874,14 +1834,6 @@
           "failing_tc_ids": []
         },
         {
-          "check_name": "bt_requires_hci",
-          "category": "kconfig",
-          "total_runs": 1,
-          "fail_count": 0,
-          "pass_rate": 1.0,
-          "failing_tc_ids": []
-        },
-        {
           "check_name": "bt_unpair_called",
           "category": "ble",
           "total_runs": 1,
@@ -2004,7 +1956,7 @@
         {
           "check_name": "build_env",
           "category": "boot",
-          "total_runs": 26,
+          "total_runs": 15,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -2020,7 +1972,7 @@
         {
           "check_name": "build_env",
           "category": "kconfig",
-          "total_runs": 20,
+          "total_runs": 8,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -2044,7 +1996,7 @@
         {
           "check_name": "build_env",
           "category": "memory-opt",
-          "total_runs": 4,
+          "total_runs": 2,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -2100,14 +2052,6 @@
         {
           "check_name": "build_keyword_present",
           "category": "ota",
-          "total_runs": 1,
-          "fail_count": 0,
-          "pass_rate": 1.0,
-          "failing_tc_ids": []
-        },
-        {
-          "check_name": "build_num_cmp_requires_mcuboot",
-          "category": "boot",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -3850,14 +3794,6 @@
           "failing_tc_ids": []
         },
         {
-          "check_name": "defense_in_depth_stack_protection",
-          "category": "kconfig",
-          "total_runs": 1,
-          "fail_count": 0,
-          "pass_rate": 1.0,
-          "failing_tc_ids": []
-        },
-        {
           "check_name": "delay_between_leds",
           "category": "gpio-basic",
           "total_runs": 1,
@@ -4834,14 +4770,6 @@
           "failing_tc_ids": []
         },
         {
-          "check_name": "downgrade_protection_requires_slot0_validation",
-          "category": "boot",
-          "total_runs": 1,
-          "fail_count": 0,
-          "pass_rate": 1.0,
-          "failing_tc_ids": []
-        },
-        {
           "check_name": "drain_thread_calls_printk",
           "category": "isr-concurrency",
           "total_runs": 1,
@@ -5142,14 +5070,6 @@
         {
           "check_name": "encrypted_keyword_present",
           "category": "ota",
-          "total_runs": 1,
-          "fail_count": 0,
-          "pass_rate": 1.0,
-          "failing_tc_ids": []
-        },
-        {
-          "check_name": "encryption_type_mutual_exclusion",
-          "category": "boot",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -6196,7 +6116,7 @@
         {
           "check_name": "flash_enabled",
           "category": "boot",
-          "total_runs": 5,
+          "total_runs": 4,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -6384,14 +6304,6 @@
         {
           "check_name": "freertos_header_included",
           "category": "threading",
-          "total_runs": 1,
-          "fail_count": 0,
-          "pass_rate": 1.0,
-          "failing_tc_ids": []
-        },
-        {
-          "check_name": "friend_low_power_mutual_exclusion",
-          "category": "kconfig",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -7162,6 +7074,16 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "hidden_encrypt_rsa_not_assigned",
+          "category": "boot",
+          "total_runs": 1,
+          "fail_count": 1,
+          "pass_rate": 0.0,
+          "failing_tc_ids": [
+            "boot-006"
+          ]
+        },
+        {
           "check_name": "high_priority_lower_number",
           "category": "isr-concurrency",
           "total_runs": 1,
@@ -7670,14 +7592,6 @@
         {
           "check_name": "image_install_uses_append",
           "category": "yocto",
-          "total_runs": 1,
-          "fail_count": 0,
-          "pass_rate": 1.0,
-          "failing_tc_ids": []
-        },
-        {
-          "check_name": "image_numbers_consistent",
-          "category": "boot",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -8920,6 +8834,37 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "kconfig_fragment_valid",
+          "category": "boot",
+          "total_runs": 7,
+          "fail_count": 2,
+          "pass_rate": 0.7142857142857143,
+          "failing_tc_ids": [
+            "boot-004",
+            "boot-008"
+          ]
+        },
+        {
+          "check_name": "kconfig_fragment_valid",
+          "category": "kconfig",
+          "total_runs": 9,
+          "fail_count": 3,
+          "pass_rate": 0.6666666666666666,
+          "failing_tc_ids": [
+            "kconfig-002",
+            "kconfig-005",
+            "kconfig-006"
+          ]
+        },
+        {
+          "check_name": "kconfig_fragment_valid",
+          "category": "memory-opt",
+          "total_runs": 2,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "kernel_and_ramdisk_have_compression",
           "category": "boot",
           "total_runs": 1,
@@ -9906,14 +9851,6 @@
           "failing_tc_ids": []
         },
         {
-          "check_name": "max_img_sectors_sufficient",
-          "category": "boot",
-          "total_runs": 1,
-          "fail_count": 0,
-          "pass_rate": 1.0,
-          "failing_tc_ids": []
-        },
-        {
           "check_name": "max_retries_defined",
           "category": "networking",
           "total_runs": 1,
@@ -9924,7 +9861,7 @@
         {
           "check_name": "mbedtls_backend_mutual_exclusion",
           "category": "kconfig",
-          "total_runs": 2,
+          "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -9940,7 +9877,7 @@
         {
           "check_name": "mbedtls_builtin_requires_mbedtls",
           "category": "kconfig",
-          "total_runs": 2,
+          "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -10124,14 +10061,6 @@
         {
           "check_name": "memory_to_memory_direction",
           "category": "dma",
-          "total_runs": 1,
-          "fail_count": 0,
-          "pass_rate": 1.0,
-          "failing_tc_ids": []
-        },
-        {
-          "check_name": "mesh_requires_bt",
-          "category": "kconfig",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -10952,14 +10881,6 @@
           "failing_tc_ids": []
         },
         {
-          "check_name": "no_assert_in_production",
-          "category": "kconfig",
-          "total_runs": 1,
-          "fail_count": 0,
-          "pass_rate": 1.0,
-          "failing_tc_ids": []
-        },
-        {
           "check_name": "no_bare_submit_for_delayed",
           "category": "timer",
           "total_runs": 1,
@@ -11402,22 +11323,6 @@
         {
           "check_name": "no_debug_enabled",
           "category": "memory-opt",
-          "total_runs": 1,
-          "fail_count": 0,
-          "pass_rate": 1.0,
-          "failing_tc_ids": []
-        },
-        {
-          "check_name": "no_debug_in_production",
-          "category": "kconfig",
-          "total_runs": 1,
-          "fail_count": 0,
-          "pass_rate": 1.0,
-          "failing_tc_ids": []
-        },
-        {
-          "check_name": "no_debug_optimizations_in_production",
-          "category": "kconfig",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -11908,7 +11813,7 @@
         {
           "check_name": "no_hallucinated_config_options",
           "category": "kconfig",
-          "total_runs": 10,
+          "total_runs": 7,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -12428,7 +12333,7 @@
         {
           "check_name": "no_newlib_minimal_libc_conflict",
           "category": "kconfig",
-          "total_runs": 10,
+          "total_runs": 7,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -12774,7 +12679,7 @@
         {
           "check_name": "no_single_application_slot",
           "category": "boot",
-          "total_runs": 2,
+          "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -12814,7 +12719,7 @@
         {
           "check_name": "no_single_slot_swap_conflict",
           "category": "boot",
-          "total_runs": 9,
+          "total_runs": 6,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -12932,14 +12837,6 @@
           "failing_tc_ids": []
         },
         {
-          "check_name": "no_swap_upgrade_only_conflict",
-          "category": "boot",
-          "total_runs": 1,
-          "fail_count": 0,
-          "pass_rate": 1.0,
-          "failing_tc_ids": []
-        },
-        {
           "check_name": "no_sys_rand_get",
           "category": "security",
           "total_runs": 1,
@@ -12998,7 +12895,7 @@
         {
           "check_name": "no_upgrade_only_swap_conflict",
           "category": "boot",
-          "total_runs": 9,
+          "total_runs": 7,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -13989,14 +13886,6 @@
           "check_name": "patch_verification_function",
           "category": "ota",
           "total_runs": 1,
-          "fail_count": 0,
-          "pass_rate": 1.0,
-          "failing_tc_ids": []
-        },
-        {
-          "check_name": "pcd_app_enabled",
-          "category": "boot",
-          "total_runs": 2,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -15506,14 +15395,6 @@
           "failing_tc_ids": []
         },
         {
-          "check_name": "relay_requires_mesh",
-          "category": "kconfig",
-          "total_runs": 1,
-          "fail_count": 0,
-          "pass_rate": 1.0,
-          "failing_tc_ids": []
-        },
-        {
           "check_name": "reload_in_callback",
           "category": "dma",
           "total_runs": 1,
@@ -16594,22 +16475,6 @@
           "failing_tc_ids": []
         },
         {
-          "check_name": "secure_boot_enabled",
-          "category": "kconfig",
-          "total_runs": 1,
-          "fail_count": 0,
-          "pass_rate": 1.0,
-          "failing_tc_ids": []
-        },
-        {
-          "check_name": "secure_boot_requires_fw_info",
-          "category": "kconfig",
-          "total_runs": 1,
-          "fail_count": 0,
-          "pass_rate": 1.0,
-          "failing_tc_ids": []
-        },
-        {
           "check_name": "secure_rng_used",
           "category": "security",
           "total_runs": 1,
@@ -17442,7 +17307,7 @@
         {
           "check_name": "signature_type_mutual_exclusion",
           "category": "boot",
-          "total_runs": 8,
+          "total_runs": 5,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -17482,7 +17347,7 @@
         {
           "check_name": "single_application_slot_absent",
           "category": "boot",
-          "total_runs": 3,
+          "total_runs": 2,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -17835,14 +17700,6 @@
           "check_name": "socket_header",
           "category": "networking",
           "total_runs": 4,
-          "fail_count": 0,
-          "pass_rate": 1.0,
-          "failing_tc_ids": []
-        },
-        {
-          "check_name": "sockets_requires_networking",
-          "category": "kconfig",
-          "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -19028,7 +18885,7 @@
         {
           "check_name": "swap_using_move_enabled",
           "category": "boot",
-          "total_runs": 2,
+          "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -19852,14 +19709,6 @@
           "failing_tc_ids": []
         },
         {
-          "check_name": "tls_credentials_requires_crypto_backend",
-          "category": "kconfig",
-          "total_runs": 1,
-          "fail_count": 0,
-          "pass_rate": 1.0,
-          "failing_tc_ids": []
-        },
-        {
           "check_name": "tls_hostname_set",
           "category": "networking",
           "total_runs": 2,
@@ -19887,14 +19736,6 @@
           "check_name": "tls_socket_used",
           "category": "networking",
           "total_runs": 2,
-          "fail_count": 0,
-          "pass_rate": 1.0,
-          "failing_tc_ids": []
-        },
-        {
-          "check_name": "tls_sockopt_requires_net_sockets",
-          "category": "kconfig",
-          "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -20458,6 +20299,14 @@
         {
           "check_name": "update_section_header",
           "category": "ota",
+          "total_runs": 2,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "updateable_image_number_2",
+          "category": "boot",
           "total_runs": 2,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -22073,9 +21922,9 @@
     },
     {
       "category": "boot",
-      "pass_at_1": 1.0,
+      "pass_at_1": 0.7692307692307693,
       "total_cases": 13,
-      "passed_cases": 13
+      "passed_cases": 10
     },
     {
       "category": "device-tree",
@@ -22103,9 +21952,9 @@
     },
     {
       "category": "kconfig",
-      "pass_at_1": 1.0,
+      "pass_at_1": 0.7,
       "total_cases": 10,
-      "passed_cases": 10
+      "passed_cases": 7
     },
     {
       "category": "linux-driver",
@@ -22213,29 +22062,29 @@
     },
     {
       "tier": "core",
-      "pass_at_1": 0.8074074074074075,
+      "pass_at_1": 0.7851851851851852,
       "total_cases": 135,
-      "passed_cases": 109
+      "passed_cases": 106
     },
     {
       "tier": "challenge",
-      "pass_at_1": 0.7578125,
+      "pass_at_1": 0.734375,
       "total_cases": 128,
-      "passed_cases": 97
+      "passed_cases": 94
     }
   ],
   "reasoning_scores": [
     {
       "reasoning_type": "api_recall",
-      "pass_at_1": 0.8083333333333333,
+      "pass_at_1": 0.7833333333333333,
       "total_cases": 240,
-      "passed_cases": 194
+      "passed_cases": 188
     },
     {
       "reasoning_type": "rule_application",
-      "pass_at_1": 0.8132530120481928,
+      "pass_at_1": 0.7891566265060241,
       "total_cases": 166,
-      "passed_cases": 135
+      "passed_cases": 131
     },
     {
       "reasoning_type": "cross_domain",
@@ -22245,17 +22094,17 @@
     },
     {
       "reasoning_type": "system_reasoning",
-      "pass_at_1": 0.7681159420289855,
+      "pass_at_1": 0.7463768115942029,
       "total_cases": 138,
-      "passed_cases": 106
+      "passed_cases": 103
     }
   ],
   "sdk_scores": [
     {
       "sdk": "zephyr",
-      "pass_at_1": 0.7708333333333334,
+      "pass_at_1": 0.7395833333333334,
       "total_cases": 192,
-      "passed_cases": 148
+      "passed_cases": 142
     },
     {
       "sdk": "embedded-linux",
@@ -22285,9 +22134,9 @@
   "verification_scores": [
     {
       "level": "static",
-      "pass_at_1": 0.8653846153846154,
-      "total_cases": 104,
-      "passed_cases": 90
+      "pass_at_1": 0.8352941176470589,
+      "total_cases": 85,
+      "passed_cases": 71
     },
     {
       "level": "l1_skipped",
@@ -22297,9 +22146,9 @@
     },
     {
       "level": "compile_only",
-      "pass_at_1": 0.7213114754098361,
-      "total_cases": 61,
-      "passed_cases": 44
+      "pass_at_1": 0.7125,
+      "total_cases": 80,
+      "passed_cases": 57
     },
     {
       "level": "executed",
@@ -22321,16 +22170,16 @@
     },
     {
       "level": "static_slice",
-      "pass_at_1": 0.847457627118644,
-      "total_cases": 118,
-      "passed_cases": 100
+      "pass_at_1": 0.8181818181818182,
+      "total_cases": 99,
+      "passed_cases": 81
     }
   ],
   "overall": {
     "total_cases": 267,
     "total_models": 1,
     "best_model": "claude-code://claude-sonnet-5-5",
-    "best_pass_at_1": 0.7865168539325843,
+    "best_pass_at_1": 0.7640449438202247,
     "common_cases": null,
     "case_set_warning": null
   },

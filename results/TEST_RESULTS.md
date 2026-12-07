@@ -1,23 +1,23 @@
 # EmbedEval Test Results
 
-*Last updated: 2026-12-07 02:19 UTC*
+*Last updated: 2026-12-07 03:55 UTC*
 
 ## Summary
 
-> **785 case(s) need retesting** — run `/test <model> --retest-only`
+> **827 case(s) need retesting** — run `/test <model> --retest-only`
 
 | Model | Cases | Passed | Failed | pass@1 | Retest |
 |-------|-------|--------|--------|--------|--------|
-| claude-code://claude-opus-5 | 267 | 187 | 80 | 70.0% | 156 |
-| claude-code://claude-sonnet-5 | 263 | 177 | 86 | 67.3% | 155 |
-| claude-code://claude-sonnet-5-5 | 267 | 210 | 57 | 78.7% | - |
+| claude-code://claude-opus-5 | 267 | 187 | 80 | 70.0% | 177 |
+| claude-code://claude-sonnet-5 | 263 | 177 | 86 | 67.3% | 176 |
+| claude-code://claude-sonnet-5-5 | 267 | 204 | 63 | 76.4% | - |
 | claude-code://haiku | 233 | 133 | 100 | 57.1% | 233 |
 | claude-code://sonnet | 239 | 163 | 76 | 68.2% | 233 |
 | mock | 8 | 0 | 8 | 0.0% | 8 |
 
 ## claude-code://claude-opus-5
 
-### Needs Retest (156)
+### Needs Retest (177)
 
 - **adc-001** (was PASS, tested 2026-09-09)
 - **adc-002** (was PASS, tested 2026-09-09)
@@ -31,6 +31,15 @@
 - **ble-008** (was FAIL, tested 2026-09-09)
 - **ble-009** (was FAIL, tested 2026-09-09)
 - **ble-010** (was FAIL, tested 2026-09-09)
+- **boot-001** (was PASS, tested 2026-09-09)
+- **boot-003** (was PASS, tested 2026-09-09)
+- **boot-004** (was PASS, tested 2026-09-09)
+- **boot-005** (was PASS, tested 2026-09-09)
+- **boot-006** (was PASS, tested 2026-09-09)
+- **boot-007** (was PASS, tested 2026-09-09)
+- **boot-008** (was PASS, tested 2026-09-09)
+- **boot-009** (was PASS, tested 2026-09-09)
+- **boot-010** (was PASS, tested 2026-09-09)
 - **dma-001** (was PASS, tested 2026-09-09)
 - **dma-002** (was FAIL, tested 2026-09-09)
 - **dma-003** (was PASS, tested 2026-09-09)
@@ -57,17 +66,29 @@
 - **isr-concurrency-008** (was FAIL, tested 2026-09-09)
 - **isr-concurrency-011** (was FAIL, tested 2026-09-09)
 - **isr-concurrency-012** (was PASS, tested 2026-09-09)
+- **kconfig-001** (was FAIL, tested 2026-09-09)
+- **kconfig-002** (was PASS, tested 2026-09-09)
+- **kconfig-003** (was PASS, tested 2026-09-09)
+- **kconfig-004** (was PASS, tested 2026-09-09)
+- **kconfig-005** (was PASS, tested 2026-09-09)
+- **kconfig-006** (was PASS, tested 2026-09-09)
+- **kconfig-007** (was PASS, tested 2026-09-09)
+- **kconfig-008** (was PASS, tested 2026-09-09)
+- **kconfig-009** (was PASS, tested 2026-09-09)
+- **kconfig-010** (was PASS, tested 2026-09-09)
 - **linux-driver-018** (was PASS, tested 2026-09-09)
 - **linux-userspace-001** (was FAIL, tested 2026-09-09)
 - **linux-userspace-002** (was PASS, tested 2026-09-09)
 - **linux-userspace-007** (was PASS, tested 2026-09-09)
 - **linux-userspace-008** (was PASS, tested 2026-09-09)
 - **memory-opt-001** (was PASS, tested 2026-09-09)
+- **memory-opt-002** (was PASS, tested 2026-09-09)
 - **memory-opt-003** (was FAIL, tested 2026-09-09)
 - **memory-opt-004** (was PASS, tested 2026-09-09)
 - **memory-opt-005** (was PASS, tested 2026-09-09)
 - **memory-opt-006** (was FAIL, tested 2026-09-09)
 - **memory-opt-007** (was FAIL, tested 2026-09-09)
+- **memory-opt-008** (was PASS, tested 2026-09-09)
 - **memory-opt-011** (was FAIL, tested 2026-09-09)
 - **memory-opt-012** (was FAIL, tested 2026-09-09)
 - **networking-001** (was PASS, tested 2026-09-09)
@@ -251,7 +272,7 @@
 | isr-concurrency-008 | L2 | output_validation | 2026-09-09 | RETEST |
 | isr-concurrency-009 | L1 | west_build_docker | 2026-09-09 | - |
 | isr-concurrency-011 | L1 | west_build_docker | 2026-09-09 | RETEST |
-| kconfig-001 | L0 | spi_dma_enabled | 2026-09-09 | - |
+| kconfig-001 | L0 | spi_dma_enabled | 2026-09-09 | RETEST |
 | linux-driver-006 | L3 | init_error_path_cleanup | 2026-09-09 | - |
 | linux-driver-010 | L0 | module_platform_driver_macro | 2026-09-09 | - |
 | linux-driver-011 | L3 | free_irq_before_cancel_work | 2026-09-09 | - |
@@ -313,7 +334,7 @@
 
 ## claude-code://claude-sonnet-5
 
-### Needs Retest (155)
+### Needs Retest (176)
 
 - **adc-001** (was PASS, tested 2026-07-19)
 - **adc-002** (was PASS, tested 2026-07-19)
@@ -325,6 +346,15 @@
 - **ble-006** (was PASS, tested 2026-07-19)
 - **ble-007** (was PASS, tested 2026-07-19)
 - **ble-008** (was FAIL, tested 2026-07-19)
+- **boot-001** (was PASS, tested 2026-07-19)
+- **boot-003** (was PASS, tested 2026-07-19)
+- **boot-004** (was PASS, tested 2026-07-19)
+- **boot-005** (was PASS, tested 2026-07-19)
+- **boot-006** (was PASS, tested 2026-07-19)
+- **boot-007** (was PASS, tested 2026-07-19)
+- **boot-008** (was PASS, tested 2026-07-19)
+- **boot-009** (was PASS, tested 2026-07-19)
+- **boot-010** (was PASS, tested 2026-07-19)
 - **dma-001** (was PASS, tested 2026-07-19)
 - **dma-002** (was FAIL, tested 2026-07-19)
 - **dma-003** (was FAIL, tested 2026-07-19)
@@ -352,6 +382,16 @@
 - **isr-concurrency-008** (was FAIL, tested 2026-07-19)
 - **isr-concurrency-011** (was FAIL, tested 2026-07-19)
 - **isr-concurrency-012** (was PASS, tested 2026-07-19)
+- **kconfig-001** (was FAIL, tested 2026-07-19)
+- **kconfig-002** (was FAIL, tested 2026-07-19)
+- **kconfig-003** (was PASS, tested 2026-07-19)
+- **kconfig-004** (was PASS, tested 2026-07-19)
+- **kconfig-005** (was PASS, tested 2026-07-19)
+- **kconfig-006** (was PASS, tested 2026-07-19)
+- **kconfig-007** (was PASS, tested 2026-07-19)
+- **kconfig-008** (was PASS, tested 2026-07-19)
+- **kconfig-009** (was PASS, tested 2026-07-19)
+- **kconfig-010** (was FAIL, tested 2026-07-19)
 - **linux-driver-004** (was PASS, tested 2026-07-19)
 - **linux-driver-009** (was FAIL, tested 2026-07-19)
 - **linux-driver-010** (was PASS, tested 2026-07-19)
@@ -362,11 +402,13 @@
 - **linux-userspace-007** (was PASS, tested 2026-07-19)
 - **linux-userspace-008** (was FAIL, tested 2026-07-19)
 - **memory-opt-001** (was FAIL, tested 2026-07-19)
+- **memory-opt-002** (was PASS, tested 2026-07-19)
 - **memory-opt-003** (was FAIL, tested 2026-07-19)
 - **memory-opt-004** (was PASS, tested 2026-07-19)
 - **memory-opt-005** (was PASS, tested 2026-07-19)
 - **memory-opt-006** (was FAIL, tested 2026-07-19)
 - **memory-opt-007** (was FAIL, tested 2026-07-19)
+- **memory-opt-008** (was PASS, tested 2026-07-19)
 - **memory-opt-011** (was FAIL, tested 2026-07-19)
 - **memory-opt-012** (was FAIL, tested 2026-07-19)
 - **networking-001** (was PASS, tested 2026-07-19)
@@ -546,9 +588,9 @@
 | isr-concurrency-008 | L2 | output_validation | 2026-07-19 | RETEST |
 | isr-concurrency-009 | L1 | west_build_docker | 2026-07-19 | - |
 | isr-concurrency-011 | L1 | west_build_docker | 2026-07-19 | RETEST |
-| kconfig-001 | L0 | spi_dma_enabled | 2026-07-19 | - |
-| kconfig-002 | L0 | bt_hci_enabled | 2026-07-19 | - |
-| kconfig-010 | L0 | hw_cc3xx_enabled | 2026-07-19 | - |
+| kconfig-001 | L0 | spi_dma_enabled | 2026-07-19 | RETEST |
+| kconfig-002 | L0 | bt_hci_enabled | 2026-07-19 | RETEST |
+| kconfig-010 | L0 | hw_cc3xx_enabled | 2026-07-19 | RETEST |
 | linux-driver-006 | L3 | init_error_path_cleanup | 2026-07-19 | - |
 | linux-driver-009 | L3 | isr_uses_spin_lock_irqsave | 2026-07-19 | RETEST |
 | linux-driver-011 | L3 | free_irq_before_cancel_work | 2026-07-19 | - |
@@ -618,7 +660,7 @@
 |----------|-------|--------|--------|---------------|
 | adc | 2 | 1 | 50% | west_build_docker |
 | ble | 10 | 7 | 70% | bt_enable_before_scan, conn_unref_in_disconnected, west_build_docker, west_build_docker |
-| boot | 9 | 9 | 100% | - |
+| boot | 9 | 6 | 67% | kconfig_fragment_valid, hidden_encrypt_rsa_not_assigned, kconfig_fragment_valid |
 | boot-uboot | 4 | 4 | 100% | - |
 | device-tree | 10 | 9 | 90% | spi0_parent_enabled |
 | dma | 12 | 8 | 67% | multiple_block_descriptors, pre_invalidate_dst_before_dma, different_priority_values, dma_reload_called |
@@ -634,7 +676,7 @@
 | esp-wifi | 1 | 1 | 100% | - |
 | gpio-basic | 4 | 3 | 75% | west_build_docker |
 | isr-concurrency | 12 | 4 | 33% | no_printk, message_struct_defined, no_forbidden_apis_in_isr, k_sleep_present, isr_submits_work (+6) |
-| kconfig | 10 | 10 | 100% | - |
+| kconfig | 10 | 7 | 70% | kconfig_fragment_valid, kconfig_fragment_valid, kconfig_fragment_valid |
 | linux-driver | 18 | 12 | 67% | init_error_path_cleanup, cdev_header_included, free_irq_before_cancel_work, mod_devicetable_header_included, is_err_guards_reset_control_get (+2) |
 | linux-userspace | 8 | 7 | 88% | nonzero_exit_on_error |
 | memory-opt | 12 | 10 | 83% | config_thread_stack_info_enabled, null_returned_on_exhaustion |
@@ -664,7 +706,7 @@
 | watchdog | 10 | 7 | 70% | two_channels_installed, separate_channel_ids, west_build_docker, window_min_greater_than_zero, window_max_greater_than_zero (+1) |
 | yocto | 14 | 14 | 100% | - |
 
-### Failed Cases (57)
+### Failed Cases (63)
 
 | Case | Layer | Failed Checks | Tested |
 |------|-------|---------------|--------|
@@ -672,6 +714,9 @@
 | ble-008 | L3 | bt_enable_before_scan, conn_unref_in_disconnected | 2026-12-07 |
 | ble-009 | L1 | west_build_docker | 2026-12-07 |
 | ble-010 | L1 | west_build_docker | 2026-12-07 |
+| boot-004 | L1 | kconfig_fragment_valid | 2026-12-07 |
+| boot-006 | L0 | hidden_encrypt_rsa_not_assigned | 2026-12-07 |
+| boot-008 | L1 | kconfig_fragment_valid | 2026-12-07 |
 | device-tree-002 | L3 | spi0_parent_enabled | 2026-12-07 |
 | dma-004 | L0 | multiple_block_descriptors | 2026-12-07 |
 | dma-005 | L3 | pre_invalidate_dst_before_dma | 2026-12-07 |
@@ -687,6 +732,9 @@
 | isr-concurrency-008 | L1 | west_build_docker | 2026-12-07 |
 | isr-concurrency-009 | L1 | west_build_docker | 2026-12-07 |
 | isr-concurrency-011 | L1 | west_build_docker | 2026-12-07 |
+| kconfig-002 | L1 | kconfig_fragment_valid | 2026-12-07 |
+| kconfig-005 | L1 | kconfig_fragment_valid | 2026-12-07 |
+| kconfig-006 | L1 | kconfig_fragment_valid | 2026-12-07 |
 | linux-driver-006 | L3 | init_error_path_cleanup | 2026-12-07 |
 | linux-driver-010 | L0 | cdev_header_included | 2026-12-07 |
 | linux-driver-011 | L3 | free_irq_before_cancel_work | 2026-12-07 |
