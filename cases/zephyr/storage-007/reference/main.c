@@ -2,25 +2,26 @@
 #include <zephyr/fs/fs.h>
 #include <zephyr/fs/littlefs.h>
 #include <zephyr/storage/flash_map.h>
+#include <string.h>
 
 #define STORAGE_PARTITION storage_partition
 #define STORAGE_PARTITION_ID FIXED_PARTITION_ID(STORAGE_PARTITION)
 
 FS_LITTLEFS_DECLARE_DEFAULT_CONFIG(cstorage);
 
-static struct fs_mount_t lfs_mnt = {
+struct fs_mount_t lfs_mnt = {
 	.type = FS_LITTLEFS,
 	.fs_data = &cstorage,
 	.storage_dev = (void *)STORAGE_PARTITION_ID,
 	.mnt_point = "/lfs",
+	/* Report a bad partition instead of formatting it behind our back */
+	.flags = FS_MOUNT_FLAG_NO_FORMAT,
 };
 
-int main(void)
+int storage_mount(void)
 {
-	int ret;
-	struct fs_file_t file;
+	int ret = fs_mount(&lfs_mnt);
 
-	ret = fs_mount(&lfs_mnt);
 	if (ret < 0) {
 		printk("Mount failed (%d), formatting...\n", ret);
 
@@ -36,6 +37,19 @@ int main(void)
 			printk("Remount failed: %d\n", ret);
 			return ret;
 		}
+	}
+
+	return 0;
+}
+
+int main(void)
+{
+	int ret;
+	struct fs_file_t file;
+
+	ret = storage_mount();
+	if (ret < 0) {
+		return ret;
 	}
 
 	printk("FS MOUNTED OK\n");
