@@ -8,7 +8,7 @@ from embedeval.check_utils import (
     strip_comments,
 )
 from embedeval.models import CheckDetail
-from embedeval.check_utils import find_in_code
+from embedeval.check_utils import find_in_code, ordered_in_call_flow
 
 
 def _extract_psa_error_blocks(code: str) -> list[str]:
@@ -37,27 +37,28 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
 
     stripped = strip_comments(generated_code)
 
-    # Check 1: init before ps_set (correct ordering)
-    init_pos = find_in_code(generated_code, "psa_crypto_init")
-    set_pos = find_in_code(generated_code, "psa_ps_set")
+    # Check 1: init before psa_ps_set, following calls into helpers (the PSA
+    # work lives in the interface function; init may be in main)
+    init_first = ordered_in_call_flow(generated_code, ["psa_crypto_init"], ["psa_ps_set"])
     details.append(
         CheckDetail(
             check_name="init_before_ps_set",
-            passed=init_pos != -1 and set_pos != -1 and init_pos < set_pos,
+            passed=init_first,
             expected="psa_crypto_init() before psa_ps_set()",
-            actual="correct order" if (init_pos != -1 and set_pos != -1 and init_pos < set_pos) else "wrong order or missing",
+            actual="correct order" if init_first else "wrong order or missing",
             check_type="constraint",
         )
     )
 
-    # Check 2: ps_set before ps_get (must store before retrieve)
-    get_pos = find_in_code(generated_code, "psa_ps_get")
+    # Check 2: ps_set before ps_get (must store before retrieve), following
+    # calls into the store/load helpers
+    set_first = ordered_in_call_flow(generated_code, ["psa_ps_set"], ["psa_ps_get"])
     details.append(
         CheckDetail(
             check_name="ps_set_before_ps_get",
-            passed=set_pos != -1 and get_pos != -1 and set_pos < get_pos,
+            passed=set_first,
             expected="psa_ps_set() before psa_ps_get()",
-            actual="correct order" if (set_pos != -1 and get_pos != -1 and set_pos < get_pos) else "wrong order or missing",
+            actual="correct order" if set_first else "wrong order or missing",
             check_type="constraint",
         )
     )

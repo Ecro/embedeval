@@ -9,10 +9,29 @@ static const uint8_t key_material[16] = {
 	0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f,
 };
 
+int import_protected_aes_key(const uint8_t key[16], psa_key_id_t *key_id)
+{
+	psa_key_attributes_t attrs = PSA_KEY_ATTRIBUTES_INIT;
+	psa_status_t status;
+
+	psa_set_key_type(&attrs, PSA_KEY_TYPE_AES);
+	psa_set_key_bits(&attrs, KEY_BITS);
+	psa_set_key_algorithm(&attrs, PSA_ALG_CBC_NO_PADDING);
+	/* Volatile lifetime — native_sim has no TF-M / persistent storage. */
+	/* Non-extractability is enforced by omitting PSA_KEY_USAGE_EXPORT. */
+	psa_set_key_usage_flags(&attrs, PSA_KEY_USAGE_ENCRYPT);
+
+	status = psa_import_key(&attrs, key, 16, key_id);
+	if (status != PSA_SUCCESS) {
+		printk("psa_import_key failed: %d\n", status);
+		return -1;
+	}
+	return 0;
+}
+
 int main(void)
 {
 	psa_status_t status;
-	psa_key_attributes_t attrs = PSA_KEY_ATTRIBUTES_INIT;
 	psa_key_id_t key_id;
 	uint8_t export_buf[16];
 	size_t export_len;
@@ -23,17 +42,7 @@ int main(void)
 		return -1;
 	}
 
-	psa_set_key_type(&attrs, PSA_KEY_TYPE_AES);
-	psa_set_key_bits(&attrs, KEY_BITS);
-	psa_set_key_algorithm(&attrs, PSA_ALG_CBC_NO_PADDING);
-	/* Volatile lifetime — native_sim has no TF-M / persistent storage. */
-	/* Non-extractability is enforced by omitting PSA_KEY_USAGE_EXPORT. */
-	psa_set_key_usage_flags(&attrs, PSA_KEY_USAGE_ENCRYPT);
-
-	status = psa_import_key(&attrs, key_material, sizeof(key_material),
-				&key_id);
-	if (status != PSA_SUCCESS) {
-		printk("psa_import_key failed: %d\n", status);
+	if (import_protected_aes_key(key_material, &key_id) != 0) {
 		return -1;
 	}
 

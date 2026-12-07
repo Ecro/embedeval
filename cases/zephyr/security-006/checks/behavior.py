@@ -8,7 +8,7 @@ from embedeval.check_utils import (
     strip_comments,
 )
 from embedeval.models import CheckDetail
-from embedeval.check_utils import find_in_code
+from embedeval.check_utils import find_in_code, ordered_in_call_flow
 
 
 def _extract_psa_error_blocks(code: str) -> list[str]:
@@ -37,16 +37,15 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
 
     stripped = strip_comments(generated_code)
 
-    # Check 1: psa_crypto_init before psa_import_key (correct ordering)
-    init_pos = find_in_code(generated_code, "psa_crypto_init")
-    import_pos = find_in_code(generated_code, "psa_import_key")
-    init_before_import = init_pos != -1 and import_pos != -1 and init_pos < import_pos
+    # Check 1: init before psa_import_key, following calls into helpers (the PSA
+    # work lives in the interface function; init may be in main)
+    init_first = ordered_in_call_flow(generated_code, ["psa_crypto_init"], ["psa_import_key"])
     details.append(
         CheckDetail(
             check_name="init_before_import",
-            passed=init_before_import,
+            passed=init_first,
             expected="psa_crypto_init() before psa_import_key()",
-            actual="correct order" if init_before_import else "wrong order or missing",
+            actual="correct order" if init_first else "wrong order or missing",
             check_type="constraint",
         )
     )
@@ -121,8 +120,9 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     # LLM failure: importing key but never calling psa_destroy_key, leaking key slot.
     # The reference calls psa_destroy_key unconditionally at end (after export check).
     # We verify it's present AND comes after the import (i.e., not a forward declaration).
-    destroy_pos = generated_code.rfind("psa_destroy_key")
-    error_path_destroy = has_destroy and import_pos != -1 and destroy_pos > import_pos
+    error_path_destroy = has_destroy and ordered_in_call_flow(
+        generated_code, ["psa_import_key"], ["psa_destroy_key"], second_anywhere_after=True
+    )
     details.append(
         CheckDetail(
             check_name="error_path_key_destroyed",
