@@ -212,4 +212,12 @@ NEGATIVES = [
         "must_fail": ["no_cross_platform_apis"],
         "factor_id": "F2.1",
     },
+    {
+        "name": "driver_never_registered",
+        "description": "Neither module_platform_driver() nor platform_driver_register(): probe never runs.",
+        "mutation": lambda code: code.replace(
+            "module_platform_driver(example_ring_driver);", ""
+        ),
+        "must_fail": ["module_platform_driver_macro"],
+    },
 ]

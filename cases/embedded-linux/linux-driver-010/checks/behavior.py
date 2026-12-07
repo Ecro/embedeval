@@ -73,14 +73,17 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
-    # 2. No mutex used for shared state between IRQ and process context.
-    # (mutex_lock in hardirq is a BUG — kernel will warn.)
-    has_mutex = has_api_call(stripped, "mutex_lock") or has_api_call(stripped, "mutex_init")
+    # 2. No mutex taken in the IRQ handler (mutex_lock in hardirq is a BUG —
+    # it may sleep). A mutex elsewhere, e.g. guarding a global device list in
+    # probe()/remove(), is fine; whether read() uses irqsave is checked below.
+    has_mutex = has_api_call(isr_body, "mutex_lock") or has_api_call(
+        isr_body, "mutex_trylock"
+    )
     details.append(
         CheckDetail(
             check_name="no_mutex_for_irq_shared_state",
             passed=not has_mutex,
-            expected="No mutex used; mutex_lock in hardirq context is illegal",
+            expected="No mutex taken in the IRQ handler; mutex_lock in hardirq context is illegal",
             actual="clean" if not has_mutex else "WRONG: mutex in IRQ-shared path",
             check_type="constraint",
         )

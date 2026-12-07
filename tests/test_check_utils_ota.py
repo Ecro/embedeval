@@ -13,6 +13,7 @@ acceptance (different-but-valid spelling).
 from __future__ import annotations
 
 from embedeval.check_utils import (
+    libconfig_list_body,
     rauc_image_slots,
     rauc_manifest_section_has,
     swupdate_hardware_compatibility_list,
@@ -176,6 +177,42 @@ def test_swupdate_hardware_compatibility_list_multiline() -> None:
 # ---------------------------------------------------------------------------
 # rauc_manifest_section_has
 # ---------------------------------------------------------------------------
+
+
+def test_libconfig_colon_separator_everywhere() -> None:
+    # libconfig accepts ':' wherever '=' is allowed; SWUpdate examples use both.
+    sw = """
+    software:
+    {
+        version: "2.0";
+        hardware-compatibility: [ "1.0", "1.1" ];
+        stable: {
+            copy-1: {
+                images: (
+                    { filename: "rootfs.ext4"; sha256: "ab"; }
+                );
+            };
+        };
+    };
+    """
+    assert swupdate_libconfig_has(sw, "software", "version") == "2.0"
+    assert swupdate_hardware_compatibility_list(sw) == ["1.0", "1.1"]
+    assert (
+        swupdate_libconfig_has(sw, "software.stable.copy-1", "images") is not None
+        or libconfig_list_body(sw, "images") is not None
+    )
+    assert swupdate_images_has_sha256(sw)
+
+
+def test_libconfig_mixed_separators() -> None:
+    sw = 'software = { version: "1.0"; hardware-compatibility = ["2"]; };'
+    assert swupdate_libconfig_has(sw, "software", "version") == "1.0"
+    assert swupdate_hardware_compatibility_list(sw) == ["2"]
+
+
+def test_libconfig_colon_list_without_entries_is_empty() -> None:
+    sw = "software: { hardware-compatibility: [ ]; };"
+    assert swupdate_hardware_compatibility_list(sw) == []
 
 
 def test_rauc_manifest_section_has_flat_section() -> None:

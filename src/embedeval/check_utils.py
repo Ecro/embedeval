@@ -1434,7 +1434,7 @@ def libconfig_section_body(text: str, section_path: str) -> str | None:
     for name in section_path.split("."):
         # Find ``<name>\s*=\s*{``. Dashes are allowed in libconfig section
         # names (e.g. ``copy-1``).
-        pat = re.compile(rf"\b{re.escape(name)}\s*=\s*\{{", re.MULTILINE)
+        pat = re.compile(rf"\b{re.escape(name)}\s*[=:]\s*\{{", re.MULTILINE)
         m = pat.search(remaining)
         if not m:
             return None
@@ -1478,7 +1478,7 @@ def swupdate_libconfig_has(
     # Match ``key = <rhs>;`` where <rhs> is either a quoted string, an
     # array ``[ ... ]``, a bool/number literal, or anything up to ``;``.
     pat = re.compile(
-        rf'^\s*{re.escape(key)}\s*=\s*(".*?"|\[.*?\]|.+?);',
+        rf'^\s*{re.escape(key)}\s*[=:]\s*(".*?"|\[.*?\]|.+?);',
         re.MULTILINE | re.DOTALL,
     )
     m = pat.search(section)
@@ -1519,7 +1519,7 @@ def libconfig_list_entries(list_body: str) -> list[str]:
 def libconfig_list_body(text: str, list_name: str) -> str | None:
     """Return the body of ``<list_name>: ( ... );`` or None."""
     body = strip_systemd_comments(text)
-    pat = re.compile(rf"\b{re.escape(list_name)}\s*:\s*\(", re.MULTILINE)
+    pat = re.compile(rf"\b{re.escape(list_name)}\s*[=:]\s*\(", re.MULTILINE)
     m = pat.search(body)
     if not m:
         return None
@@ -1549,7 +1549,7 @@ def swupdate_images_has_sha256(text: str) -> bool:
     entries = libconfig_list_entries(list_body)
     if not entries:
         return False
-    sha_pat = re.compile(r"\bsha256\s*=\s*", re.MULTILINE)
+    sha_pat = re.compile(r"\bsha256\s*[=:]\s*", re.MULTILINE)
     return all(sha_pat.search(e) for e in entries)
 
 
@@ -1560,7 +1560,7 @@ def swupdate_hardware_compatibility_list(text: str) -> list[str]:
     """
     body = strip_systemd_comments(text)
     m = re.search(
-        r"\bhardware-compatibility\s*=\s*\[(.*?)\]\s*;",
+        r"\bhardware-compatibility\s*[=:]\s*\[(.*?)\]\s*;",
         body,
         re.DOTALL,
     )
