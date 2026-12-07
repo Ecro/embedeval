@@ -281,6 +281,36 @@ security-001은 `psa_import_key failed`를 출력해도 L2를 통과한다. 3단
 - E 레벨에 남긴 케이스: timer-008, isr-concurrency-007(native_sim엔 IRQ 우선순위가 없어
   검사할 동작이 없다), memory-opt-004(thread analyzer 출력 자체가 과제).
 
+**확대 2 (2026-12-07, D 레벨 공개 12 + 비공개 4)** — F 레벨 공개 41건, 비공개 4건.
+- 하네스에 `embedeval_run_app_main()`/`EMBEDEVAL_RUN_MAIN_EXPECT_OK()` 추가: 일을 하고
+  return하는 프로그램은 `main()`을 끝까지 돌린 뒤 반환값과 남긴 상태(settings, LittleFS 파일,
+  플래시 섹터, NVS)를 테스트가 직접 읽는다. 인터페이스가 `main()`뿐이라 **프롬프트가 안 바뀌고
+  저장된 답을 그대로 재채점할 수 있다**: storage-002/003/004/005, gpio-basic-001/005/006
+  (GPIO 에뮬레이터로 버튼 입력·채터링을 넣고 LED 출력을 샘플링), 비공개 timer-009(2초 이벤트에
+  맞춰 반환), threading-009(워크 5개 완료 전엔 반환 불가).
+- 인터페이스 한 줄 추가(프롬프트 변경 → 재생성): isr-concurrency-008(`spsc_q`, ISR 생산자),
+  timer-005(전역 카운터 vs 경과 시간), adc-001(`latest_mv`가 에뮬레이터 입력을 따라감),
+  memory-opt-007(`pool_init/alloc/free`, 외부 포인터 거부), memory-opt-012
+  (`crc16_ccitt_calc`, 카탈로그 check 값 0x29B1 + 독립 구현 대조, 255바이트 초과 길이),
+  비공개 threading-010(`rw_*`: 읽기 공유, 쓰기 배타, 1초 스트레스), security-010
+  (`generate_signing_key`: 키 정책, 내보낸 공개키로 서명 검증, 작은 버퍼 오류).
+- 저장된 Sonnet 5.5 답(프롬프트 불변 9건 × 3)으로 오탐 확인: 올바른 코드는 전부 통과.
+  storage-003은 끝에 언마운트하는 정답이 있어 테스트가 `/lfs`를 다시 마운트하게 고쳤다.
+- D 레벨에 남긴 케이스와 이유
+  - uart-001: 프롬프트가 sleep 없는 폴링 루프를 요구한다. native_sim은 CPU가 쉬어야 시간이
+    가므로 테스트 스레드가 영영 돌지 못한다. uart-002도 같은 보드 UART(pty)라 에뮬레이터 주입 불가.
+  - dma-009(타임아웃·abort): 에뮬레이터 전송은 항상 끝나서 검사할 경로가 실행되지 않는다.
+  - isr-concurrency-002..006/011, threading-006/011/012/013, memory-opt-001/003/011,
+    timer-006, adc-002, sensor-driver-008, storage-012: 결과가 printk로만 드러나는 데모다.
+    인터페이스를 붙이면 과제 자체가 바뀌어, 이번 범위에서 뺐다. threading-006(교착 회피)은
+    단일 CPU에서 순서 역전을 강제할 방법이 없다.
+  - memory-opt-005: qemu_x86 userspace라 별도 작업.
+  - 비공개 isr-concurrency-009/010, memory-opt-009/010, security-009, storage-009/010,
+    timer-010, ble-009/010, networking-009/010: 같은 이유(출력 전용, 컴파일 시점 검사, 에뮬레이터 한계).
+- 고친 체크: 비공개 threading-010 `multiple_reader_threads`가 `writer_thread`를 reader로
+  셌다("thread"에 "read"가 들어 있다). 루프 하나로 만든 reader 2개는 못 셌다. security-010
+  순서 체크는 `ordered_in_call_flow`로. 둘 다 negatives에 결함 변이 추가.
+
 **이 작업에서 나온 참조·프롬프트 결함** (기존 L2는 전부 통과시키고 있었다)
 - dma-011·dma-012 참조는 데이터를 한 바이트도 옮기지 않았다. burst length 0이면 native_sim
   DMA 에뮬레이터가 아무것도 복사하지 않는데, 둘 다 성공 문구를 그대로 찍었다. 프롬프트에 1바이트
