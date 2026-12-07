@@ -7,7 +7,8 @@ based on multi-model benchmark results. Compares assigned difficulty labels
 
 import logging
 import math
-from collections import defaultdict
+from collections import Counter, defaultdict
+from collections.abc import Mapping
 
 from pydantic import BaseModel, Field
 
@@ -26,9 +27,13 @@ class IRTParams(BaseModel):
         description="Discrimination power (higher = better differentiator)",
     )
     empirical_pass_rate: float = Field(ge=0.0, le=1.0)
-    assigned_difficulty: DifficultyTier
+    assigned_difficulty: DifficultyTier | None = Field(
+        description="Authored label from metadata.yaml; None when not supplied"
+    )
     suggested_difficulty: DifficultyTier
-    is_mislabeled: bool
+    is_mislabeled: bool = Field(
+        description="Authored label differs from the empirical one (False if unknown)"
+    )
 
 
 class DifficultyReport(BaseModel):
@@ -49,6 +54,7 @@ class DifficultyReport(BaseModel):
 
 def calibrate_difficulty(
     results: list[EvalResult],
+    assigned: Mapping[str, DifficultyTier] | None = None,
 ) -> DifficultyReport:
     """Calibrate IRT parameters from multi-model benchmark results.
 
@@ -60,6 +66,9 @@ def calibrate_difficulty(
 
     Args:
         results: EvalResult list from one or more models.
+        assigned: Authored difficulty per case_id (from metadata.yaml). Cases
+            missing from it get ``assigned_difficulty=None`` and are never
+            counted as mislabeled.
 
     Returns:
         DifficultyReport with per-case parameters and mislabel analysis.
@@ -68,14 +77,10 @@ def calibrate_difficulty(
     case_model_results: dict[str, dict[str, list[bool]]] = defaultdict(
         lambda: defaultdict(list)
     )
-    case_difficulty: dict[str, DifficultyTier] = {}
+    authored: Mapping[str, DifficultyTier] = assigned or {}
 
     for r in results:
         case_model_results[r.case_id][r.model].append(r.passed)
-        if r.case_id not in case_difficulty:
-            # Extract difficulty from case_id prefix matching metadata
-            # Use the first result's metadata if available
-            case_difficulty[r.case_id] = _infer_difficulty(r)
 
     models = sorted({r.model for r in results})
 
@@ -109,9 +114,9 @@ def calibrate_difficulty(
         else:
             discrimination_a = 0.0
 
-        assigned = case_difficulty.get(case_id, DifficultyTier.MEDIUM)
+        label = authored.get(case_id)
         suggested = _suggest_difficulty(empirical_pass_rate)
-        is_mislabeled = assigned != suggested
+        is_mislabeled = label is not None and label != suggested
 
         if empirical_pass_rate == 1.0:
             floor_cases.append(case_id)
@@ -124,7 +129,7 @@ def calibrate_difficulty(
                 difficulty_b=difficulty_b,
                 discrimination_a=discrimination_a,
                 empirical_pass_rate=empirical_pass_rate,
-                assigned_difficulty=assigned,
+                assigned_difficulty=label,
                 suggested_difficulty=suggested,
                 is_mislabeled=is_mislabeled,
             )
@@ -160,7 +165,81 @@ def _suggest_difficulty(pass_rate: float) -> DifficultyTier:
         return DifficultyTier.HARD
 
 
-def _infer_difficulty(result: EvalResult) -> DifficultyTier:
-    """Infer difficulty from EvalResult metadata or case_id pattern."""
-    # If the result has no metadata, default to medium
-    return DifficultyTier.MEDIUM
+def solve_rate_markdown(
+    report: DifficultyReport,
+    case_info: Mapping[str, Mapping[str, str]],
+    title: str = "Per-case solve rates",
+) -> str:
+    """Render solve rates next to the authored labels, without replacing them.
+
+    ``case_info`` maps case_id to display fields; ``category`` and ``level``
+    (verification level) are shown when present. Saturated cases (every
+    sample passed) are counted, not listed; every case below 100% is listed,
+    hardest first, because those are the ones that still discriminate.
+    """
+    lines = [f"# {title}", ""]
+    if not report.items:
+        lines.append("No results.")
+        return "\n".join(lines) + "\n"
+
+    lines += [
+        f"Models: {', '.join(report.models_used)}. "
+        f"Cases: {report.total_cases}. "
+        f"Saturated (every sample passed): {len(report.floor_cases)}. "
+        f"Never passed: {len(report.ceiling_cases)}.",
+        "",
+        "The difficulty labels are the authored ones from `metadata.yaml`; "
+        "solve rate is reported beside them, not written into them.",
+        "",
+        "## By authored difficulty",
+        "",
+        "| Authored | Cases | Mean solve rate | Saturated |",
+        "|----------|-------|-----------------|-----------|",
+    ]
+    by_label: dict[str, list[IRTParams]] = defaultdict(list)
+    for item in report.items:
+        key = item.assigned_difficulty.value if item.assigned_difficulty else "unknown"
+        by_label[key].append(item)
+    order = [t.value for t in DifficultyTier] + ["unknown"]
+    for key in order:
+        items = by_label.get(key)
+        if not items:
+            continue
+        mean = sum(i.empirical_pass_rate for i in items) / len(items)
+        sat = sum(1 for i in items if i.empirical_pass_rate == 1.0)
+        lines.append(f"| {key} | {len(items)} | {mean:.1%} | {sat} |")
+
+    levels = Counter(
+        case_info.get(i.case_id, {}).get("level", "unknown")
+        for i in report.items
+        if i.empirical_pass_rate == 1.0
+    )
+    if levels:
+        lines += [
+            "",
+            "Saturated cases by verification level: "
+            + ", ".join(f"{k} {v}" for k, v in sorted(levels.items()))
+            + ".",
+        ]
+
+    open_items = sorted(
+        (i for i in report.items if i.empirical_pass_rate < 1.0),
+        key=lambda i: (i.empirical_pass_rate, i.case_id),
+    )
+    lines += [
+        "",
+        "## Cases that still discriminate",
+        "",
+        "| Case | Solve rate | Authored | Category | Level |",
+        "|------|------------|----------|----------|-------|",
+    ]
+    for i in open_items:
+        info = case_info.get(i.case_id, {})
+        authored = i.assigned_difficulty.value if i.assigned_difficulty else "-"
+        lines.append(
+            f"| {i.case_id} | {i.empirical_pass_rate:.0%} | {authored} | "
+            f"{info.get('category', '-')} | {info.get('level', '-')} |"
+        )
+    if not open_items:
+        lines.append("| (none) | | | | |")
+    return "\n".join(lines) + "\n"

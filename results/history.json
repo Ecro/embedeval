@@ -478,5 +478,77 @@
     "passed": 211,
     "failed": 56,
     "pass_at_1": 0.7902621722846442
+  },
+  {
+    "timestamp": "2026-12-07",
+    "model": "claude-code://claude-sonnet-5-5",
+    "total": 267,
+    "passed": 245,
+    "failed": 22,
+    "pass_at_1": 0.9176029962546817
+  },
+  {
+    "timestamp": "2026-12-07",
+    "model": "claude-code://claude-sonnet-5-5",
+    "total": 267,
+    "passed": 239,
+    "failed": 28,
+    "pass_at_1": 0.8951310861423221
+  },
+  {
+    "timestamp": "2026-12-07",
+    "model": "claude-code://claude-sonnet-5-5",
+    "total": 267,
+    "passed": 240,
+    "failed": 27,
+    "pass_at_1": 0.898876404494382
+  },
+  {
+    "timestamp": "2026-12-07",
+    "model": "claude-code://claude-sonnet-5-5",
+    "total": 267,
+    "passed": 259,
+    "failed": 8,
+    "pass_at_1": 0.9700374531835206
+  },
+  {
+    "timestamp": "2026-12-07",
+    "model": "claude-code://claude-sonnet-5-5",
+    "total": 267,
+    "passed": 257,
+    "failed": 10,
+    "pass_at_1": 0.9625468164794008
+  },
+  {
+    "timestamp": "2026-12-07",
+    "model": "claude-code://claude-sonnet-5-5",
+    "total": 267,
+    "passed": 257,
+    "failed": 10,
+    "pass_at_1": 0.9625468164794008
+  },
+  {
+    "timestamp": "2026-12-07",
+    "model": "claude-code://claude-sonnet-5-5",
+    "total": 267,
+    "passed": 260,
+    "failed": 7,
+    "pass_at_1": 0.9737827715355806
+  },
+  {
+    "timestamp": "2026-12-07",
+    "model": "claude-code://claude-sonnet-5-5",
+    "total": 267,
+    "passed": 258,
+    "failed": 9,
+    "pass_at_1": 0.9662921348314607
+  },
+  {
+    "timestamp": "2026-12-07",
+    "model": "claude-code://claude-sonnet-5-5",
+    "total": 267,
+    "passed": 258,
+    "failed": 9,
+    "pass_at_1": 0.9662921348314607
   }
 ]

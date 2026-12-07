@@ -1,9 +1,9 @@
 """Tests for IRT difficulty calibration."""
 
 from embedeval.difficulty import (
-    IRTParams,
     _suggest_difficulty,
     calibrate_difficulty,
+    solve_rate_markdown,
 )
 from embedeval.models import (
     DifficultyTier,
@@ -103,16 +103,36 @@ class TestCalibrateDifficulty:
         assert "hard" in report.ceiling_cases
 
     def test_mislabel_detection(self) -> None:
-        # All pass → empirical=easy, but assigned=medium (default) → mislabeled
+        # All pass → empirical=easy, authored=medium → mislabeled
         results = [
             _make_result(case_id="c1", model="m1", passed=True),
             _make_result(case_id="c1", model="m2", passed=True),
         ]
-        report = calibrate_difficulty(results)
+        report = calibrate_difficulty(results, {"c1": DifficultyTier.MEDIUM})
         item = report.items[0]
         assert item.suggested_difficulty == DifficultyTier.EASY
-        assert item.assigned_difficulty == DifficultyTier.MEDIUM  # default
+        assert item.assigned_difficulty == DifficultyTier.MEDIUM
         assert item.is_mislabeled is True
+        assert report.mislabel_count == 1
+
+    def test_matching_label_not_mislabeled(self) -> None:
+        results = [_make_result(case_id="c1", model="m1", passed=False)]
+        report = calibrate_difficulty(results, {"c1": DifficultyTier.HARD})
+        assert report.items[0].is_mislabeled is False
+        assert report.mislabel_count == 0
+
+    def test_unknown_label_is_never_mislabeled(self) -> None:
+        # Without authored labels the old code compared against a made-up
+        # MEDIUM and called every easy/hard case mislabeled.
+        results = [
+            _make_result(case_id="c1", model="m1", passed=True),
+            _make_result(case_id="c2", model="m1", passed=False),
+        ]
+        report = calibrate_difficulty(results, {"c2": DifficultyTier.EASY})
+        by_id = {i.case_id: i for i in report.items}
+        assert by_id["c1"].assigned_difficulty is None
+        assert by_id["c1"].is_mislabeled is False
+        assert by_id["c2"].is_mislabeled is True
         assert report.mislabel_count == 1
 
     def test_empty_results(self) -> None:
@@ -136,3 +156,47 @@ class TestCalibrateDifficulty:
         ]
         report = calibrate_difficulty(results)
         assert report.items[0].empirical_pass_rate == 0.5
+
+
+class TestSolveRateMarkdown:
+    def _report(self):
+        results = [
+            _make_result(case_id="sat", model="m1", passed=True),
+            _make_result(case_id="sat", model="m1", passed=True),
+            _make_result(case_id="half", model="m1", passed=True),
+            _make_result(case_id="half", model="m1", passed=False),
+            _make_result(case_id="never", model="m1", passed=False),
+        ]
+        labels = {
+            "sat": DifficultyTier.HARD,
+            "half": DifficultyTier.EASY,
+            "never": DifficultyTier.MEDIUM,
+        }
+        return calibrate_difficulty(results, labels)
+
+    def test_lists_only_unsaturated_cases_hardest_first(self) -> None:
+        info = {"half": {"category": "dma", "level": "executed"}}
+        md = solve_rate_markdown(self._report(), info)
+        table = md.split("## Cases that still discriminate")[1]
+        assert "| sat |" not in table
+        assert table.index("| never | 0% | medium |") < table.index(
+            "| half | 50% | easy | dma | executed |"
+        )
+        assert "Saturated (every sample passed): 1" in md
+
+    def test_summary_by_authored_label(self) -> None:
+        md = solve_rate_markdown(self._report(), {})
+        assert "| hard | 1 | 100.0% | 1 |" in md
+        assert "| easy | 1 | 50.0% | 0 |" in md
+        # Missing case_info fields render as "-", not a KeyError.
+        assert "| never | 0% | medium | - | - |" in md
+
+    def test_empty_report(self) -> None:
+        md = solve_rate_markdown(calibrate_difficulty([]), {})
+        assert "No results." in md
+
+    def test_all_saturated_has_placeholder_row(self) -> None:
+        results = [_make_result(case_id="c1", model="m1", passed=True)]
+        md = solve_rate_markdown(calibrate_difficulty(results), {})
+        assert "| (none) |" in md
+        assert "| unknown | 1 | 100.0% | 1 |" in md
