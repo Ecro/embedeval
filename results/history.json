@@ -406,5 +406,29 @@
     "passed": 204,
     "failed": 63,
     "pass_at_1": 0.7640449438202247
+  },
+  {
+    "timestamp": "2026-12-07",
+    "model": "claude-code://claude-sonnet-5-5",
+    "total": 267,
+    "passed": 204,
+    "failed": 63,
+    "pass_at_1": 0.7640449438202247
+  },
+  {
+    "timestamp": "2026-12-07",
+    "model": "claude-code://claude-sonnet-5-5",
+    "total": 267,
+    "passed": 197,
+    "failed": 70,
+    "pass_at_1": 0.7378277153558053
+  },
+  {
+    "timestamp": "2026-12-07",
+    "model": "claude-code://claude-sonnet-5-5",
+    "total": 267,
+    "passed": 200,
+    "failed": 67,
+    "pass_at_1": 0.7490636704119851
   }
 ]

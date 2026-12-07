@@ -1,23 +1,23 @@
 # EmbedEval Test Results
 
-*Last updated: 2026-12-07 03:55 UTC*
+*Last updated: 2026-12-07 05:47 UTC*
 
 ## Summary
 
-> **827 case(s) need retesting** — run `/test <model> --retest-only`
+> **847 case(s) need retesting** — run `/test <model> --retest-only`
 
 | Model | Cases | Passed | Failed | pass@1 | Retest |
 |-------|-------|--------|--------|--------|--------|
-| claude-code://claude-opus-5 | 267 | 187 | 80 | 70.0% | 177 |
-| claude-code://claude-sonnet-5 | 263 | 177 | 86 | 67.3% | 176 |
-| claude-code://claude-sonnet-5-5 | 267 | 204 | 63 | 76.4% | - |
+| claude-code://claude-opus-5 | 267 | 187 | 80 | 70.0% | 187 |
+| claude-code://claude-sonnet-5 | 263 | 177 | 86 | 67.3% | 186 |
+| claude-code://claude-sonnet-5-5 | 267 | 200 | 67 | 74.9% | - |
 | claude-code://haiku | 233 | 133 | 100 | 57.1% | 233 |
 | claude-code://sonnet | 239 | 163 | 76 | 68.2% | 233 |
 | mock | 8 | 0 | 8 | 0.0% | 8 |
 
 ## claude-code://claude-opus-5
 
-### Needs Retest (177)
+### Needs Retest (187)
 
 - **adc-001** (was PASS, tested 2026-09-09)
 - **adc-002** (was PASS, tested 2026-09-09)
@@ -40,6 +40,16 @@
 - **boot-008** (was PASS, tested 2026-09-09)
 - **boot-009** (was PASS, tested 2026-09-09)
 - **boot-010** (was PASS, tested 2026-09-09)
+- **device-tree-001** (was PASS, tested 2026-09-09)
+- **device-tree-002** (was PASS, tested 2026-09-09)
+- **device-tree-003** (was PASS, tested 2026-09-09)
+- **device-tree-004** (was PASS, tested 2026-09-09)
+- **device-tree-005** (was PASS, tested 2026-09-09)
+- **device-tree-006** (was PASS, tested 2026-09-09)
+- **device-tree-007** (was PASS, tested 2026-09-09)
+- **device-tree-008** (was PASS, tested 2026-09-09)
+- **device-tree-009** (was PASS, tested 2026-09-09)
+- **device-tree-010** (was PASS, tested 2026-09-09)
 - **dma-001** (was PASS, tested 2026-09-09)
 - **dma-002** (was FAIL, tested 2026-09-09)
 - **dma-003** (was PASS, tested 2026-09-09)
@@ -334,7 +344,7 @@
 
 ## claude-code://claude-sonnet-5
 
-### Needs Retest (176)
+### Needs Retest (186)
 
 - **adc-001** (was PASS, tested 2026-07-19)
 - **adc-002** (was PASS, tested 2026-07-19)
@@ -355,6 +365,16 @@
 - **boot-008** (was PASS, tested 2026-07-19)
 - **boot-009** (was PASS, tested 2026-07-19)
 - **boot-010** (was PASS, tested 2026-07-19)
+- **device-tree-001** (was PASS, tested 2026-07-19)
+- **device-tree-002** (was PASS, tested 2026-07-19)
+- **device-tree-003** (was PASS, tested 2026-07-19)
+- **device-tree-004** (was PASS, tested 2026-07-19)
+- **device-tree-005** (was PASS, tested 2026-07-19)
+- **device-tree-006** (was PASS, tested 2026-07-19)
+- **device-tree-007** (was PASS, tested 2026-07-19)
+- **device-tree-008** (was PASS, tested 2026-07-19)
+- **device-tree-009** (was PASS, tested 2026-07-19)
+- **device-tree-010** (was PASS, tested 2026-07-19)
 - **dma-001** (was PASS, tested 2026-07-19)
 - **dma-002** (was FAIL, tested 2026-07-19)
 - **dma-003** (was FAIL, tested 2026-07-19)
@@ -662,7 +682,7 @@
 | ble | 10 | 7 | 70% | bt_enable_before_scan, conn_unref_in_disconnected, west_build_docker, west_build_docker |
 | boot | 9 | 6 | 67% | kconfig_fragment_valid, hidden_encrypt_rsa_not_assigned, kconfig_fragment_valid |
 | boot-uboot | 4 | 4 | 100% | - |
-| device-tree | 10 | 9 | 90% | spi0_parent_enabled |
+| device-tree | 10 | 9 | 90% | devicetree_overlay_valid |
 | dma | 12 | 8 | 67% | multiple_block_descriptors, pre_invalidate_dst_before_dma, different_priority_values, dma_reload_called |
 | esp-adc | 1 | 1 | 100% | - |
 | esp-ble | 1 | 1 | 100% | - |
@@ -670,43 +690,43 @@
 | esp-i2c | 1 | 1 | 100% | - |
 | esp-nvs | 1 | 1 | 100% | - |
 | esp-ota | 1 | 1 | 100% | - |
-| esp-sleep | 1 | 0 | 0% | ext0_wakeup_level_low |
+| esp-sleep | 1 | 1 | 100% | - |
 | esp-spi | 1 | 1 | 100% | - |
 | esp-timer | 1 | 1 | 100% | - |
 | esp-wifi | 1 | 1 | 100% | - |
 | gpio-basic | 4 | 3 | 75% | west_build_docker |
 | isr-concurrency | 12 | 4 | 33% | no_printk, message_struct_defined, no_forbidden_apis_in_isr, k_sleep_present, isr_submits_work (+6) |
 | kconfig | 10 | 7 | 70% | kconfig_fragment_valid, kconfig_fragment_valid, kconfig_fragment_valid |
-| linux-driver | 18 | 12 | 67% | init_error_path_cleanup, cdev_header_included, free_irq_before_cancel_work, mod_devicetable_header_included, is_err_guards_reset_control_get (+2) |
+| linux-driver | 18 | 12 | 67% | init_error_path_cleanup, module_platform_driver_macro, free_irq_before_cancel_work, regmap_write_used, regmap_read_used (+3) |
 | linux-userspace | 8 | 7 | 88% | nonzero_exit_on_error |
 | memory-opt | 12 | 10 | 83% | config_thread_stack_info_enabled, null_returned_on_exhaustion |
 | networking | 10 | 8 | 80% | west_build_docker, west_build_docker |
-| networking-kernel | 5 | 3 | 60% | exit_cancels_work_then_purges_queue, input_cb_sends_netlink_unicast |
+| networking-kernel | 5 | 3 | 60% | input_cb_sends_netlink_unicast, skbuff_header_included |
 | ota | 11 | 7 | 64% | done_after_write, dfu_done_false_on_mismatch, west_build_docker, self_test_failure_branch |
 | ota-rauc | 2 | 2 | 100% | - |
-| ota-swupdate | 4 | 4 | 100% | - |
+| ota-swupdate | 4 | 2 | 50% | hardware_compatibility_list_nonempty, two_selection_groups_copy_1_copy_2, copy_1_has_three_images, copy_2_has_three_images |
 | power-mgmt | 10 | 8 | 80% | all_three_devices_suspended, periodic_battery_check |
 | pwm | 1 | 1 | 100% | - |
 | security | 10 | 9 | 90% | key_bits_256 |
 | sensor-driver | 10 | 8 | 80% | west_build_docker, west_build_docker |
 | spi-i2c | 10 | 8 | 80% | found_count_reported, west_build_docker |
 | stm32-adc | 1 | 1 | 100% | - |
-| stm32-dma | 1 | 1 | 100% | - |
+| stm32-dma | 1 | 0 | 0% | dma_buffers_not_on_stack |
 | stm32-freertos | 2 | 2 | 100% | - |
 | stm32-gpio | 1 | 1 | 100% | - |
 | stm32-i2c | 1 | 0 | 0% | i2c_address_left_shifted |
-| stm32-lowpower | 1 | 1 | 100% | - |
+| stm32-lowpower | 1 | 0 | 0% | led_toggled_after_wakeup |
 | stm32-spi | 1 | 1 | 100% | - |
 | stm32-timer | 1 | 0 | 0% | prescaler_arr_gives_1khz, duty_cycle_approximately_50pct |
-| stm32-uart | 1 | 0 | 0% | receive_it_rearmed_in_callback, uart_clock_before_init |
+| stm32-uart | 1 | 0 | 0% | uart_clock_before_init |
 | storage | 12 | 8 | 67% | west_build_docker, west_build_docker, west_build_docker, handler_registered |
 | threading | 14 | 12 | 86% | west_build_docker, explicit_memory_barrier, shared_flag_volatile, consumer_waits_for_flag |
 | timer | 10 | 9 | 90% | timer_period_less_than_wdt_timeout |
 | uart | 3 | 2 | 67% | west_build_docker |
 | watchdog | 10 | 7 | 70% | two_channels_installed, separate_channel_ids, west_build_docker, window_min_greater_than_zero, window_max_greater_than_zero (+1) |
-| yocto | 14 | 14 | 100% | - |
+| yocto | 14 | 13 | 93% | rootfs_size_uses_weak_assignment |
 
-### Failed Cases (63)
+### Failed Cases (67)
 
 | Case | Layer | Failed Checks | Tested |
 |------|-------|---------------|--------|
@@ -717,12 +737,11 @@
 | boot-004 | L1 | kconfig_fragment_valid | 2026-12-07 |
 | boot-006 | L0 | hidden_encrypt_rsa_not_assigned | 2026-12-07 |
 | boot-008 | L1 | kconfig_fragment_valid | 2026-12-07 |
-| device-tree-002 | L3 | spi0_parent_enabled | 2026-12-07 |
+| device-tree-007 | L1 | devicetree_overlay_valid | 2026-12-07 |
 | dma-004 | L0 | multiple_block_descriptors | 2026-12-07 |
 | dma-005 | L3 | pre_invalidate_dst_before_dma | 2026-12-07 |
 | dma-007 | L3 | different_priority_values | 2026-12-07 |
 | dma-010 | L0 | dma_reload_called | 2026-12-07 |
-| esp-sleep-001 | L3 | ext0_wakeup_level_low | 2026-12-07 |
 | gpio-basic-010 | L1 | west_build_docker | 2026-12-07 |
 | isr-concurrency-001 | L0 | no_printk | 2026-12-07 |
 | isr-concurrency-002 | L3 | message_struct_defined, no_forbidden_apis_in_isr | 2026-12-07 |
@@ -736,9 +755,9 @@
 | kconfig-005 | L1 | kconfig_fragment_valid | 2026-12-07 |
 | kconfig-006 | L1 | kconfig_fragment_valid | 2026-12-07 |
 | linux-driver-006 | L3 | init_error_path_cleanup | 2026-12-07 |
-| linux-driver-010 | L0 | cdev_header_included | 2026-12-07 |
+| linux-driver-010 | L0 | module_platform_driver_macro | 2026-12-07 |
 | linux-driver-011 | L3 | free_irq_before_cancel_work | 2026-12-07 |
-| linux-driver-013 | L0 | mod_devicetable_header_included | 2026-12-07 |
+| linux-driver-015 | L3 | regmap_write_used, regmap_read_used | 2026-12-07 |
 | linux-driver-016 | L3 | is_err_guards_reset_control_get, null_check_on_ioremap | 2026-12-07 |
 | linux-driver-017 | L0 | gpio_direction_set | 2026-12-07 |
 | linux-userspace-001 | L3 | nonzero_exit_on_error | 2026-12-07 |
@@ -746,12 +765,14 @@
 | memory-opt-007 | L0 | null_returned_on_exhaustion | 2026-12-07 |
 | networking-008 | L1 | west_build_docker | 2026-12-07 |
 | networking-009 | L1 | west_build_docker | 2026-12-07 |
-| networking-kernel-002 | L3 | exit_cancels_work_then_purges_queue | 2026-12-07 |
 | networking-kernel-003 | L3 | input_cb_sends_netlink_unicast | 2026-12-07 |
+| networking-kernel-004 | L0 | skbuff_header_included | 2026-12-07 |
 | ota-003 | L3 | done_after_write | 2026-12-07 |
 | ota-006 | L3 | dfu_done_false_on_mismatch | 2026-12-07 |
 | ota-010 | L1 | west_build_docker | 2026-12-07 |
 | ota-011 | L3 | self_test_failure_branch | 2026-12-07 |
+| ota-swupdate-001 | L3 | hardware_compatibility_list_nonempty | 2026-12-07 |
+| ota-swupdate-002 | L3 | two_selection_groups_copy_1_copy_2, copy_1_has_three_images, copy_2_has_three_images, selection_groups_have_distinct_devices (+1) | 2026-12-07 |
 | power-mgmt-005 | L3 | all_three_devices_suspended | 2026-12-07 |
 | power-mgmt-009 | L3 | periodic_battery_check | 2026-12-07 |
 | security-010 | L0 | key_bits_256 | 2026-12-07 |
@@ -759,9 +780,11 @@
 | sensor-driver-010 | L1 | west_build_docker | 2026-12-07 |
 | spi-i2c-005 | L3 | found_count_reported | 2026-12-07 |
 | spi-i2c-009 | L1 | west_build_docker | 2026-12-07 |
+| stm32-dma-001 | L3 | dma_buffers_not_on_stack | 2026-12-07 |
 | stm32-i2c-001 | L3 | i2c_address_left_shifted | 2026-12-07 |
+| stm32-lowpower-001 | L3 | led_toggled_after_wakeup | 2026-12-07 |
 | stm32-timer-001 | L3 | prescaler_arr_gives_1khz, duty_cycle_approximately_50pct | 2026-12-07 |
-| stm32-uart-001 | L3 | receive_it_rearmed_in_callback, uart_clock_before_init | 2026-12-07 |
+| stm32-uart-001 | L3 | uart_clock_before_init | 2026-12-07 |
 | storage-007 | L1 | west_build_docker | 2026-12-07 |
 | storage-009 | L1 | west_build_docker | 2026-12-07 |
 | storage-012 | L1 | west_build_docker | 2026-12-07 |
@@ -773,6 +796,7 @@
 | watchdog-004 | L0 | two_channels_installed, separate_channel_ids | 2026-12-07 |
 | watchdog-006 | L1 | west_build_docker | 2026-12-07 |
 | watchdog-009 | L0 | window_min_greater_than_zero, window_max_greater_than_zero, window_min_less_than_max | 2026-12-07 |
+| yocto-007 | L3 | rootfs_size_uses_weak_assignment | 2026-12-07 |
 
 ## claude-code://haiku
 

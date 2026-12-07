@@ -219,6 +219,25 @@ security-001은 `psa_import_key failed`를 출력해도 L2를 통과한다. 3단
 
 이 때문에 프롬프트가 바뀐 106건(private 포함)은 Sonnet 5.5로 3회씩 다시 생성했다.
 
+**2d 재채점 (2026-12-07):** 76.4 / 73.8 / 74.9%, 평균 **75.0%** [71.9, 77.9]. 2c 대비 바뀐
+결과 57건(3회 합계)은 대부분 다시 생성한 106건의 표본 차이다. 세 번 모두 같은 쪽으로 바뀐 케이스는
+하나씩 읽었다.
+- device-tree-007: overlay 게이트가 세 번 모두 거부. G4에 없는 `STM32_SRC_HSI16`,
+  `STM32_CLOCK_BUS_APB2`를 썼다. 진짜 오류.
+- yocto-007: 이미지 레시피에서 `IMAGE_ROOTFS_SIZE =`(poky 관례는 `?=`). 체크 유지.
+- 체크 결함 5개(정상 코드를 떨어뜨림), 고침:
+  - SWUpdate libconfig 헬퍼가 `=`만 받았다. libconfig는 `:`도 같은 뜻이다
+    (ota-swupdate-001..004)
+  - linux-driver-010: `module_platform_driver()`만 받음 → `platform_driver_register()` +
+    `module_init()`도 인정. 또 프로세스 문맥의 기기 목록용 mutex까지 "IRQ 공유 상태에 mutex"로
+    떨어뜨렸다 → IRQ 핸들러 안의 mutex만 본다
+  - linux-driver-017(비공개): `GPIOD_OUT_LOW`로 얻을 때 방향이 정해지는 것을 인정,
+    `return dev_err_probe(dev, PTR_ERR(...))` 인정
+  - stm32-lowpower-001(비공개): Stop 진입이 `main()` 아래 헬퍼에 있으면 텍스트 위치 비교가
+    뒤집혔다 → `ordered_in_call_flow`
+  완화마다 결함을 심은 negatives를 붙였다. 같은 생성물로 다시 판정하면 17건이 통과로 바뀌어
+  77.2%가 된다. 수치는 다음 전체 재채점(3단계 병합 후)에 반영한다.
+
 ### 3단계 — L2를 숨겨진 Ztest 하네스로
 
 **What**
@@ -259,7 +278,7 @@ security-001은 `psa_import_key failed`를 출력해도 L2를 통과한다. 3단
 |---|---|---|
 | 0 | 완료 (2026-12-07) | 체크 15케이스 수정 + L2 키워드 재생성, Sonnet 5.5 재채점 78.5% (기존 체크 71.7%). /tmp 빌드 디렉터리 누수 수정 |
 | 1 | 완료 (2026-12-07) | `verification.py`, 리더보드 "Verification Level Breakdown", `list`/`categories` 레벨 표시, `embedeval leaderboard`(tracker만으로 재생성). 5개 모델 전부 소급 적용. 주의: 예전 모델의 D 레벨 판정은 문구 키워드가 있던 시절 결과라 실행 slice가 특히 낮게 나온다 |
-| 2 | 진행 중 | 2a 완료(`l1_skip` 36건 제거, 재채점 평균 78.4%). 2b 완료: L2 QEMU 실행 + `ZEPHYR FATAL ERROR` 판정, 35케이스 수정·이동(19건 보드 변경 → 재생성), 재채점 평균 78.2%. 2c(Kconfig 조각 실빌드 검증) 진행 중 |
-| 3 | 대기 | |
+| 2 | 완료 (2026-12-07) | 2a: `l1_skip` 36건 제거(78.4%). 2b: L2 QEMU 실행 + `ZEPHYR FATAL ERROR` 판정, 35케이스 수정·이동(78.2%). 2c: Kconfig 조각을 Zephyr Kconfig로 판정(76.0%). 2d: DT overlay를 실제 보드 DT에 병합해 판정, 106개 프롬프트의 잘못된 `Target board: native_sim` 제거 후 재생성(75.0%). 2d 재채점에서 결과가 바뀐 케이스를 읽다가 정상 코드를 떨어뜨리는 체크 5개를 더 찾아 고침(같은 생성물 기준 77.2%, 다음 재채점에 반영) |
+| 3 | 진행 중 | 숨겨진 Ztest 하네스(레벨 F). 브랜치 `feat/stage3-ztest`에서 공개 E 레벨 29건 변환·검증, 이어서 D 레벨 |
 | 4 | 하지 않음 | 사용자 결정 (2026-12-07): 비-Claude 대조군 없이 진행 |
 | 5+ | 대기 | |

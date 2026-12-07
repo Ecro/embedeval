@@ -15032,12 +15032,12 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "eee0de99f7d66a4c",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 35778,
-        "output_tokens": 163,
-        "cost_usd": 0.0881256
+        "input_tokens": 37496,
+        "output_tokens": 40,
+        "cost_usd": 0.1014467
       },
       "boot-uboot-002": {
         "case_id": "boot-uboot-002",
@@ -15046,12 +15046,12 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "defb00a36a1fe80f",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 36231,
-        "output_tokens": 498,
-        "cost_usd": 0.0932876
+        "input_tokens": 37910,
+        "output_tokens": 555,
+        "cost_usd": 0.0093448
       },
       "boot-uboot-003": {
         "case_id": "boot-uboot-003",
@@ -15060,12 +15060,12 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "a48979205d636f62",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 35969,
-        "output_tokens": 139,
-        "cost_usd": 0.08864960000000001
+        "input_tokens": 37648,
+        "output_tokens": 102,
+        "cost_usd": 0.0047886000000000005
       },
       "boot-uboot-004": {
         "case_id": "boot-uboot-004",
@@ -15074,12 +15074,12 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "23a39234dcdb2aa4",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 36201,
-        "output_tokens": 492,
-        "cost_usd": 0.0931076
+        "input_tokens": 37880,
+        "output_tokens": 716,
+        "cost_usd": 0.10206749999999999
       },
       "linux-driver-001": {
         "case_id": "linux-driver-001",
@@ -15088,12 +15088,12 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "72e9260dca34bc65",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 35649,
-        "output_tokens": 1990,
-        "cost_usd": 0.1058796
+        "input_tokens": 37328,
+        "output_tokens": 1981,
+        "cost_usd": 0.0235466
       },
       "linux-driver-002": {
         "case_id": "linux-driver-002",
@@ -15102,12 +15102,12 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "d31739f9537fd1ad",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 35990,
-        "output_tokens": 477,
-        "cost_usd": 0.0921136
+        "input_tokens": 36608,
+        "output_tokens": 422,
+        "cost_usd": 0.0940395
       },
       "linux-driver-003": {
         "case_id": "linux-driver-003",
@@ -15116,12 +15116,12 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "8ba60574ca6ac9af",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 35674,
-        "output_tokens": 923,
-        "cost_usd": 0.09530960000000001
+        "input_tokens": 39202,
+        "output_tokens": 894,
+        "cost_usd": 0.1091355
       },
       "linux-driver-004": {
         "case_id": "linux-driver-004",
@@ -15132,26 +15132,28 @@
           "mutation_mangle_waitqueue_decl"
         ],
         "case_git_hash": "73524cacf3422cee",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 72551,
-        "output_tokens": 1557,
-        "cost_usd": 0.1078527
+        "input_tokens": 36851,
+        "output_tokens": 1702,
+        "cost_usd": 0.1078115
       },
       "linux-driver-005": {
         "case_id": "linux-driver-005",
         "model": "claude-code://claude-sonnet-5-5",
         "passed": true,
         "failed_at_layer": null,
-        "failed_checks": [],
+        "failed_checks": [
+          "mutation_drop_create_group_error_check"
+        ],
         "case_git_hash": "ae2f1e8a35511ebd",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 36104,
-        "output_tokens": 718,
-        "cost_usd": 0.0949796
+        "input_tokens": 39632,
+        "output_tokens": 781,
+        "cost_usd": 0.10972549999999999
       },
       "linux-driver-006": {
         "case_id": "linux-driver-006",
@@ -15162,12 +15164,12 @@
           "init_error_path_cleanup"
         ],
         "case_git_hash": "f0a4f95db2a7510c",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 35994,
-        "output_tokens": 1275,
-        "cost_usd": 0.10010959999999999
+        "input_tokens": 39522,
+        "output_tokens": 1770,
+        "cost_usd": 0.1191755
       },
       "linux-driver-007": {
         "case_id": "linux-driver-007",
@@ -15176,12 +15178,12 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "9ba1c45bc4300439",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 35970,
-        "output_tokens": 816,
-        "cost_usd": 0.0954236
+        "input_tokens": 36588,
+        "output_tokens": 1495,
+        "cost_usd": 0.0186126
       },
       "linux-driver-008": {
         "case_id": "linux-driver-008",
@@ -15190,12 +15192,12 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "3856bc34a7cd94d9",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 35927,
-        "output_tokens": 595,
-        "cost_usd": 0.0930416
+        "input_tokens": 36545,
+        "output_tokens": 573,
+        "cost_usd": 0.0093883
       },
       "linux-driver-009": {
         "case_id": "linux-driver-009",
@@ -15204,12 +15206,12 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "d2c40d6790276047",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 145407,
-        "output_tokens": 1669,
-        "cost_usd": 0.11688989999999999
+        "input_tokens": 36846,
+        "output_tokens": 2167,
+        "cost_usd": 0.025358400000000003
       },
       "linux-driver-010": {
         "case_id": "linux-driver-010",
@@ -15217,15 +15219,15 @@
         "passed": false,
         "failed_at_layer": 0,
         "failed_checks": [
-          "cdev_header_included"
+          "module_platform_driver_macro"
         ],
         "case_git_hash": "4375bed1ecfcc145",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 111406,
-        "output_tokens": 4599,
-        "cost_usd": 0.1512685
+        "input_tokens": 36955,
+        "output_tokens": 5672,
+        "cost_usd": 0.060419299999999995
       },
       "linux-driver-011": {
         "case_id": "linux-driver-011",
@@ -15236,42 +15238,44 @@
           "free_irq_before_cancel_work"
         ],
         "case_git_hash": "a1db5a5b3db1203e",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 36441,
-        "output_tokens": 2211,
-        "cost_usd": 0.11125760000000001
+        "input_tokens": 37059,
+        "output_tokens": 2952,
+        "cost_usd": 0.0332297
       },
       "linux-driver-012": {
         "case_id": "linux-driver-012",
         "model": "claude-code://claude-sonnet-5-5",
         "passed": true,
         "failed_at_layer": null,
-        "failed_checks": [],
+        "failed_checks": [
+          "mutation_drop_thread_handler"
+        ],
         "case_git_hash": "cc8d2a13671bc2b6",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 33383,
-        "output_tokens": 1421,
-        "cost_usd": 0.0911256
+        "input_tokens": 39821,
+        "output_tokens": 2164,
+        "cost_usd": 0.0256259
       },
       "linux-driver-013": {
         "case_id": "linux-driver-013",
         "model": "claude-code://claude-sonnet-5-5",
-        "passed": false,
-        "failed_at_layer": 0,
+        "passed": true,
+        "failed_at_layer": null,
         "failed_checks": [
-          "mod_devicetable_header_included"
+          "mutation_return_eio_instead_of_ptr_err"
         ],
         "case_git_hash": "cd969feb5e71375f",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 36311,
-        "output_tokens": 1723,
-        "cost_usd": 0.1058576
+        "input_tokens": 36929,
+        "output_tokens": 2142,
+        "cost_usd": 0.1125235
       },
       "linux-driver-014": {
         "case_id": "linux-driver-014",
@@ -15279,29 +15283,32 @@
         "passed": true,
         "failed_at_layer": null,
         "failed_checks": [
-          "mutation_thread_ignores_should_stop"
+          "mutation_hardcoded_eio_instead_of_ptr_err"
         ],
         "case_git_hash": "6dfc56b202591882",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 36316,
-        "output_tokens": 1120,
-        "cost_usd": 0.09984760000000001
+        "input_tokens": 39844,
+        "output_tokens": 1894,
+        "cost_usd": 0.12170349999999999
       },
       "linux-driver-015": {
         "case_id": "linux-driver-015",
         "model": "claude-code://claude-sonnet-5-5",
-        "passed": true,
-        "failed_at_layer": null,
-        "failed_checks": [],
+        "passed": false,
+        "failed_at_layer": 3,
+        "failed_checks": [
+          "regmap_write_used",
+          "regmap_read_used"
+        ],
         "case_git_hash": "b234b40803774f04",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 36354,
-        "output_tokens": 974,
-        "cost_usd": 0.0985396
+        "input_tokens": 39882,
+        "output_tokens": 1271,
+        "cost_usd": 0.11562549999999999
       },
       "linux-driver-016": {
         "case_id": "linux-driver-016",
@@ -15313,12 +15320,12 @@
           "null_check_on_ioremap"
         ],
         "case_git_hash": "12340a4dbfc08dcf",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 36382,
-        "output_tokens": 1602,
-        "cost_usd": 0.10493160000000001
+        "input_tokens": 37000,
+        "output_tokens": 2327,
+        "cost_usd": 0.1146575
       },
       "linux-userspace-001": {
         "case_id": "linux-userspace-001",
@@ -15329,12 +15336,12 @@
           "nonzero_exit_on_error"
         ],
         "case_git_hash": "e0b18d610641a1be",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 36200,
-        "output_tokens": 1594,
-        "cost_usd": 0.1041236
+        "input_tokens": 36818,
+        "output_tokens": 1585,
+        "cost_usd": 0.10650950000000001
       },
       "linux-userspace-002": {
         "case_id": "linux-userspace-002",
@@ -15343,12 +15350,12 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "428c030dac0d9727",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 36440,
-        "output_tokens": 2254,
-        "cost_usd": 0.1116836
+        "input_tokens": 37058,
+        "output_tokens": 2789,
+        "cost_usd": 0.11950949999999999
       },
       "linux-userspace-003": {
         "case_id": "linux-userspace-003",
@@ -15357,26 +15364,28 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "6ccf14d186a72210",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 36161,
-        "output_tokens": 608,
-        "cost_usd": 0.0941076
+        "input_tokens": 36779,
+        "output_tokens": 156,
+        "cost_usd": 0.0920635
       },
       "linux-userspace-004": {
         "case_id": "linux-userspace-004",
         "model": "claude-code://claude-sonnet-5-5",
         "passed": true,
         "failed_at_layer": null,
-        "failed_checks": [],
+        "failed_checks": [
+          "mutation_drop_persistent"
+        ],
         "case_git_hash": "f5b1146df2987ea2",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 36148,
-        "output_tokens": 352,
-        "cost_usd": 0.0914956
+        "input_tokens": 36766,
+        "output_tokens": 251,
+        "cost_usd": 0.0929615
       },
       "linux-userspace-005": {
         "case_id": "linux-userspace-005",
@@ -15385,12 +15394,12 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "d712469acf852db0",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 36115,
-        "output_tokens": 105,
-        "cost_usd": 0.0888936
+        "input_tokens": 36733,
+        "output_tokens": 111,
+        "cost_usd": 0.0914295
       },
       "linux-userspace-006": {
         "case_id": "linux-userspace-006",
@@ -15398,15 +15407,16 @@
         "passed": true,
         "failed_at_layer": null,
         "failed_checks": [
+          "mutation_drop_close",
           "mutation_drop_perror_on_failure"
         ],
         "case_git_hash": "590ad37ed5f4c08f",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 72871,
-        "output_tokens": 1048,
-        "cost_usd": 0.10341869999999999
+        "input_tokens": 37011,
+        "output_tokens": 975,
+        "cost_usd": 0.10118150000000001
       },
       "linux-userspace-007": {
         "case_id": "linux-userspace-007",
@@ -15415,12 +15425,12 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "da14c986774d837e",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 73159,
-        "output_tokens": 1048,
-        "cost_usd": 0.1040091
+        "input_tokens": 40065,
+        "output_tokens": 1600,
+        "cost_usd": 0.1196475
       },
       "linux-userspace-008": {
         "case_id": "linux-userspace-008",
@@ -15429,12 +15439,12 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "cc5cf75ea8003c0a",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 36525,
-        "output_tokens": 940,
-        "cost_usd": 0.09888359999999999
+        "input_tokens": 37143,
+        "output_tokens": 1264,
+        "cost_usd": 0.0163581
       },
       "networking-kernel-001": {
         "case_id": "networking-kernel-001",
@@ -15443,28 +15453,26 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "e1a934b76fb790ee",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 36575,
-        "output_tokens": 1259,
-        "cost_usd": 0.10227359999999999
+        "input_tokens": 37193,
+        "output_tokens": 935,
+        "cost_usd": 0.1015095
       },
       "networking-kernel-002": {
         "case_id": "networking-kernel-002",
         "model": "claude-code://claude-sonnet-5-5",
-        "passed": false,
-        "failed_at_layer": 3,
-        "failed_checks": [
-          "exit_cancels_work_then_purges_queue"
-        ],
+        "passed": true,
+        "failed_at_layer": null,
+        "failed_checks": [],
         "case_git_hash": "430280a1573ca685",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 36410,
-        "output_tokens": 842,
-        "cost_usd": 0.09744359999999999
+        "input_tokens": 37028,
+        "output_tokens": 1134,
+        "cost_usd": 0.1028395
       },
       "networking-kernel-003": {
         "case_id": "networking-kernel-003",
@@ -15475,40 +15483,44 @@
           "input_cb_sends_netlink_unicast"
         ],
         "case_git_hash": "f3083f7538400da9",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 36268,
-        "output_tokens": 1480,
-        "cost_usd": 0.1032556
+        "input_tokens": 36886,
+        "output_tokens": 1123,
+        "cost_usd": 0.1021615
       },
       "networking-kernel-004": {
         "case_id": "networking-kernel-004",
         "model": "claude-code://claude-sonnet-5-5",
-        "passed": true,
-        "failed_at_layer": null,
-        "failed_checks": [],
+        "passed": false,
+        "failed_at_layer": 0,
+        "failed_checks": [
+          "skbuff_header_included"
+        ],
         "case_git_hash": "9ccd791a3a505025",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 73058,
-        "output_tokens": 1229,
-        "cost_usd": 0.1056023
+        "input_tokens": 37107,
+        "output_tokens": 1239,
+        "cost_usd": 0.10420549999999999
       },
       "networking-kernel-005": {
         "case_id": "networking-kernel-005",
         "model": "claude-code://claude-sonnet-5-5",
         "passed": true,
         "failed_at_layer": null,
-        "failed_checks": [],
+        "failed_checks": [
+          "mutation_return_zero_from_callback"
+        ],
         "case_git_hash": "cff537422c2daaec",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 36114,
-        "output_tokens": 671,
-        "cost_usd": 0.0945496
+        "input_tokens": 36732,
+        "output_tokens": 590,
+        "cost_usd": 0.0962155
       },
       "ota-rauc-001": {
         "case_id": "ota-rauc-001",
@@ -15517,12 +15529,12 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "f9d60f6e663c232a",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 36197,
-        "output_tokens": 131,
-        "cost_usd": 0.0894816
+        "input_tokens": 36815,
+        "output_tokens": 226,
+        "cost_usd": 0.09290749999999999
       },
       "ota-rauc-002": {
         "case_id": "ota-rauc-002",
@@ -15531,40 +15543,48 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "3fb6d84c0402738e",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 36260,
-        "output_tokens": 262,
-        "cost_usd": 0.0910436
+        "input_tokens": 36878,
+        "output_tokens": 520,
+        "cost_usd": 0.09609949999999999
       },
       "ota-swupdate-001": {
         "case_id": "ota-swupdate-001",
         "model": "claude-code://claude-sonnet-5-5",
-        "passed": true,
-        "failed_at_layer": null,
-        "failed_checks": [],
+        "passed": false,
+        "failed_at_layer": 3,
+        "failed_checks": [
+          "hardware_compatibility_list_nonempty"
+        ],
         "case_git_hash": "ee12c72a8bbb41c1",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 36162,
-        "output_tokens": 450,
-        "cost_usd": 0.0925316
+        "input_tokens": 36780,
+        "output_tokens": 443,
+        "cost_usd": 0.09493750000000001
       },
       "ota-swupdate-002": {
         "case_id": "ota-swupdate-002",
         "model": "claude-code://claude-sonnet-5-5",
-        "passed": true,
-        "failed_at_layer": null,
-        "failed_checks": [],
+        "passed": false,
+        "failed_at_layer": 3,
+        "failed_checks": [
+          "two_selection_groups_copy_1_copy_2",
+          "copy_1_has_three_images",
+          "copy_2_has_three_images",
+          "selection_groups_have_distinct_devices",
+          "all_image_entries_have_sha256"
+        ],
         "case_git_hash": "5b4693fd7e79500f",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 36367,
-        "output_tokens": 668,
-        "cost_usd": 0.0955316
+        "input_tokens": 39895,
+        "output_tokens": 603,
+        "cost_usd": 0.10899750000000001
       },
       "ota-swupdate-003": {
         "case_id": "ota-swupdate-003",
@@ -15573,26 +15593,28 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "07714990a12a6b58",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 36285,
-        "output_tokens": 314,
-        "cost_usd": 0.09166360000000001
+        "input_tokens": 36903,
+        "output_tokens": 374,
+        "cost_usd": 0.0947395
       },
       "ota-swupdate-004": {
         "case_id": "ota-swupdate-004",
         "model": "claude-code://claude-sonnet-5-5",
         "passed": true,
         "failed_at_layer": null,
-        "failed_checks": [],
+        "failed_checks": [
+          "mutation_drop_scripts_list"
+        ],
         "case_git_hash": "d646acfb29ce659d",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 36269,
-        "output_tokens": 564,
-        "cost_usd": 0.0940996
+        "input_tokens": 39797,
+        "output_tokens": 657,
+        "cost_usd": 0.1091455
       },
       "yocto-001": {
         "case_id": "yocto-001",
@@ -15601,12 +15623,12 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "f4060eb506a6639a",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 35919,
-        "output_tokens": 688,
-        "cost_usd": 0.0939396
+        "input_tokens": 36537,
+        "output_tokens": 261,
+        "cost_usd": 0.0921455
       },
       "yocto-002": {
         "case_id": "yocto-002",
@@ -15615,12 +15637,12 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "76f0d0b6da42b726",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 35961,
-        "output_tokens": 323,
-        "cost_usd": 0.0904576
+        "input_tokens": 39489,
+        "output_tokens": 376,
+        "cost_usd": 0.1051035
       },
       "yocto-003": {
         "case_id": "yocto-003",
@@ -15631,12 +15653,12 @@
           "mutation_drop_license_line"
         ],
         "case_git_hash": "d2697b36c2fce344",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 35998,
-        "output_tokens": 627,
-        "cost_usd": 0.0936456
+        "input_tokens": 36616,
+        "output_tokens": 401,
+        "cost_usd": 0.0938615
       },
       "yocto-004": {
         "case_id": "yocto-004",
@@ -15647,12 +15669,12 @@
           "mutation_drop_license_line"
         ],
         "case_git_hash": "53cc799d1ac48ecb",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 35965,
-        "output_tokens": 617,
-        "cost_usd": 0.0934136
+        "input_tokens": 39493,
+        "output_tokens": 809,
+        "cost_usd": 0.1094495
       },
       "yocto-005": {
         "case_id": "yocto-005",
@@ -15664,12 +15686,12 @@
           "mutation_replace_gpl_with_mit"
         ],
         "case_git_hash": "47dd2ffdb8eeaf47",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 36073,
-        "output_tokens": 530,
-        "cost_usd": 0.0929756
+        "input_tokens": 36691,
+        "output_tokens": 383,
+        "cost_usd": 0.0075029
       },
       "yocto-006": {
         "case_id": "yocto-006",
@@ -15678,28 +15700,28 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "2ce59c6236c0bbc9",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 35927,
-        "output_tokens": 645,
-        "cost_usd": 0.0935416
+        "input_tokens": 39455,
+        "output_tokens": 368,
+        "cost_usd": 0.0076293
       },
       "yocto-007": {
         "case_id": "yocto-007",
         "model": "claude-code://claude-sonnet-5-5",
-        "passed": true,
-        "failed_at_layer": null,
+        "passed": false,
+        "failed_at_layer": 3,
         "failed_checks": [
-          "mutation_strip_all_packages"
+          "rootfs_size_uses_weak_assignment"
         ],
         "case_git_hash": "9fed166e05c071e4",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 35906,
-        "output_tokens": 239,
-        "cost_usd": 0.08939760000000001
+        "input_tokens": 36524,
+        "output_tokens": 228,
+        "cost_usd": 0.0917635
       },
       "yocto-008": {
         "case_id": "yocto-008",
@@ -15708,12 +15730,12 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "ca33e583c86ea2a3",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 36012,
-        "output_tokens": 729,
-        "cost_usd": 0.09472159999999999
+        "input_tokens": 39540,
+        "output_tokens": 367,
+        "cost_usd": 0.1052175
       },
       "yocto-009": {
         "case_id": "yocto-009",
@@ -15722,12 +15744,12 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "f43a4b33f394e47e",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 35954,
-        "output_tokens": 241,
-        "cost_usd": 0.0896096
+        "input_tokens": 36572,
+        "output_tokens": 281,
+        "cost_usd": 0.006471
       },
       "yocto-010": {
         "case_id": "yocto-010",
@@ -15736,12 +15758,12 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "ed9ed6a918e73435",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 36006,
+        "input_tokens": 36624,
         "output_tokens": 177,
-        "cost_usd": 0.0891776
+        "cost_usd": 0.0054362
       },
       "yocto-011": {
         "case_id": "yocto-011",
@@ -15750,12 +15772,12 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "f16908e906872245",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 36050,
+        "input_tokens": 39578,
         "output_tokens": 56,
-        "cost_usd": 0.0881436
+        "cost_usd": 0.1022595
       },
       "yocto-012": {
         "case_id": "yocto-012",
@@ -15764,12 +15786,12 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "e4285c94a636ae6b",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 36239,
-        "output_tokens": 427,
-        "cost_usd": 0.0926096
+        "input_tokens": 36857,
+        "output_tokens": 279,
+        "cost_usd": 0.0064795
       },
       "esp-gpio-001": {
         "case_id": "esp-gpio-001",
@@ -15778,12 +15800,12 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "b1cfe51810af9e97",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 35603,
-        "output_tokens": 732,
-        "cost_usd": 0.09311559999999999
+        "input_tokens": 36221,
+        "output_tokens": 592,
+        "cost_usd": 0.0095459
       },
       "esp-i2c-001": {
         "case_id": "esp-i2c-001",
@@ -15792,12 +15814,12 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "c2e775dae8b5f3f6",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 35643,
-        "output_tokens": 1448,
-        "cost_usd": 0.10043560000000001
+        "input_tokens": 36261,
+        "output_tokens": 1408,
+        "cost_usd": 0.10251149999999999
       },
       "esp-spi-001": {
         "case_id": "esp-spi-001",
@@ -15806,12 +15828,12 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "99f3f81c5ebacc14",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 35713,
-        "output_tokens": 1483,
-        "cost_usd": 0.10106559999999999
+        "input_tokens": 36331,
+        "output_tokens": 1291,
+        "cost_usd": 0.016546900000000003
       },
       "esp-timer-001": {
         "case_id": "esp-timer-001",
@@ -15820,12 +15842,12 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "2f068809b2411809",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 35737,
-        "output_tokens": 1155,
-        "cost_usd": 0.09788159999999999
+        "input_tokens": 36355,
+        "output_tokens": 1160,
+        "cost_usd": 0.0152393
       },
       "esp-wifi-001": {
         "case_id": "esp-wifi-001",
@@ -15834,12 +15856,12 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "7820ac3bcc49ef66",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 71582,
-        "output_tokens": 1272,
-        "cost_usd": 0.10300649999999999
+        "input_tokens": 36369,
+        "output_tokens": 1238,
+        "cost_usd": 0.0160207
       },
       "stm32-freertos-001": {
         "case_id": "stm32-freertos-001",
@@ -15848,12 +15870,12 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "5ccae08e036703bb",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 35658,
-        "output_tokens": 1457,
-        "cost_usd": 0.1005856
+        "input_tokens": 36276,
+        "output_tokens": 1866,
+        "cost_usd": 0.10715150000000001
       },
       "stm32-gpio-001": {
         "case_id": "stm32-gpio-001",
@@ -15862,12 +15884,12 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "1f9b0abb304fdf0a",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 35634,
-        "output_tokens": 1778,
-        "cost_usd": 0.1036996
+        "input_tokens": 36252,
+        "output_tokens": 1630,
+        "cost_usd": 0.1046955
       },
       "stm32-i2c-001": {
         "case_id": "stm32-i2c-001",
@@ -15878,12 +15900,12 @@
           "i2c_address_left_shifted"
         ],
         "case_git_hash": "d97fceae1d7c30f0",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 35624,
-        "output_tokens": 2344,
-        "cost_usd": 0.1093196
+        "input_tokens": 36242,
+        "output_tokens": 2700,
+        "cost_usd": 0.11535550000000001
       },
       "stm32-spi-001": {
         "case_id": "stm32-spi-001",
@@ -15892,12 +15914,12 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "87433c1037b65796",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 35628,
-        "output_tokens": 2846,
-        "cost_usd": 0.1143556
+        "input_tokens": 36246,
+        "output_tokens": 3877,
+        "cost_usd": 0.1271415
       },
       "stm32-uart-001": {
         "case_id": "stm32-uart-001",
@@ -15905,16 +15927,15 @@
         "passed": false,
         "failed_at_layer": 3,
         "failed_checks": [
-          "receive_it_rearmed_in_callback",
           "uart_clock_before_init"
         ],
         "case_git_hash": "d35392cea0ca385c",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 35629,
-        "output_tokens": 3935,
-        "cost_usd": 0.12524960000000002
+        "input_tokens": 36247,
+        "output_tokens": 2743,
+        "cost_usd": 0.1158055
       },
       "adc-001": {
         "case_id": "adc-001",
@@ -15925,7 +15946,7 @@
           "west_build_docker"
         ],
         "case_git_hash": "fb382a26b537b974",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 34618,
@@ -15939,7 +15960,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "018e3bc1b2b142bc",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 37650,
@@ -15953,7 +15974,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "2b21a2734b724dd0",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 107792,
@@ -15967,7 +15988,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "9d640728bb2d5b65",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 32969,
@@ -15981,7 +16002,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "0d0d20eb5e8e1039",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 108269,
@@ -15995,7 +16016,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "fb61562d24d6f933",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 71902,
@@ -16009,7 +16030,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "8e0a29de6310024d",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 36107,
@@ -16023,7 +16044,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "ba154be8fc21f3f2",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 36115,
@@ -16037,7 +16058,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "dde78cbd350335c2",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 71884,
@@ -16054,7 +16075,7 @@
           "conn_unref_in_disconnected"
         ],
         "case_git_hash": "a052f70f8c217980",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 72183,
@@ -16068,12 +16089,12 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "ec5446455410dc8a",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 32852,
-        "output_tokens": 574,
-        "cost_usd": 0.0805316
+        "input_tokens": 39308,
+        "output_tokens": 536,
+        "cost_usd": 0.1059795
       },
       "boot-003": {
         "case_id": "boot-003",
@@ -16082,12 +16103,12 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "30704f564dcf3622",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 32932,
-        "output_tokens": 187,
-        "cost_usd": 0.0769816
+        "input_tokens": 36478,
+        "output_tokens": 135,
+        "cost_usd": 0.0050016
       },
       "boot-004": {
         "case_id": "boot-004",
@@ -16098,12 +16119,12 @@
           "kconfig_fragment_valid"
         ],
         "case_git_hash": "ec5a5a23481dbe02",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 35829,
-        "output_tokens": 256,
-        "cost_usd": 0.0892596
+        "input_tokens": 36465,
+        "output_tokens": 188,
+        "cost_usd": 0.0055303
       },
       "boot-005": {
         "case_id": "boot-005",
@@ -16112,12 +16133,12 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "2c8e07d977c76268",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 35703,
-        "output_tokens": 177,
-        "cost_usd": 0.005344099999999999
+        "input_tokens": 36370,
+        "output_tokens": 138,
+        "cost_usd": 0.09024750000000001
       },
       "boot-006": {
         "case_id": "boot-006",
@@ -16128,12 +16149,12 @@
           "hidden_encrypt_rsa_not_assigned"
         ],
         "case_git_hash": "554f3884b8b6969d",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 35874,
-        "output_tokens": 345,
-        "cost_usd": 0.007041200000000001
+        "input_tokens": 36541,
+        "output_tokens": 163,
+        "cost_usd": 0.0911815
       },
       "boot-007": {
         "case_id": "boot-007",
@@ -16142,12 +16163,12 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "6faf5ea17cb985b9",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 35872,
-        "output_tokens": 210,
-        "cost_usd": 0.08897160000000001
+        "input_tokens": 36508,
+        "output_tokens": 166,
+        "cost_usd": 0.09107950000000001
       },
       "boot-008": {
         "case_id": "boot-008",
@@ -16158,12 +16179,12 @@
           "kconfig_fragment_valid"
         ],
         "case_git_hash": "ebe234113e8ed897",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 35801,
-        "output_tokens": 186,
-        "cost_usd": 0.0054439
+        "input_tokens": 36468,
+        "output_tokens": 118,
+        "cost_usd": 0.09043949999999999
       },
       "device-tree-001": {
         "case_id": "device-tree-001",
@@ -16171,29 +16192,27 @@
         "passed": true,
         "failed_at_layer": null,
         "failed_checks": [],
-        "case_git_hash": "4bcf35371a016781",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "case_git_hash": "ffa93b767d9845d3",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 35637,
-        "output_tokens": 350,
-        "cost_usd": 0.0894316
+        "input_tokens": 36285,
+        "output_tokens": 106,
+        "cost_usd": 0.0895875
       },
       "device-tree-002": {
         "case_id": "device-tree-002",
         "model": "claude-code://claude-sonnet-5-5",
-        "passed": false,
-        "failed_at_layer": 3,
-        "failed_checks": [
-          "spi0_parent_enabled"
-        ],
-        "case_git_hash": "00154d43bc43a9e6",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "passed": true,
+        "failed_at_layer": null,
+        "failed_checks": [],
+        "case_git_hash": "433684557b831962",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 35685,
-        "output_tokens": 234,
-        "cost_usd": 0.08846359999999999
+        "input_tokens": 36293,
+        "output_tokens": 231,
+        "cost_usd": 0.0908695
       },
       "device-tree-003": {
         "case_id": "device-tree-003",
@@ -16201,13 +16220,13 @@
         "passed": true,
         "failed_at_layer": null,
         "failed_checks": [],
-        "case_git_hash": "55c4b7cb94952fa6",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "case_git_hash": "c340f43a77f365e3",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 35641,
-        "output_tokens": 281,
-        "cost_usd": 0.08875759999999999
+        "input_tokens": 36277,
+        "output_tokens": 345,
+        "cost_usd": 0.09194550000000001
       },
       "device-tree-004": {
         "case_id": "device-tree-004",
@@ -16215,13 +16234,13 @@
         "passed": true,
         "failed_at_layer": null,
         "failed_checks": [],
-        "case_git_hash": "6522185392df3bb2",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "case_git_hash": "198ef3adad80b09f",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 35649,
-        "output_tokens": 136,
-        "cost_usd": 0.0873396
+        "input_tokens": 36385,
+        "output_tokens": 166,
+        "cost_usd": 0.09058749999999999
       },
       "device-tree-005": {
         "case_id": "device-tree-005",
@@ -16229,13 +16248,13 @@
         "passed": true,
         "failed_at_layer": null,
         "failed_checks": [],
-        "case_git_hash": "cdf5448794e29c8c",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "case_git_hash": "e3243227b5c18a86",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 35734,
-        "output_tokens": 645,
-        "cost_usd": 0.0927696
+        "input_tokens": 36394,
+        "output_tokens": 1078,
+        "cost_usd": 0.0997435
       },
       "device-tree-006": {
         "case_id": "device-tree-006",
@@ -16243,27 +16262,29 @@
         "passed": true,
         "failed_at_layer": null,
         "failed_checks": [],
-        "case_git_hash": "98e1175a05422fe3",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "case_git_hash": "9abfa5f52b310ace",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 35696,
-        "output_tokens": 178,
-        "cost_usd": 0.0879476
+        "input_tokens": 36340,
+        "output_tokens": 308,
+        "cost_usd": 0.09182749999999999
       },
       "device-tree-007": {
         "case_id": "device-tree-007",
         "model": "claude-code://claude-sonnet-5-5",
-        "passed": true,
-        "failed_at_layer": null,
-        "failed_checks": [],
-        "case_git_hash": "b4c6f01450ba799a",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "passed": false,
+        "failed_at_layer": 1,
+        "failed_checks": [
+          "devicetree_overlay_valid"
+        ],
+        "case_git_hash": "0f5b7a8b13908c26",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 35741,
-        "output_tokens": 99,
-        "cost_usd": 0.0873376
+        "input_tokens": 39228,
+        "output_tokens": 658,
+        "cost_usd": 0.1068795
       },
       "device-tree-008": {
         "case_id": "device-tree-008",
@@ -16271,13 +16292,13 @@
         "passed": true,
         "failed_at_layer": null,
         "failed_checks": [],
-        "case_git_hash": "cf48087ce72e8a26",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "case_git_hash": "adc14bb6221022a3",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 35728,
-        "output_tokens": 140,
-        "cost_usd": 0.0876956
+        "input_tokens": 36284,
+        "output_tokens": 657,
+        "cost_usd": 0.09509350000000001
       },
       "dma-001": {
         "case_id": "dma-001",
@@ -16286,7 +16307,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "901d0d377ad9be53",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 35732,
@@ -16302,7 +16323,7 @@
           "mutation_no_completion_sync"
         ],
         "case_git_hash": "f87cf86b4d2f90d7",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 35726,
@@ -16316,7 +16337,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "aef08d30ef72900e",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 72849,
@@ -16332,7 +16353,7 @@
           "multiple_block_descriptors"
         ],
         "case_git_hash": "cc11078a1d4c94ed",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 35786,
@@ -16348,7 +16369,7 @@
           "pre_invalidate_dst_before_dma"
         ],
         "case_git_hash": "2b5a99acd6710d98",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 35809,
@@ -16362,7 +16383,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "4592920c4d137493",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 35717,
@@ -16378,7 +16399,7 @@
           "different_priority_values"
         ],
         "case_git_hash": "bc50abfe5268ca69",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 35684,
@@ -16394,7 +16415,7 @@
           "mutation_error_check_before_sync"
         ],
         "case_git_hash": "61e5c3c343088811",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 35921,
@@ -16408,7 +16429,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "10ff63124d27ce19",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 35683,
@@ -16422,7 +16443,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "9036fe47b02a46c2",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 34505,
@@ -16436,7 +16457,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "9e9b6a531405ec73",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 34499,
@@ -16450,7 +16471,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "f1ecf98dce7d7417",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 34571,
@@ -16464,7 +16485,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "b636a0b4e3152edc",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 37555,
@@ -16478,7 +16499,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "a9fb9a92424dee10",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 37689,
@@ -16494,7 +16515,7 @@
           "no_printk"
         ],
         "case_git_hash": "70170fcdf382d861",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 35599,
@@ -16511,7 +16532,7 @@
           "no_forbidden_apis_in_isr"
         ],
         "case_git_hash": "6fb5ee664b7fdbe9",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 35666,
@@ -16527,7 +16548,7 @@
           "k_sleep_present"
         ],
         "case_git_hash": "e9cbd3d2d60f4e3a",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 35755,
@@ -16541,7 +16562,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "9048f8ac9ece4b0d",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 69242,
@@ -16560,7 +16581,7 @@
           "k_sleep_for_drain"
         ],
         "case_git_hash": "ca1ad438b6be3c3f",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 71428,
@@ -16576,7 +16597,7 @@
           "west_build_docker"
         ],
         "case_git_hash": "db720530428751da",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 35639,
@@ -16590,7 +16611,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "ea04d9ce2c3cb99b",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 33216,
@@ -16606,7 +16627,7 @@
           "west_build_docker"
         ],
         "case_git_hash": "19c1993111f6006a",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 36071,
@@ -16622,7 +16643,7 @@
           "west_build_docker"
         ],
         "case_git_hash": "210d55ef15c9843b",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 35725,
@@ -16636,7 +16657,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "f79d40da8c17fb17",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 35727,
@@ -16650,12 +16671,12 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "2de55d567aa3d600",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 35676,
-        "output_tokens": 50,
-        "cost_usd": 0.0040714
+        "input_tokens": 39249,
+        "output_tokens": 279,
+        "cost_usd": 0.1031735
       },
       "kconfig-002": {
         "case_id": "kconfig-002",
@@ -16666,12 +16687,12 @@
           "kconfig_fragment_valid"
         ],
         "case_git_hash": "c61d5c239ba24c62",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 35723,
-        "output_tokens": 632,
-        "cost_usd": 0.0925956
+        "input_tokens": 36359,
+        "output_tokens": 467,
+        "cost_usd": 0.09349350000000001
       },
       "kconfig-003": {
         "case_id": "kconfig-003",
@@ -16680,12 +16701,12 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "cdcb8baf3d09473b",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 35674,
-        "output_tokens": 368,
-        "cost_usd": 0.08975960000000001
+        "input_tokens": 36310,
+        "output_tokens": 139,
+        "cost_usd": 0.0900175
       },
       "kconfig-004": {
         "case_id": "kconfig-004",
@@ -16694,12 +16715,12 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "36efa96074608541",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 35711,
-        "output_tokens": 455,
-        "cost_usd": 0.0907776
+        "input_tokens": 36347,
+        "output_tokens": 308,
+        "cost_usd": 0.09185549999999999
       },
       "kconfig-005": {
         "case_id": "kconfig-005",
@@ -16710,12 +16731,12 @@
           "kconfig_fragment_valid"
         ],
         "case_git_hash": "0d68665e6c4440b1",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 35714,
-        "output_tokens": 995,
-        "cost_usd": 0.0961896
+        "input_tokens": 39260,
+        "output_tokens": 443,
+        "cost_usd": 0.1048575
       },
       "kconfig-006": {
         "case_id": "kconfig-006",
@@ -16726,12 +16747,12 @@
           "kconfig_fragment_valid"
         ],
         "case_git_hash": "8e435d38c44aa38b",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 35808,
-        "output_tokens": 273,
-        "cost_usd": 0.0063146
+        "input_tokens": 36475,
+        "output_tokens": 408,
+        "cost_usd": 0.09336749999999999
       },
       "kconfig-007": {
         "case_id": "kconfig-007",
@@ -16740,12 +16761,12 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "7da7a37d92da8377",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 35845,
-        "output_tokens": 445,
-        "cost_usd": 0.0080383
+        "input_tokens": 36518,
+        "output_tokens": 498,
+        "cost_usd": 0.0944395
       },
       "kconfig-008": {
         "case_id": "kconfig-008",
@@ -16754,12 +16775,12 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "d79d597d3ed9cb93",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 35917,
-        "output_tokens": 196,
-        "cost_usd": 0.08901160000000001
+        "input_tokens": 39463,
+        "output_tokens": 165,
+        "cost_usd": 0.1028895
       },
       "memory-opt-001": {
         "case_id": "memory-opt-001",
@@ -16768,7 +16789,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "d2d83d4b8efe7633",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 35694,
@@ -16782,12 +16803,12 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "7b830506353ffe70",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 35646,
-        "output_tokens": 1318,
-        "cost_usd": 0.0991476
+        "input_tokens": 36337,
+        "output_tokens": 809,
+        "cost_usd": 0.0968255
       },
       "memory-opt-003": {
         "case_id": "memory-opt-003",
@@ -16796,7 +16817,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "cab77f37ff190258",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 35777,
@@ -16810,7 +16831,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "cebe2245df10354c",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 34521,
@@ -16824,7 +16845,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "11f53e9b4311a522",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 34501,
@@ -16840,7 +16861,7 @@
           "config_thread_stack_info_enabled"
         ],
         "case_git_hash": "6e5e1ccf8fd4434e",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 35682,
@@ -16856,7 +16877,7 @@
           "null_returned_on_exhaustion"
         ],
         "case_git_hash": "e3da116138fca370",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 71844,
@@ -16870,12 +16891,12 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "5a589a74781fac71",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 35750,
-        "output_tokens": 758,
-        "cost_usd": 0.09396360000000001
+        "input_tokens": 39296,
+        "output_tokens": 988,
+        "cost_usd": 0.1104515
       },
       "memory-opt-011": {
         "case_id": "memory-opt-011",
@@ -16884,7 +16905,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "42cd2bb955869338",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 35713,
@@ -16898,7 +16919,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "174e9ad63442eb01",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 32755,
@@ -16912,7 +16933,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "d06dd93dbb55d83b",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 69017,
@@ -16926,7 +16947,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "11bbb7a1cd2ac735",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 32882,
@@ -16940,7 +16961,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "f3b16b6efe1e87c0",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 69117,
@@ -16954,7 +16975,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "b31120a090e003fa",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 33024,
@@ -16968,7 +16989,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "7f70e0b5bdd2c509",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 69251,
@@ -16982,7 +17003,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "ec319ad8d9df2222",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 68945,
@@ -16996,7 +17017,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "6c51d2e2e57fb88b",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 35941,
@@ -17012,7 +17033,7 @@
           "west_build_docker"
         ],
         "case_git_hash": "d1548d2e580b6d8a",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 33046,
@@ -17026,7 +17047,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "dc04f15b36ecc020",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 32909,
@@ -17040,7 +17061,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "ed48ad37c60e869f",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 32992,
@@ -17056,7 +17077,7 @@
           "done_after_write"
         ],
         "case_git_hash": "a2244c27105cf11f",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 69146,
@@ -17070,7 +17091,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "7e4167cd250ffd30",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 33024,
@@ -17084,7 +17105,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "3a1d36727e3bd570",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 33215,
@@ -17100,7 +17121,7 @@
           "dfu_done_false_on_mismatch"
         ],
         "case_git_hash": "47351ea3d03eb581",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 180653,
@@ -17114,7 +17135,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "db02683ed3f4e983",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 33191,
@@ -17128,7 +17149,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "01dad4baea1122ef",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 69617,
@@ -17144,7 +17165,7 @@
           "self_test_failure_branch"
         ],
         "case_git_hash": "b96f5197527190ad",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 68837,
@@ -17158,7 +17179,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "580d6527b4b8dc7c",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 68703,
@@ -17172,7 +17193,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "72f60d9d858251e7",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 32878,
@@ -17186,7 +17207,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "5410cc64b4fe6490",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 33157,
@@ -17200,7 +17221,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "4aeb778df59f4a73",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 33169,
@@ -17216,7 +17237,7 @@
           "all_three_devices_suspended"
         ],
         "case_git_hash": "e04c64faa51e15c7",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 33220,
@@ -17230,7 +17251,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "33bb5409f7572e8e",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 69385,
@@ -17244,7 +17265,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "69111781c563bea5",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 69423,
@@ -17258,7 +17279,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "660eddc6c38f8ff1",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 33267,
@@ -17272,7 +17293,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "243c5af49aed2b33",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 68960,
@@ -17286,7 +17307,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "372e4b8d2f56bf47",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 32976,
@@ -17300,7 +17321,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "903d32bf9a8bdafc",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 69173,
@@ -17314,7 +17335,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "3fb97ac2e5375f5f",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 32899,
@@ -17328,7 +17349,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "867c5a2bd7c77fc0",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 33161,
@@ -17342,7 +17363,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "0608b415d00039d3",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 69044,
@@ -17356,7 +17377,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "4a5266afa73d2b30",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 69022,
@@ -17370,7 +17391,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "28355acd60252ed1",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 35378,
@@ -17384,7 +17405,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "349c8fa38b489cd4",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 69299,
@@ -17398,7 +17419,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "9f739debb6eb52d0",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 32936,
@@ -17412,7 +17433,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "b1bc488304a58b30",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 105545,
@@ -17426,7 +17447,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "e73fa3b85eb487e8",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 34765,
@@ -17440,7 +17461,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "1c48ecc3309a759f",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 34860,
@@ -17454,7 +17475,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "b098602dd733a6ec",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 33318,
@@ -17468,7 +17489,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "b70f17bd634bcbb7",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 33588,
@@ -17482,7 +17503,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "b00d5d79a37148ab",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 33383,
@@ -17496,7 +17517,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "80b2ec7e85aeadf0",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 35282,
@@ -17510,7 +17531,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "ba2c489b9e2d0263",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 32891,
@@ -17524,7 +17545,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "4155d0ab0d596539",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 34748,
@@ -17538,7 +17559,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "2e6531bc65383558",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 32957,
@@ -17552,7 +17573,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "9dde86da1bca8e7a",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 34800,
@@ -17568,7 +17589,7 @@
           "found_count_reported"
         ],
         "case_git_hash": "a33805e112b02738",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 32975,
@@ -17582,7 +17603,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "54a066e163426cf7",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 32963,
@@ -17596,7 +17617,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "9a0fc385c53fe97c",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 34789,
@@ -17610,7 +17631,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "9fd57e362d200708",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 33016,
@@ -17624,7 +17645,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "6669b683c45be4e7",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 32932,
@@ -17638,7 +17659,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "214ce8f386cd89bb",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 104848,
@@ -17652,7 +17673,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "3d24095d0e476242",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 32971,
@@ -17666,7 +17687,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "02755fb2d382647b",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 32887,
@@ -17682,7 +17703,7 @@
           "mutation_large_sector_count_define"
         ],
         "case_git_hash": "f7a85e4368078fa2",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 105275,
@@ -17696,7 +17717,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "bc6e2d0e93fdffc2",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 33035,
@@ -17712,7 +17733,7 @@
           "west_build_docker"
         ],
         "case_git_hash": "0859ee8e52a1147f",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 69050,
@@ -17726,7 +17747,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "4cbe367bfe4ca0c2",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 69272,
@@ -17742,7 +17763,7 @@
           "west_build_docker"
         ],
         "case_git_hash": "8225ae7562892db1",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 32726,
@@ -17758,7 +17779,7 @@
           "handler_registered"
         ],
         "case_git_hash": "f9c5ee30ff3b060d",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 32790,
@@ -17774,7 +17795,7 @@
           "mutation_same_priority_via_macros"
         ],
         "case_git_hash": "d24350bd42e8cccf",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 104525,
@@ -17788,7 +17809,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "3aab9c48805a435e",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 105053,
@@ -17802,7 +17823,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "1f9571249211a2c2",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 32985,
@@ -17816,7 +17837,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "681c9cc64ece553c",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 33252,
@@ -17830,7 +17851,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "b27b612f2b172587",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 105536,
@@ -17844,7 +17865,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "cd7afebbca862d73",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 32729,
@@ -17858,7 +17879,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "7dc7c2efd052cd98",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 35974,
@@ -17872,7 +17893,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "b9eb5445db59d7cf",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 33132,
@@ -17886,7 +17907,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "39040d43fdcc5605",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 104767,
@@ -17902,7 +17923,7 @@
           "west_build_docker"
         ],
         "case_git_hash": "4ba5417b70064068",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 32723,
@@ -17916,7 +17937,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "90de93fd5506a6f3",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 32761,
@@ -17934,7 +17955,7 @@
           "consumer_waits_for_flag"
         ],
         "case_git_hash": "5edeacf786b7e8b0",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 32767,
@@ -17948,7 +17969,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "cb4f5877daa7a075",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 32834,
@@ -17962,7 +17983,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "22bdf1bbb6deec1d",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 32846,
@@ -17976,7 +17997,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "902e3910e20c1ce4",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 35800,
@@ -17990,7 +18011,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "47d8ff8ec2580a69",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 32821,
@@ -18004,7 +18025,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "e1563e73086dec18",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 32899,
@@ -18018,7 +18039,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "cafb7d0c71fb3ee5",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 33062,
@@ -18034,7 +18055,7 @@
           "timer_period_less_than_wdt_timeout"
         ],
         "case_git_hash": "3e0ce89c986b55ec",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 37636,
@@ -18048,7 +18069,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "354c2a6976dfdd2a",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 33020,
@@ -18062,7 +18083,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "3fb4dc7370bf3da3",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 34522,
@@ -18076,7 +18097,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "804d6a4d3b07e2e7",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 34695,
@@ -18090,7 +18111,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "a254bf87c0083579",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 68631,
@@ -18104,7 +18125,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "80a82db75eedd809",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 32937,
@@ -18118,7 +18139,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "725686492ec4a995",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 32983,
@@ -18135,7 +18156,7 @@
           "separate_channel_ids"
         ],
         "case_git_hash": "dd328e458588384f",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 32763,
@@ -18149,7 +18170,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "3e079fd347b2df17",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 105289,
@@ -18165,7 +18186,7 @@
           "west_build_docker"
         ],
         "case_git_hash": "bd8b4ce0bddbce0f",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 32794,
@@ -18179,7 +18200,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "bf8e56a4a0f72c05",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 69235,
@@ -18193,7 +18214,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "339e948983375685",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 141564,
@@ -18207,7 +18228,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "94d37ac81a747324",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 34532,
@@ -18223,12 +18244,12 @@
           "gpio_direction_set"
         ],
         "case_git_hash": "0aefcbf3f1edba00",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 32718,
-        "output_tokens": 1118,
-        "cost_usd": 0.0854356
+        "input_tokens": 39156,
+        "output_tokens": 1643,
+        "cost_usd": 0.1164415
       },
       "linux-driver-018": {
         "case_id": "linux-driver-018",
@@ -18237,12 +18258,12 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "69591affaef04e5c",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 105601,
-        "output_tokens": 1323,
-        "cost_usd": 0.1087279
+        "input_tokens": 36626,
+        "output_tokens": 995,
+        "cost_usd": 0.0998415
       },
       "yocto-013": {
         "case_id": "yocto-013",
@@ -18251,12 +18272,12 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "785a00f25779a6d6",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 33093,
-        "output_tokens": 252,
-        "cost_usd": 0.0782756
+        "input_tokens": 36621,
+        "output_tokens": 354,
+        "cost_usd": 0.0934115
       },
       "yocto-014": {
         "case_id": "yocto-014",
@@ -18265,12 +18286,12 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "3ef765133cc29f35",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 33017,
-        "output_tokens": 771,
-        "cost_usd": 0.0831616
+        "input_tokens": 39563,
+        "output_tokens": 726,
+        "cost_usd": 0.1088995
       },
       "esp-adc-001": {
         "case_id": "esp-adc-001",
@@ -18279,12 +18300,12 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "e9dbb55ff8bdbb93",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 68619,
-        "output_tokens": 2322,
-        "cost_usd": 0.11330770000000001
+        "input_tokens": 39309,
+        "output_tokens": 2437,
+        "cost_usd": 0.12499350000000001
       },
       "esp-ble-001": {
         "case_id": "esp-ble-001",
@@ -18293,12 +18314,12 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "d2c53c2dfebb3004",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 68634,
-        "output_tokens": 4293,
-        "cost_usd": 0.1330387
+        "input_tokens": 36289,
+        "output_tokens": 7490,
+        "cost_usd": 0.1634435
       },
       "esp-nvs-001": {
         "case_id": "esp-nvs-001",
@@ -18307,12 +18328,12 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "a989fcdfd70a5dba",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 32818,
-        "output_tokens": 710,
-        "cost_usd": 0.0817556
+        "input_tokens": 39244,
+        "output_tokens": 976,
+        "cost_usd": 0.1101235
       },
       "esp-ota-001": {
         "case_id": "esp-ota-001",
@@ -18321,28 +18342,26 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "325d331584bb5977",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 32766,
-        "output_tokens": 4447,
-        "cost_usd": 0.1189176
+        "input_tokens": 39192,
+        "output_tokens": 5866,
+        "cost_usd": 0.062583
       },
       "esp-sleep-001": {
         "case_id": "esp-sleep-001",
         "model": "claude-code://claude-sonnet-5-5",
-        "passed": false,
-        "failed_at_layer": 3,
-        "failed_checks": [
-          "ext0_wakeup_level_low"
-        ],
+        "passed": true,
+        "failed_at_layer": null,
+        "failed_checks": [],
         "case_git_hash": "048dc477112fd6d7",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 32772,
-        "output_tokens": 1435,
-        "cost_usd": 0.0888216
+        "input_tokens": 36288,
+        "output_tokens": 1186,
+        "cost_usd": 0.015492599999999999
       },
       "stm32-freertos-002": {
         "case_id": "stm32-freertos-002",
@@ -18351,12 +18370,12 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "8dba7256132c39fc",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 32730,
-        "output_tokens": 2433,
-        "cost_usd": 0.09863359999999999
+        "input_tokens": 36246,
+        "output_tokens": 2955,
+        "cost_usd": 0.1179215
       },
       "stm32-adc-001": {
         "case_id": "stm32-adc-001",
@@ -18365,40 +18384,44 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "01c83cbd931f35b9",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 32705,
-        "output_tokens": 4199,
-        "cost_usd": 0.11619359999999998
+        "input_tokens": 36221,
+        "output_tokens": 4760,
+        "cost_usd": 0.1358715
       },
       "stm32-dma-001": {
         "case_id": "stm32-dma-001",
         "model": "claude-code://claude-sonnet-5-5",
-        "passed": true,
-        "failed_at_layer": null,
-        "failed_checks": [],
+        "passed": false,
+        "failed_at_layer": 3,
+        "failed_checks": [
+          "dma_buffers_not_on_stack"
+        ],
         "case_git_hash": "22165cc7d6859df9",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 32702,
-        "output_tokens": 3001,
-        "cost_usd": 0.1042016
+        "input_tokens": 39128,
+        "output_tokens": 3246,
+        "cost_usd": 0.13235950000000002
       },
       "stm32-lowpower-001": {
         "case_id": "stm32-lowpower-001",
         "model": "claude-code://claude-sonnet-5-5",
-        "passed": true,
-        "failed_at_layer": null,
-        "failed_checks": [],
+        "passed": false,
+        "failed_at_layer": 3,
+        "failed_checks": [
+          "led_toggled_after_wakeup"
+        ],
         "case_git_hash": "e74451be2c3b3faa",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 32730,
-        "output_tokens": 3623,
-        "cost_usd": 0.11053359999999998
+        "input_tokens": 36246,
+        "output_tokens": 3762,
+        "cost_usd": 0.12599149999999998
       },
       "stm32-timer-001": {
         "case_id": "stm32-timer-001",
@@ -18410,12 +18433,12 @@
           "duty_cycle_approximately_50pct"
         ],
         "case_git_hash": "f68e25d712f73ba6",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 32710,
-        "output_tokens": 2508,
-        "cost_usd": 0.09930359999999999
+        "input_tokens": 36226,
+        "output_tokens": 2471,
+        "cost_usd": 0.1130015
       },
       "ble-009": {
         "case_id": "ble-009",
@@ -18426,7 +18449,7 @@
           "west_build_docker"
         ],
         "case_git_hash": "04a69173dacf9241",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 69063,
@@ -18442,7 +18465,7 @@
           "west_build_docker"
         ],
         "case_git_hash": "da46192f48dd57f0",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 33263,
@@ -18456,12 +18479,12 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "22fbf0852fbc89f8",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 32995,
-        "output_tokens": 259,
-        "cost_usd": 0.0779536
+        "input_tokens": 36529,
+        "output_tokens": 249,
+        "cost_usd": 0.0919935
       },
       "boot-010": {
         "case_id": "boot-010",
@@ -18470,12 +18493,12 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "3ed905435a98bbf6",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 32874,
-        "output_tokens": 337,
-        "cost_usd": 0.0782496
+        "input_tokens": 36408,
+        "output_tokens": 91,
+        "cost_usd": 0.08992950000000001
       },
       "device-tree-009": {
         "case_id": "device-tree-009",
@@ -18483,13 +18506,13 @@
         "passed": true,
         "failed_at_layer": null,
         "failed_checks": [],
-        "case_git_hash": "b9060973eafc9e74",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "case_git_hash": "c7cf4829bd989fa0",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 32837,
-        "output_tokens": 130,
-        "cost_usd": 0.07603159999999999
+        "input_tokens": 36371,
+        "output_tokens": 127,
+        "cost_usd": 0.0901415
       },
       "device-tree-010": {
         "case_id": "device-tree-010",
@@ -18497,13 +18520,13 @@
         "passed": true,
         "failed_at_layer": null,
         "failed_checks": [],
-        "case_git_hash": "e08f9fbfa48f641d",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "case_git_hash": "4ec9700ec47f7ec5",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 32848,
-        "output_tokens": 447,
-        "cost_usd": 0.0792456
+        "input_tokens": 36382,
+        "output_tokens": 607,
+        "cost_usd": 0.0949855
       },
       "dma-010": {
         "case_id": "dma-010",
@@ -18514,7 +18537,7 @@
           "dma_reload_called"
         ],
         "case_git_hash": "861a1ecb87d52e80",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 69071,
@@ -18530,7 +18553,7 @@
           "west_build_docker"
         ],
         "case_git_hash": "65ac6d62114bd9b7",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 33095,
@@ -18546,7 +18569,7 @@
           "west_build_docker"
         ],
         "case_git_hash": "ca67a0a502f3cc78",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 32747,
@@ -18560,7 +18583,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "2f4d30aa7e43cb7e",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 69462,
@@ -18574,12 +18597,12 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "b05fb097fce63b75",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 32935,
-        "output_tokens": 170,
-        "cost_usd": 0.07682359999999999
+        "input_tokens": 36469,
+        "output_tokens": 78,
+        "cost_usd": 0.0900435
       },
       "kconfig-010": {
         "case_id": "kconfig-010",
@@ -18588,12 +18611,12 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "6ab07494bd6c9c36",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
-        "input_tokens": 32869,
-        "output_tokens": 1041,
-        "cost_usd": 0.0852696
+        "input_tokens": 36403,
+        "output_tokens": 490,
+        "cost_usd": 0.0938995
       },
       "memory-opt-009": {
         "case_id": "memory-opt-009",
@@ -18602,7 +18625,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "6a0255ef7e6abe67",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 33099,
@@ -18616,7 +18639,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "e1ac09c81423914e",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 32809,
@@ -18632,7 +18655,7 @@
           "west_build_docker"
         ],
         "case_git_hash": "a542ab5107c89750",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 69291,
@@ -18646,7 +18669,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "0e0c1cb558212523",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 32997,
@@ -18660,7 +18683,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "182460cfceb8e476",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 33117,
@@ -18676,7 +18699,7 @@
           "west_build_docker"
         ],
         "case_git_hash": "4fb7097284859046",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 33350,
@@ -18692,7 +18715,7 @@
           "periodic_battery_check"
         ],
         "case_git_hash": "2e5b9ce7f44fa64f",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 33189,
@@ -18706,7 +18729,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "24bd26bf64bd7439",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 33169,
@@ -18720,7 +18743,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "2a43d386c9bef1b4",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 68870,
@@ -18736,7 +18759,7 @@
           "key_bits_256"
         ],
         "case_git_hash": "e9f4b1a4cb83d233",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 69201,
@@ -18752,7 +18775,7 @@
           "west_build_docker"
         ],
         "case_git_hash": "bede56f9861387c8",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 33286,
@@ -18768,7 +18791,7 @@
           "west_build_docker"
         ],
         "case_git_hash": "1f3fcab1ec88c281",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 33621,
@@ -18784,7 +18807,7 @@
           "west_build_docker"
         ],
         "case_git_hash": "f77dea766cdeb999",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 33066,
@@ -18798,7 +18821,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "d6644e20ee6f44e8",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 142008,
@@ -18814,7 +18837,7 @@
           "west_build_docker"
         ],
         "case_git_hash": "9a2b5fbf5bfbb6f9",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 68958,
@@ -18828,7 +18851,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "bd72e458cf0e25ef",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 68957,
@@ -18842,7 +18865,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "0e8b163745655c6d",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 33162,
@@ -18856,7 +18879,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "29d74f6d2cfd84ee",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 70285,
@@ -18870,7 +18893,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "a7b4085efcddf489",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 32977,
@@ -18884,7 +18907,7 @@
         "failed_at_layer": null,
         "failed_checks": [],
         "case_git_hash": "161ff259a2416ea1",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 32785,
@@ -18900,7 +18923,7 @@
           "west_build_docker"
         ],
         "case_git_hash": "3f3fa67abb558b5c",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 33109,
@@ -18918,7 +18941,7 @@
           "window_min_less_than_max"
         ],
         "case_git_hash": "0621ebd2736e71ad",
-        "tested_at": "2026-12-07T03:55:12.631980+00:00",
+        "tested_at": "2026-12-07T05:47:45.473358+00:00",
         "pass_at_1": 0.0,
         "attempts": 1,
         "input_tokens": 32780,
