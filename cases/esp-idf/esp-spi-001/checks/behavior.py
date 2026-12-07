@@ -3,6 +3,50 @@ from embedeval.models import CheckDetail
 from embedeval.check_utils import check_no_cross_platform_apis
 from embedeval.check_utils import scoped_contains
 from embedeval.check_utils import find_in_code
+from embedeval.check_utils import function_bodies, strip_string_literals
+
+import re
+
+
+def result_checked(code: str, api: str, depth: int = 2) -> bool:
+    """True when some call of ``api`` has its esp_err_t result checked.
+
+    Accepts ESP_ERROR_CHECK*/ESP_*_ON_ERROR wrappers, a call inside an ``if``
+    condition, ``var = api(...)`` followed by a test of ``var``, and a helper
+    that returns the result (``return api(...)`` or ``return var``) to a caller
+    that checks it -- followed up to ``depth`` helper levels. A bare call
+    statement, or one cast to (void), is not a check.
+    """
+    bodies = function_bodies(strip_string_literals(code))
+
+    def checked(name: str, budget: int) -> bool:
+        for fname, body in bodies:
+            for m in re.finditer(rf"\b{re.escape(name)}\s*\(", body):
+                pre = re.split(r"[;{}]", body[: m.start()])[-1]
+                if re.search(r"\bESP_\w*(?:ERROR_CHECK|ON_ERROR)\w*\s*\(\s*$", pre):
+                    return True
+                if re.search(r"\b(?:if|while)\s*\(", pre):
+                    return True
+                assign = re.search(r"(\w+)\s*=\s*$", pre)
+                rest = body[m.end():]
+                if assign:
+                    var = re.escape(assign.group(1))
+                    tested = (
+                        rf"\b{var}\s*(?:!=|==)|(?:!=|==)\s*{var}\b"
+                        rf"|\bif\s*\(\s*!?\s*{var}\s*\)"
+                        rf"|\bESP_\w*(?:ERROR_CHECK|ON_ERROR)\w*\s*\(\s*{var}\b"
+                    )
+                    if re.search(tested, rest):
+                        return True
+                    if re.search(rf"\breturn\s+{var}\s*;", rest) and budget > 0:
+                        if checked(fname, budget - 1):
+                            return True
+                elif re.search(r"\breturn\s*$", pre) and budget > 0:
+                    if checked(fname, budget - 1):
+                        return True
+        return False
+
+    return checked(api, depth)
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
@@ -41,9 +85,9 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     ))
 
     # Check 4: spi_device_transmit error checked
-    tx_pos = find_in_code(generated_code, "spi_device_transmit")
-    post_tx = generated_code[tx_pos:tx_pos + 300] if tx_pos != -1 else ""
-    has_tx_check = "ESP_OK" in post_tx or "!= ESP_OK" in post_tx or "ret" in post_tx
+    # The call may live in a helper that returns its esp_err_t to the caller
+    # (``return spi_device_transmit(...)``); the caller's test counts.
+    has_tx_check = result_checked(generated_code, "spi_device_transmit")
     details.append(CheckDetail(
         check_name="spi_device_transmit_error_checked",
         passed=has_tx_check,

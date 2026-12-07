@@ -1,0 +1,30 @@
+"""Seeded bugs the L0/L3 checks must catch (tests/test_negatives.py)."""
+
+_TX = "    ret = spi_device_transmit(spi, &t);\n    if (ret != ESP_OK) {"
+
+NEGATIVES = [
+    {
+        "name": "transmit_result_discarded",
+        "description": "spi_device_transmit is a bare statement; its esp_err_t is never looked at",
+        "mutation": lambda code: code.replace(
+            _TX, "    spi_device_transmit(spi, &t);\n    if (0) {"
+        ),
+        "must_fail": ["spi_device_transmit_error_checked"],
+    },
+    {
+        "name": "helper_result_ignored_by_caller",
+        "description": (
+            "a helper returns spi_device_transmit's result, but the caller drops it"
+        ),
+        "mutation": lambda code: code.replace(
+            _TX,
+            "    send_frame(spi, &t);\n    if (0) {",
+        ).replace(
+            "void app_main(void)",
+            "static esp_err_t send_frame(spi_device_handle_t h,"
+            " spi_transaction_t *tr)\n{\n    return spi_device_transmit(h, tr);\n}\n\n"
+            "void app_main(void)",
+        ),
+        "must_fail": ["spi_device_transmit_error_checked"],
+    },
+]

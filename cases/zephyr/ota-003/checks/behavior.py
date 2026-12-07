@@ -4,6 +4,35 @@ from embedeval.models import CheckDetail
 from embedeval.check_utils import check_no_cross_platform_apis, check_return_after_error
 from embedeval.check_utils import scoped_contains
 from embedeval.check_utils import find_in_code
+from embedeval.check_utils import function_bodies, ordered_in_call_flow
+from embedeval.check_utils import strip_string_literals
+
+import re
+
+_SUCCESS_DONE = re.compile(r"\bdfu_target_done\s*\(\s*(?!false\b|0\s*\))[^)]*\)")
+_WRITE = re.compile(r"\bdfu_target_write\s*\(")
+
+
+def _done_true_after_writes(code: str) -> bool:
+    """dfu_target_done(true) (any non-false argument) runs after the last write.
+
+    The first ``dfu_target_done`` in the file is usually the
+    ``dfu_target_done(false)`` abort the prompt requires on init failure, so
+    "first done after last write" rejected correct code. Decided per function
+    (comments and strings ignored); when no function holds both a write and a
+    success-done, fall back to helper-aware call flow.
+    """
+    has_success = False
+    for _name, body in function_bodies(code):
+        body = strip_string_literals(body)
+        writes = [m.start() for m in _WRITE.finditer(body)]
+        dones = [m.start() for m in _SUCCESS_DONE.finditer(body)]
+        has_success = has_success or bool(dones)
+        if writes and dones:
+            return max(dones) > max(writes)
+    return has_success and ordered_in_call_flow(
+        code, ["dfu_target_write"], ["dfu_target_done"], second_anywhere_after=True
+    )
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
@@ -26,14 +55,13 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
 
     # Check 2: done() called after all writes
     # (LLM failure: omitting dfu_target_done entirely)
-    write_pos2 = generated_code.rfind("dfu_target_write")
-    done_pos = find_in_code(generated_code, "dfu_target_done")
+    done_ok = _done_true_after_writes(generated_code)
     details.append(
         CheckDetail(
             check_name="done_after_write",
-            passed=done_pos != -1 and write_pos2 != -1 and done_pos > write_pos2,
-            expected="dfu_target_done() called after all writes complete",
-            actual="correct" if (done_pos != -1 and write_pos2 != -1 and done_pos > write_pos2) else "missing or wrong order",
+            passed=done_ok,
+            expected="dfu_target_done(true) called after all writes complete",
+            actual="correct" if done_ok else "missing or wrong order",
             check_type="constraint",
         )
     )

@@ -5,12 +5,36 @@ import re
 from embedeval.check_utils import (
     check_no_cross_platform_apis,
     extract_module_init_body,
+    function_bodies,
     has_api_call,
     has_is_err_guard,
     scoped_contains,
     strip_comments,
 )
 from embedeval.models import CheckDetail
+
+
+def _probe_flow_body(code: str, probe_body: str, depth: int = 2) -> str:
+    """probe() body plus the bodies of helpers it calls (``depth`` levels).
+
+    A model that factors the CONTROL/STATUS access into a transport-agnostic
+    ``hw_init(regmap)`` helper called from probe still exercises the
+    registers in probe; a helper nobody calls does not.
+    """
+    bodies = dict(function_bodies(code))
+    reached = [probe_body]
+    frontier = [probe_body]
+    seen: set[str] = set()
+    for _ in range(depth):
+        nxt = []
+        for body in frontier:
+            for name in re.findall(r"\b(\w+)\s*\(", body):
+                if name in bodies and name not in seen:
+                    seen.add(name)
+                    nxt.append(bodies[name])
+        reached.extend(nxt)
+        frontier = nxt
+    return "\n".join(reached)
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
@@ -83,8 +107,10 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
-    # 6. regmap_write is called with CONTROL register.
-    uses_regmap_write = has_api_call(init_body, "regmap_write")
+    # 6. regmap_write is called with CONTROL register (in probe or a helper
+    # probe calls).
+    probe_flow = _probe_flow_body(generated_code, init_body) if init_body else ""
+    uses_regmap_write = has_api_call(probe_flow, "regmap_write")
     details.append(
         CheckDetail(
             check_name="regmap_write_used",
@@ -96,7 +122,7 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     )
 
     # 7. regmap_read is called for STATUS.
-    uses_regmap_read = has_api_call(init_body, "regmap_read")
+    uses_regmap_read = has_api_call(probe_flow, "regmap_read")
     details.append(
         CheckDetail(
             check_name="regmap_read_used",

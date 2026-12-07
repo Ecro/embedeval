@@ -46,6 +46,65 @@ def _timing_branches(code: str) -> list[str]:
     return bodies
 
 
+_PRIO_ARG = {"K_THREAD_DEFINE": 6, "k_thread_create": 7}
+
+
+def _call_args(code: str, open_paren: int) -> list[str]:
+    """Top-level comma-separated arguments of the call opened at ``open_paren``."""
+    depth, args, cur = 0, [], ""
+    for ch in code[open_paren:]:
+        if ch == "(":
+            depth += 1
+            if depth == 1:
+                continue
+        elif ch == ")":
+            depth -= 1
+            if depth == 0:
+                args.append(cur)
+                break
+        if ch == "," and depth == 1:
+            args.append(cur)
+            cur = ""
+        else:
+            cur += ch
+    return [a.strip() for a in args]
+
+
+def _priority_value(code: str, expr: str, depth: int = 0) -> int | None:
+    """Numeric Zephyr priority of ``expr`` (None when it cannot be resolved)."""
+    expr = expr.strip()
+    while expr.startswith("(") and expr.endswith(")"):
+        expr = expr[1:-1].strip()
+    if depth > 5 or not expr:
+        return None
+    number = re.fullmatch(r"(-?)\s*(\d+)[uUlL]*", expr)
+    if number:
+        return -int(number.group(2)) if number.group(1) else int(number.group(2))
+    if re.fullmatch(r"K_PRIO_COOP\s*\(.*\)", expr, re.DOTALL):
+        return -1
+    if re.fullmatch(r"K_HIGHEST(?:_APPLICATION)?_THREAD_PRIO", expr):
+        return -1
+    preempt = re.fullmatch(r"K_PRIO_PREEMPT\s*\((.*)\)", expr, re.DOTALL)
+    if preempt:
+        return _priority_value(code, preempt.group(1), depth + 1)
+    if re.fullmatch(r"[A-Za-z_]\w*", expr):
+        define = re.search(rf"^\s*#\s*define\s+{expr}\s+(.+?)\s*$", code, re.MULTILINE)
+        if define:
+            return _priority_value(code, define.group(1), depth + 1)
+    return None
+
+
+def _thread_priorities(code: str) -> list[int | None]:
+    """Resolved priority of every K_THREAD_DEFINE / k_thread_create."""
+    values: list[int | None] = []
+    for api, idx in _PRIO_ARG.items():
+        for match in re.finditer(rf"\b{api}\s*\(", code):
+            args = _call_args(code, match.end() - 1)
+            if len(args) > idx:
+                values.append(_priority_value(code, args[idx]))
+    return values
+
+
 def run_checks(generated_code: str) -> list[CheckDetail]:
     """Validate deadline miss detection in periodic control loop."""
     details: list[CheckDetail] = []
@@ -143,45 +202,19 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     )
 
     # Check 5: High priority thread (negative or <= 5 for Zephyr preemptive)
-    # K_THREAD_DEFINE(name, stack_size, entry, p1, p2, p3, prio, options, delay)
-    # Priority is argument 7 (index 6), so skip 6 comma-separated args first.
-    priority_match = re.search(
-        r'K_THREAD_DEFINE\s*\([^,]+,[^,]+,[^,]+,[^,]+,[^,]+,[^,]+,\s*([^,]+),',
-        generated_code,
-        re.DOTALL,
-    )
-    if not priority_match:
-        # k_thread_create(tid, stack, stack_sz, entry, p1, p2, p3, prio, ...)
-        # Priority is argument 8 (index 7).
-        priority_match = re.search(
-            r'k_thread_create\s*\([^,]+,[^,]+,[^,]+,[^,]+,[^,]+,[^,]+,[^,]+,\s*([^,]+),',
-            generated_code,
-            re.DOTALL,
-        )
-
-    has_high_prio = False
-    if priority_match:
-        prio_str = priority_match.group(1).strip()
-        # Negative values or small positive = high priority
-        try:
-            prio_val = int(prio_str)
-            has_high_prio = prio_val <= 5
-        except ValueError:
-            # It's a #define — resolve its numeric value and compare
-            define_match = re.search(
-                r'#define\s+' + re.escape(prio_str) + r'\s+(-?\d+)',
-                generated_code,
-            )
-            if define_match:
-                has_high_prio = int(define_match.group(1)) <= 5
-
+    # The priority argument of K_THREAD_DEFINE (index 6) or k_thread_create
+    # (index 7) is resolved through #defines and Zephyr's priority macros:
+    # K_PRIO_COOP(n) is always negative (cooperative, above every preemptive
+    # thread), K_PRIO_PREEMPT(n) is n. The old check resolved only a define
+    # whose body was a bare number.
+    prio_values = _thread_priorities(strip_comments(generated_code))
+    has_high_prio = any(v is not None and v <= 5 for v in prio_values)
     details.append(
         CheckDetail(
             check_name="high_priority_thread",
             passed=has_high_prio,
             expected="Control loop thread has high priority (<=5 or negative)",
-            actual="high priority" if has_high_prio
-            else "priority not verified as high",
+            actual=f"resolved priorities={prio_values}",
             check_type="constraint",
         )
     )

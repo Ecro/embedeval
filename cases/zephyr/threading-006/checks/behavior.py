@@ -3,6 +3,8 @@
 import re
 
 from embedeval.models import CheckDetail
+from embedeval.check_utils import api_called_repeatedly
+from embedeval.check_utils import blank_comments
 from embedeval.check_utils import check_no_cross_platform_apis
 from embedeval.check_utils import scoped_contains
 
@@ -69,18 +71,26 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     )
 
     # Check 3: Both threads defined
-    thread_fns = re.findall(
-        r"void\s+(\w*(?:thread|task)\w*)\s*\(",
-        generated_code,
-        re.IGNORECASE,
+    # "Two threads" means two thread instances, not two entry functions:
+    # two K_THREAD_DEFINE()s sharing one worker that takes the locks in the
+    # same global order is the cleanest deadlock-free design. Count
+    # instances: K_THREAD_DEFINE call sites plus k_thread_create call sites
+    # (a k_thread_create reached repeatedly counts as two).
+    blanked = re.sub(
+        r'"(?:[^"\\\n]|\\.)*"', lambda m: " " * len(m.group(0)), blank_comments(generated_code)
     )
-    has_two_threads = len(thread_fns) >= 2
+    defines = re.findall(r"\bK_THREAD_DEFINE\s*\(\s*(\w+)\s*,[^,]*,\s*(\w+)", blanked)
+    creates = len(re.findall(r"\bk_thread_create\s*\(", blanked))
+    if creates == 1 and api_called_repeatedly(generated_code, "k_thread_create"):
+        creates = 2
+    has_two_threads = len(defines) + creates >= 2
+    thread_fns = [entry for _tid, entry in defines]
     details.append(
         CheckDetail(
             check_name="two_thread_functions",
             passed=has_two_threads,
-            expected="At least two thread functions defined",
-            actual=f"thread functions={thread_fns}",
+            expected="At least two threads (K_THREAD_DEFINE / k_thread_create instances)",
+            actual=f"K_THREAD_DEFINE entries={thread_fns}, k_thread_create={creates}",
             check_type="exact_match",
         )
     )

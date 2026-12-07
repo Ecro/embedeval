@@ -20,8 +20,9 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
 
     stripped = strip_comments(generated_code)
 
-    # Check 1: Message struct defined
-    has_struct = bool(re.search(r'\bstruct\b[^{]*\{[^}]*uint', generated_code, re.DOTALL))
+    # Check 1: Message struct defined with at least one member (any type:
+    # int32_t, uint16_t, float...). "struct x var = {" initialisers don't match.
+    has_struct = bool(re.search(r"\bstruct\s*\w*\s*\{[^{}]*;", stripped))
     details.append(
         CheckDetail(
             check_name="message_struct_defined",
@@ -114,13 +115,17 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
-    # Check 8: No forbidden APIs inside ISR bodies
-    isr_violations = check_no_isr_forbidden(generated_code)
+    # Check 8: No blocking/allocating APIs inside ISR bodies. printk is
+    # ISR-safe in Zephyr and this prompt does not forbid printing, so it is
+    # not a violation here (isr-concurrency-010's prompt does forbid it).
+    isr_violations = [
+        v for v in check_no_isr_forbidden(generated_code) if v != "printk"
+    ]
     details.append(
         CheckDetail(
             check_name="no_forbidden_apis_in_isr",
             passed=len(isr_violations) == 0,
-            expected="No printk/k_malloc/k_mutex_lock/k_sleep inside ISR bodies",
+            expected="No k_malloc/k_mutex_lock/k_sleep/blocking calls inside ISR bodies",
             actual="clean" if not isr_violations else f"violations: {isr_violations}",
             check_type="constraint",
         )

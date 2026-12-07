@@ -5,7 +5,7 @@ import re
 from embedeval.models import CheckDetail
 from embedeval.check_utils import check_no_cross_platform_apis, check_return_after_error
 from embedeval.check_utils import scoped_contains
-from embedeval.check_utils import find_in_code
+from embedeval.check_utils import ordered_in_call_flow
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
@@ -14,14 +14,16 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
 
     # Check 1: Hash computed BEFORE dfu_target_write (the critical ordering rule)
     # (LLM failure: writing to flash first, then verifying — too late!)
-    hash_pos = find_in_code(generated_code, "psa_hash_compute")
-    write_pos = find_in_code(generated_code, "dfu_target_write")
+    # Call-flow order, not whole-file offsets: compute_hash()/verify_hash()
+    # helpers sit above main(), so file offsets passed a main() that wrote
+    # flash before calling them.
+    hash_first = ordered_in_call_flow(generated_code, ["psa_hash_compute"], ["dfu_target_write"])
     details.append(
         CheckDetail(
             check_name="hash_before_flash_write",
-            passed=hash_pos != -1 and write_pos != -1 and hash_pos < write_pos,
+            passed=hash_first,
             expected="psa_hash_compute() called BEFORE dfu_target_write()",
-            actual="correct order" if (hash_pos != -1 and write_pos != -1 and hash_pos < write_pos)
+            actual="correct order" if hash_first
                    else "WRONG ORDER or missing — writing flash before verifying hash!",
             check_type="constraint",
         )
@@ -29,14 +31,13 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
 
     # Check 2: Hash comparison present BEFORE dfu_target_write
     # (LLM failure: computing hash but not comparing before writing)
-    memcmp_pos = find_in_code(generated_code, "memcmp")
+    compare_first = ordered_in_call_flow(generated_code, ["memcmp"], ["dfu_target_write"])
     details.append(
         CheckDetail(
             check_name="hash_comparison_before_write",
-            passed=memcmp_pos != -1 and write_pos != -1 and memcmp_pos < write_pos,
+            passed=compare_first,
             expected="memcmp() hash comparison before dfu_target_write()",
-            actual="correct" if (memcmp_pos != -1 and write_pos != -1 and memcmp_pos < write_pos)
-                   else "missing or wrong order",
+            actual="correct" if compare_first else "missing or wrong order",
             check_type="constraint",
         )
     )
@@ -109,18 +110,10 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
-    # Check 7: dfu_target_done(false) on hash mismatch — rollback path
-    # (LLM failure: only happy path — no abort if hash verification fails)
-    has_done_false = scoped_contains(generated_code, 'dfu_target_done(false)', scope='code_only')
-    details.append(
-        CheckDetail(
-            check_name="dfu_done_false_on_mismatch",
-            passed=has_done_false,
-            expected="dfu_target_done(false) called on hash mismatch to abort DFU",
-            actual="present" if has_done_false else "missing (no rollback on hash failure — corrupt image written!)",
-            check_type="constraint",
-        )
-    )
+    # (Former check 7 "dfu_done_false_on_mismatch" removed: the hash is
+    # verified before dfu_target_init, so on a mismatch there is no DFU
+    # session to abort, and the prompt asks only to print and return.
+    # Writing before verification is caught by the ordering checks.)
 
     # Check 8: Hash length verified (output length matches 32 bytes for SHA-256)
     # (LLM failure: not checking that hash_len == 32 after psa_hash_compute)

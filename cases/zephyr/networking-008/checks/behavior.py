@@ -3,6 +3,29 @@
 from embedeval.models import CheckDetail
 from embedeval.check_utils import check_no_cross_platform_apis, strip_comments
 from embedeval.check_utils import scoped_contains
+from embedeval.check_utils import strip_string_literals
+
+import re
+
+
+def _connect_result_checked(code: str) -> bool:
+    """True when mqtt_connect()'s result is tested.
+
+    Accepts a direct test (``if (mqtt_connect(&c) != 0)``, ``if (mqtt_connect(&c))``)
+    or ``rc = mqtt_connect(...)`` followed by an if/while/switch on ``rc``
+    before ``rc`` is reassigned — any comparison (``< 0``, ``!= 0``, truthiness).
+    """
+    code = strip_string_literals(strip_comments(code))
+    if re.search(r"\b(?:if|while)\s*\([^;{]*\bmqtt_connect\s*\(", code):
+        return True
+    for m in re.finditer(r"\b(\w+)\s*=\s*mqtt_connect\s*\(", code):
+        var = m.group(1)
+        rest = code[m.end():]
+        reassign = re.search(rf"\b{var}\s*=[^=]", rest)
+        window = rest[: reassign.start()] if reassign else rest
+        if re.search(rf"\b(?:if|while|switch)\s*\([^;{{]*\b{var}\b", window):
+            return True
+    return False
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
@@ -83,7 +106,7 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     )
 
     # Check 6: Error handling on mqtt_connect
-    has_conn_err = scoped_contains(generated_code, '< 0', scope='code_only')
+    has_conn_err = _connect_result_checked(generated_code)
     details.append(
         CheckDetail(
             check_name="connect_error_handling",

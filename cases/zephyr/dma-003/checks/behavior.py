@@ -1,24 +1,46 @@
 """Behavioral checks for DMA circular buffer."""
 
+import re
+
 from embedeval.models import CheckDetail
 from embedeval.check_utils import check_no_cross_platform_apis
 from embedeval.check_utils import scoped_contains
-from embedeval.check_utils import find_in_code
+from embedeval.check_utils import function_bodies, strip_string_literals
+
+_CALL = re.compile(r"\b(\w+)\s*\(")
+
+
+def callback_reaches(code: str, apis: set[str], depth: int = 2) -> bool:
+    """True when a function assigned to ``.dma_callback`` calls one of ``apis``.
+
+    Calls into helpers are followed up to ``depth`` levels. Comments and
+    string literals are ignored, so ``printk("dma_reload failed")`` is no call.
+    """
+    clean = strip_string_literals(code)
+    bodies = dict(function_bodies(clean))
+    callbacks = set(re.findall(r"\bdma_callback\s*=\s*&?\s*(\w+)", clean))
+
+    def reach(name: str, budget: int, seen: frozenset[str]) -> bool:
+        for match in _CALL.finditer(bodies.get(name, "")):
+            callee = match.group(1)
+            if callee in apis:
+                return True
+            if budget > 0 and callee in bodies and callee not in seen:
+                if reach(callee, budget - 1, seen | {callee}):
+                    return True
+        return False
+
+    return any(reach(cb, depth, frozenset({cb})) for cb in callbacks)
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
     """Validate DMA circular buffer behavioral properties and domain invariants."""
     details: list[CheckDetail] = []
 
-    # Check 1: dma_reload() called inside the callback
-    # Heuristic: dma_reload appears in the same function scope as the callback signature
-    callback_pos = find_in_code(generated_code, "dma_callback")
-    reload_pos = find_in_code(generated_code, "dma_reload")
-    reload_in_callback = (
-        callback_pos != -1
-        and reload_pos != -1
-        and reload_pos > callback_pos
-    )
+    # Check 1: dma_reload() reached from the DMA completion callback.
+    # The callback is whatever function is assigned to .dma_callback (any
+    # name), and the reload may sit in a helper the callback calls.
+    reload_in_callback = callback_reaches(generated_code, {"dma_reload"})
     details.append(
         CheckDetail(
             check_name="reload_in_callback",

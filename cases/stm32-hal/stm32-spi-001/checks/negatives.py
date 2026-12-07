@@ -1,0 +1,44 @@
+"""Seeded bugs the L0/L3 checks must catch (tests/test_negatives.py)."""
+
+_FINAL_DEASSERT = (
+    "    status = HAL_SPI_Receive(&hspi1, &rx_data, 1, HAL_MAX_DELAY);\n"
+    "    SPI_CS_Deassert();\n"
+)
+_CLK = "    __HAL_RCC_SPI1_CLK_ENABLE();\n\n"
+_INIT = "    HAL_SPI_Init(&hspi1);\n"
+
+NEGATIVES = [
+    {
+        "name": "cs_left_low_after_receive",
+        "description": "CS is raised only on the error path; the successful transfer leaves it low",
+        "mutation": lambda code: code.replace(
+            _FINAL_DEASSERT,
+            "    status = HAL_SPI_Receive(&hspi1, &rx_data, 1, HAL_MAX_DELAY);\n",
+        ),
+        "must_fail": ["cs_deasserted_after_transfer"],
+    },
+    {
+        "name": "cs_high_only_at_init",
+        "description": "CS is set high once in MX_GPIO_Init and never after a transfer",
+        "mutation": lambda code: code.replace("    SPI_CS_Deassert();\n", ""),
+        "must_fail": ["cs_deasserted_after_transfer"],
+    },
+    {
+        "name": "spi_clock_never_enabled",
+        "description": "the SPI1 peripheral clock is never enabled",
+        "mutation": lambda code: code.replace(_CLK, ""),
+        "must_fail": ["spi_clock_before_init"],
+    },
+    {
+        "name": "spi_clock_after_init_behind_reset",
+        "description": (
+            "SPI1 is reset before init but its clock is enabled only after "
+            "HAL_SPI_Init (FORCE_RESET must not count as the clock enable)"
+        ),
+        "mutation": lambda code: code.replace(
+            _CLK,
+            "    __HAL_RCC_SPI1_FORCE_RESET();\n    __HAL_RCC_SPI1_RELEASE_RESET();\n\n",
+        ).replace(_INIT, _INIT + "    __HAL_RCC_SPI1_CLK_ENABLE();\n"),
+        "must_fail": ["spi_clock_before_init"],
+    },
+]

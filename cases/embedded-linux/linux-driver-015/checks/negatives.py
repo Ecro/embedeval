@@ -64,6 +64,24 @@ def _drop_regmap_read(code: str) -> str:
     )
 
 
+def _move_access_to_uncalled_helper(code: str) -> str:
+    """Move the CONTROL/STATUS access into a helper that probe never calls.
+
+    Guards the helper-indirection relaxation of regmap_write_used /
+    regmap_read_used: only helpers reachable from probe count.
+    """
+    code = _drop_regmap_read(_drop_regmap_write(code))
+    helper = (
+        "static int example_unused_hw_init(struct regmap *map)\n{\n"
+        "\tunsigned int status;\n\tint ret;\n\n"
+        "\tret = regmap_write(map, REG_CTRL, 0x1);\n\tif (ret)\n\t\treturn ret;\n"
+        "\treturn regmap_read(map, REG_STATUS, &status);\n}\n\n"
+    )
+    return code.replace(
+        "static int example_regmap_probe(", helper + "static int example_regmap_probe("
+    )
+
+
 def _swap_ptr_err_to_eio(code: str) -> str:
     return re.sub(r"return\s+PTR_ERR\s*\([^;]*\);", "return -EIO;", code)
 
@@ -77,6 +95,12 @@ def _drop_regmap_field(code: str) -> str:
 
 
 NEGATIVES = [
+    {
+        "name": "regmap_access_in_uncalled_helper",
+        "description": "CONTROL/STATUS access lives in a helper probe never calls — registers are never exercised.",
+        "mutation": _move_access_to_uncalled_helper,
+        "must_fail": ["regmap_write_used", "regmap_read_used"],
+    },
     {
         "name": "use_writel_instead_of_regmap_write",
         "description": "Use raw writel to CONTROL instead of regmap_write — breaks the abstraction, binds driver to MMIO backend.",

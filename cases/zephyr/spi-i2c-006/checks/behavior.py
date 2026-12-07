@@ -1,8 +1,35 @@
 """Behavioral checks for I2C clock stretching timeout handling."""
 
+import re
+
 from embedeval.models import CheckDetail
+from embedeval.check_utils import blank_comments
 from embedeval.check_utils import check_no_cross_platform_apis, has_output_call
 from embedeval.check_utils import scoped_contains
+
+
+def _k_forever_used(code: str) -> bool:
+    """True when K_FOREVER appears anywhere but as a K_TIMEOUT_EQ() operand."""
+    code = re.sub(
+        r'"(?:[^"\\\n]|\\.)*"', lambda m: " " * len(m.group(0)), blank_comments(code)
+    )
+    for match in re.finditer(r"\bK_FOREVER\b", code):
+        depth, pos = 0, match.start() - 1
+        while pos >= 0:
+            if code[pos] == ")":
+                depth += 1
+            elif code[pos] == "(":
+                if depth == 0:
+                    break
+                depth -= 1
+            elif code[pos] in ";{}" and depth == 0:
+                pos = -1
+                break
+            pos -= 1
+        callee = re.search(r"(\w+)\s*$", code[:pos]) if pos >= 0 else None
+        if not (callee and callee.group(1) == "K_TIMEOUT_EQ"):
+            return True
+    return False
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
@@ -27,7 +54,9 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     )
 
     # Check 2: Not using K_FOREVER for timeout (dangerous with clock stretching)
-    has_k_forever = scoped_contains(generated_code, 'K_FOREVER', scope='code_only')
+    # Every K_FOREVER counts except an operand of K_TIMEOUT_EQ(): comparing a
+    # timeout against K_FOREVER (to refuse it) is not using it as a timeout.
+    has_k_forever = _k_forever_used(generated_code)
     details.append(
         CheckDetail(
             check_name="no_k_forever_timeout",

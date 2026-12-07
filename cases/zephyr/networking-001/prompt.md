@@ -1,4 +1,5 @@
 Write a Zephyr RTOS MQTT client that connects to a broker and publishes a message.
+Target Zephyr version: 4.1 (use its MQTT API signatures).
 
 Requirements:
 1. Include zephyr/net/mqtt.h, zephyr/net/socket.h, zephyr/kernel.h

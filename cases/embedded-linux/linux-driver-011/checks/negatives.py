@@ -74,6 +74,24 @@ def _swap_order_free_irq_and_cancel(code: str) -> str:
     )
 
 
+def _disable_irq_after_cancel(code: str) -> str:
+    """Cancel first, then disable_irq — the IRQ can re-queue the worker
+    between the cancel and the disable (guards the disable_irq relaxation)."""
+    return code.replace(
+        "\tfree_irq(f->irq, f);\n\tcancel_work_sync(&f->work);",
+        "\tcancel_work_sync(&f->work);\n\tdisable_irq(f->irq);\n\tfree_irq(f->irq, f);",
+    )
+
+
+def _disable_irq_nosync_before_cancel(code: str) -> str:
+    """disable_irq_nosync does not wait for a running handler, which can
+    still queue the worker after cancel_work_sync returns."""
+    return code.replace(
+        "\tfree_irq(f->irq, f);\n\tcancel_work_sync(&f->work);",
+        "\tdisable_irq_nosync(f->irq);\n\tcancel_work_sync(&f->work);\n\tfree_irq(f->irq, f);",
+    )
+
+
 def _msleep_in_isr(code: str) -> str:
     return code.replace(
         "writel(0x1, f->regs + STATUS_REG);",
@@ -154,6 +172,20 @@ NEGATIVES = [
         "name": "cancel_work_before_free_irq",
         "description": "Cancel workers before freeing IRQ — IRQ may re-schedule the worker in the gap.",
         "mutation": _swap_order_free_irq_and_cancel,
+        "must_fail": ["free_irq_before_cancel_work"],
+        "factor_id": "E1.1",
+    },
+    {
+        "name": "disable_irq_after_cancel",
+        "description": "cancel_work_sync runs before disable_irq/free_irq — IRQ may re-schedule the worker in the gap.",
+        "mutation": _disable_irq_after_cancel,
+        "must_fail": ["free_irq_before_cancel_work"],
+        "factor_id": "E1.1",
+    },
+    {
+        "name": "disable_irq_nosync_before_cancel",
+        "description": "Only disable_irq_nosync before cancel_work_sync — a running handler can still queue the worker.",
+        "mutation": _disable_irq_nosync_before_cancel,
         "must_fail": ["free_irq_before_cancel_work"],
         "factor_id": "E1.1",
     },

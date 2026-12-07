@@ -20,6 +20,7 @@ from embedeval.check_utils import (
     scoped_contains,
     sleepable_calls_in_atomic_ctx,
     strip_comments,
+    strip_string_literals,
 )
 from embedeval.models import CheckDetail
 
@@ -177,15 +178,32 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
-    # 9. remove() calls free_irq BEFORE cancel_work_sync (otherwise an
-    # IRQ can re-arm the worker mid-cancellation). Extract order by
-    # finding each call's position within exit_body.
-    free_irq_pos = exit_body.find("free_irq")
-    cancel_pos = (
-        exit_body.find("cancel_work_sync")
-        if "cancel_work_sync" in exit_body
-        else exit_body.find("flush_work")
-    )
+    # 9. remove() stops the IRQ BEFORE cancel_work_sync (otherwise an
+    # IRQ can re-arm the worker mid-cancellation). Either free_irq or the
+    # synchronous disable_irq quiesces the line (both wait for a running
+    # handler); disable_irq_nosync only counts once synchronize_irq follows.
+    # Positions are call sites in remove() with string literals blanked.
+    exit_code = strip_string_literals(exit_body)
+
+    def _first_call(names: list[str]) -> int:
+        hits = [
+            m.start()
+            for name in names
+            for m in re.finditer(rf"\b{name}\s*\(", exit_code)
+        ]
+        return min(hits) if hits else -1
+
+    cancel_pos = _first_call(["cancel_work_sync", "flush_work"])
+    quiesce_points = []
+    sync_stop_pos = _first_call(["free_irq", "devm_free_irq", "disable_irq"])
+    if sync_stop_pos != -1:
+        quiesce_points.append(sync_stop_pos)
+    nosync_pos = _first_call(["disable_irq_nosync"])
+    if nosync_pos != -1:
+        sync = re.search(r"\bsynchronize_irq\s*\(", exit_code[nosync_pos:])
+        if sync:
+            quiesce_points.append(nosync_pos + sync.start())
+    free_irq_pos = min(quiesce_points) if quiesce_points else -1
     order_ok = (
         free_irq_pos != -1
         and cancel_pos != -1
@@ -195,11 +213,11 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         CheckDetail(
             check_name="free_irq_before_cancel_work",
             passed=order_ok,
-            expected="remove() calls free_irq before cancel_work_sync / flush_work",
+            expected="remove() stops the IRQ (free_irq / disable_irq) before cancel_work_sync / flush_work",
             actual=(
-                f"order ok: free_irq@{free_irq_pos} < cancel@{cancel_pos}"
+                f"order ok: irq_stop@{free_irq_pos} < cancel@{cancel_pos}"
                 if order_ok
-                else f"WRONG order: free_irq@{free_irq_pos}, cancel@{cancel_pos}"
+                else f"WRONG order: irq_stop@{free_irq_pos}, cancel@{cancel_pos}"
             ),
             check_type="constraint",
         )
@@ -211,7 +229,7 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     # kfree_pos == -1 and fails even though behavior is correct. Most
     # kernel driver submissions inline the cleanup in remove() so this
     # is acceptable in practice; tighten via caller tracing if needed.
-    kfree_pos = exit_body.find("kfree")
+    kfree_pos = _first_call(["kfree"])
     uaf_safe = (
         cancel_pos != -1
         and kfree_pos != -1

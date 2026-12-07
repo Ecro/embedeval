@@ -2,16 +2,19 @@
 from embedeval.models import CheckDetail
 from embedeval.check_utils import check_no_cross_platform_apis
 from embedeval.check_utils import scoped_contains
-from embedeval.check_utils import find_in_code
+from embedeval.check_utils import has_api_call, ordered_in_call_flow, strip_comments
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
     details: list[CheckDetail] = []
 
-    # Check 1: NVS initialized before WiFi (nvs_flash_init appears before esp_wifi_init)
-    nvs_pos = find_in_code(generated_code, "nvs_flash_init")
-    wifi_pos = find_in_code(generated_code, "esp_wifi_init")
-    nvs_before_wifi = nvs_pos != -1 and (wifi_pos == -1 or nvs_pos < wifi_pos)
+    # Check 1: NVS initialized before WiFi, in execution order: app_main may
+    # init NVS and then call a wifi_init_sta() helper defined above it.
+    code_nc = strip_comments(generated_code)
+    nvs_before_wifi = has_api_call(code_nc, "nvs_flash_init") and (
+        not has_api_call(code_nc, "esp_wifi_init")
+        or ordered_in_call_flow(generated_code, ["nvs_flash_init"], ["esp_wifi_init"])
+    )
     details.append(CheckDetail(
         check_name="nvs_initialized_before_wifi",
         passed=nvs_before_wifi,

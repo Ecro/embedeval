@@ -18,4 +18,20 @@ NEGATIVES = [
         "mutation": lambda code: code.replace(_MISS_BLOCK, "        (void)elapsed;\n", 1),
         "must_fail": ["deadline_miss_detected", "deadline_miss_action"],
     },
+    {
+        "name": "control_thread_low_preempt_priority",
+        "description": "the control loop runs at a low preemptive priority",
+        "mutation": lambda code: code.replace(
+            "#define CONTROL_PRIORITY   -1", "#define CONTROL_PRIORITY   K_PRIO_PREEMPT(10)"
+        ),
+        "must_fail": ["high_priority_thread"],
+    },
+    {
+        "name": "control_thread_low_numeric_priority",
+        "description": "the control loop priority macro resolves to 10",
+        "mutation": lambda code: code.replace(
+            "#define CONTROL_PRIORITY   -1", "#define CONTROL_PRIORITY   10"
+        ),
+        "must_fail": ["high_priority_thread"],
+    },
 ]

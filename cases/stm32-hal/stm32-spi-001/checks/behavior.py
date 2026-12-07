@@ -1,9 +1,96 @@
 """Behavioral checks for STM32 HAL SPI master communication application."""
 
+import re
+
 from embedeval.models import CheckDetail
+from embedeval.check_utils import blank_comments
+from embedeval.check_utils import function_bodies
+from embedeval.check_utils import ordered_in_call_flow
 from embedeval.check_utils import check_no_cross_platform_apis
 from embedeval.check_utils import scoped_contains
 from embedeval.check_utils import find_in_code
+
+
+_SPI_XFER = [
+    "HAL_SPI_Transmit",
+    "HAL_SPI_Receive",
+    "HAL_SPI_TransmitReceive",
+    "HAL_SPI_Transmit_IT",
+    "HAL_SPI_Receive_IT",
+    "HAL_SPI_TransmitReceive_IT",
+    "HAL_SPI_Transmit_DMA",
+    "HAL_SPI_Receive_DMA",
+    "HAL_SPI_TransmitReceive_DMA",
+]
+_CS_HIGH = "embedeval_cs_high_"
+_SPI_CLK = "embedeval_spi1_clk_on_"
+
+
+def _blank_noise(code: str) -> str:
+    """Blank comments and string literals, preserving offsets."""
+    code = blank_comments(code)
+    return re.sub(r'"(?:[^"\\\n]|\\.)*"', lambda m: " " * len(m.group(0)), code)
+
+
+def _mark_cs_high(code: str) -> tuple[str, list[str]]:
+    """Rename every GPIO set-high write to a marker call; return CS-high names.
+
+    Function-like macros whose body is such a write are returned as well, so
+    `CS_HIGH();` counts at its call site.
+    """
+    code = re.sub(
+        r"\bHAL_GPIO_WritePin\s*\((?=[^;]*\bGPIO_PIN_SET\b)", _CS_HIGH + "(", code
+    )
+    code = re.sub(
+        r"->\s*BSRR\s*=\s*(?![^;]*<<\s*16)", "-> BSRR = " + _CS_HIGH + "() + ", code
+    )
+    names = [_CS_HIGH]
+    for macro in re.finditer(r"^\s*#\s*define\s+(\w+)\s*\([^)]*\)(.*)$", code, re.MULTILINE):
+        if _CS_HIGH in macro.group(2):
+            names.append(macro.group(1))
+    return code, names
+
+
+def _reachers(bodies: dict[str, str], targets: set[str], depth: int = 3) -> set[str]:
+    """Names (targets plus functions) whose call reaches a target."""
+    reach = set(targets)
+    for _ in range(depth):
+        for name, body in bodies.items():
+            if name not in reach and any(
+                re.search(rf"\b{re.escape(t)}\s*\(", body) for t in reach
+            ):
+                reach.add(name)
+    return reach
+
+
+def _cs_high_after_last_transfer(code: str) -> bool:
+    marked, cs_names = _mark_cs_high(_blank_noise(code))
+    bodies = dict(function_bodies(marked))
+    spi_reach = _reachers(bodies, set(_SPI_XFER))
+    cs_reach = _reachers(bodies, set(cs_names))
+    call = re.compile(r"\b(\w+)\s*\(")
+    for name, body in bodies.items():
+        calls = [(m.start(), m.group(1)) for m in call.finditer(body) if m.group(1) != name]
+        spi_calls = [pos for pos, callee in calls if callee in spi_reach]
+        if not spi_calls:
+            continue
+        last = spi_calls[-1]
+        if any(pos > last and callee in cs_reach for pos, callee in calls):
+            return True
+    return False
+
+
+def _spi_clock_before_init(code: str) -> bool:
+    marked = re.sub(r"\b__HAL_RCC_SPI1_CLK_ENABLE\s*\(", _SPI_CLK + "(", _blank_noise(code))
+    marked = re.sub(
+        r"\bRCC\s*->\s*APB2ENR\s*\|=\s*(?=[^;]*\bRCC_APB2ENR_SPI1EN\b)",
+        "RCC->APB2ENR |= " + _SPI_CLK + "() | ",
+        marked,
+    )
+    msp = dict(function_bodies(marked)).get("HAL_SPI_MspInit", "")
+    if re.search(rf"\b{_SPI_CLK}\s*\(", msp):
+        return True
+    return ordered_in_call_flow(marked, [_SPI_CLK], ["HAL_SPI_Init"])
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
@@ -36,14 +123,13 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     )
 
     # Check 2: CS deasserted (high) after transfer
-    cs_high_pos = generated_code.rfind("GPIO_PIN_SET")
-    spi_last_pos = -1
-    for token in ["HAL_SPI_Transmit", "HAL_SPI_Receive", "HAL_SPI_TransmitReceive"]:
-        pos = generated_code.rfind(token)
-        if pos != -1 and pos > spi_last_pos:
-            spi_last_pos = pos
-
-    cs_after_tx = cs_high_pos != -1 and spi_last_pos != -1 and cs_high_pos > spi_last_pos
+    # Some function that performs (or calls a helper that performs) the SPI
+    # transfer must, after its last transfer, reach a CS-high write -- either
+    # directly or through a helper such as cs_deassert(). Whole-file rfind()
+    # failed every answer that defined the deassert helper above main(), and
+    # passed the reference only because MX_GPIO_Init (defined last) sets CS
+    # high at start-up.
+    cs_after_tx = _cs_high_after_last_transfer(generated_code)
     details.append(
         CheckDetail(
             check_name="cs_deasserted_after_transfer",
@@ -82,13 +168,11 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     )
 
     # Check 5: Clock enable before HAL_SPI_Init
-    clk_pos = -1
-    for token in ["__HAL_RCC_SPI1_CLK_ENABLE", "__HAL_RCC_SPI"]:
-        pos = find_in_code(generated_code, token)
-        if pos != -1:
-            clk_pos = pos if clk_pos == -1 else min(clk_pos, pos)
-    spi_init_pos = find_in_code(generated_code, "HAL_SPI_Init")
-    clock_before_init = clk_pos != -1 and spi_init_pos != -1 and clk_pos < spi_init_pos
+    # Either the SPI1 clock is enabled before HAL_SPI_Init() in call order,
+    # or it is enabled in HAL_SPI_MspInit(), which HAL_SPI_Init() calls (the
+    # CubeMX layout). Only the CLK_ENABLE macro (or the RCC enable bit) counts:
+    # the old `__HAL_RCC_SPI` prefix also matched __HAL_RCC_SPI1_FORCE_RESET.
+    clock_before_init = _spi_clock_before_init(generated_code)
     details.append(
         CheckDetail(
             check_name="spi_clock_before_init",

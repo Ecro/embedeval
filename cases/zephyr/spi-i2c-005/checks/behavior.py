@@ -3,9 +3,75 @@
 import re
 
 from embedeval.models import CheckDetail
+from embedeval.check_utils import blank_comments
 from embedeval.check_utils import check_no_cross_platform_apis
+from embedeval.check_utils import function_bodies
 from embedeval.check_utils import scoped_contains
 from embedeval.check_utils import find_in_code
+
+
+_OUTPUT_CALL = re.compile(r"\b(?:printk|printf|LOG_INF|LOG_WRN|LOG_ERR|LOG_DBG)\s*\(")
+
+
+def _blank_noise(code: str) -> str:
+    """Blank comments and string literals, preserving offsets."""
+    code = blank_comments(code)
+    return re.sub(r'"(?:[^"\\\n]|\\.)*"', lambda m: " " * len(m.group(0)), code)
+
+
+def _balanced(code: str, open_pos: int, open_ch: str, close_ch: str) -> int:
+    """Offset of the bracket closing the one at ``open_pos`` (or len(code))."""
+    depth = 0
+    for i in range(open_pos, len(code)):
+        if code[i] == open_ch:
+            depth += 1
+        elif code[i] == close_ch:
+            depth -= 1
+            if depth == 0:
+                return i
+    return len(code)
+
+
+def _output_args(code: str, start: int = 0, end: int | None = None) -> list[str]:
+    """Argument text of every output call between ``start`` and ``end``."""
+    args = []
+    for match in _OUTPUT_CALL.finditer(code, start, len(code) if end is None else end):
+        args.append(code[match.end() : _balanced(code, match.end() - 1, "(", ")")])
+    return args
+
+
+def _count_printed_after_scan(code: str) -> bool:
+    """True when a counter bumped in the probe loop is printed after it."""
+    for loop in re.finditer(r"\b(?:for|while)\s*\(", code):
+        header_end = _balanced(code, loop.end() - 1, "(", ")")
+        brace = header_end + 1
+        while brace < len(code) and code[brace].isspace():
+            brace += 1
+        if brace >= len(code) or code[brace] != "{":
+            continue
+        body_end = _balanced(code, brace, "{", "}")
+        body = code[brace:body_end]
+        if not re.search(r"\bi2c_(?:write|read|transfer|write_read)\s*\(", body):
+            continue
+        counters = set(re.findall(r"\b(\w+)\s*(?:\+\+|\+=\s*1\b)", body))
+        counters |= set(re.findall(r"\+\+\s*(\w+)", body))
+        for var in counters:
+            word = re.compile(rf"\b{re.escape(var)}\b")
+            if any(word.search(a) for a in _output_args(code, body_end)):
+                return True
+            # Scan helper returning the count: its caller prints the result.
+            func = None
+            for name, fbody in function_bodies(code):
+                if body in fbody:
+                    func = name
+            if func and re.search(rf"\breturn\s+{re.escape(var)}\s*;", code[body_end:]):
+                holders = set(re.findall(rf"\b(\w+)\s*=\s*{re.escape(func)}\s*\(", code))
+                for args in _output_args(code):
+                    if re.search(rf"\b{re.escape(func)}\s*\(", args) or any(
+                        re.search(rf"\b{re.escape(h)}\b", args) for h in holders
+                    ):
+                        return True
+    return False
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
@@ -90,10 +156,12 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     )
 
     # Check 5: Found device count reported
-    has_count = bool(
-        re.search(r"found|count|device", generated_code, re.IGNORECASE)
-        and scoped_contains(generated_code, 'printk', scope='code_only')
-    )
+    # A counter incremented inside the scan loop must be passed to an output
+    # call (printk/printf/LOG_*) after that loop -- or returned by the scan
+    # function and printed by its caller. The old check (any "found|count|
+    # device" text plus any printk) failed printf and passed answers that
+    # never printed the total.
+    has_count = _count_printed_after_scan(_blank_noise(generated_code))
     details.append(
         CheckDetail(
             check_name="found_count_reported",

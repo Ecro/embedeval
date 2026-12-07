@@ -77,24 +77,4 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
-    # Check 6: No printk inside ISR handler
-    # Heuristic: check if printk appears inside a function that has K_NO_WAIT
-    # This is approximated by detecting printk near k_msgq_put
-    isr_block = re.search(
-        r'(isr_handler|ISR|irq_handler)\s*\([^{]*\)\s*\{([^}]*)\}',
-        generated_code, re.IGNORECASE | re.DOTALL
-    )
-    isr_has_printk = False
-    if isr_block:
-        isr_has_printk = "printk" in isr_block.group(2)
-    details.append(
-        CheckDetail(
-            check_name="no_printk_in_isr",
-            passed=not isr_has_printk,
-            expected="No printk inside ISR handler",
-            actual="printk found in ISR" if isr_has_printk else "clean",
-            check_type="constraint",
-        )
-    )
-
     return details
