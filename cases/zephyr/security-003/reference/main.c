@@ -4,6 +4,17 @@
 
 #define RNG_BUF_SIZE 32
 
+int fill_random(uint8_t *buf, size_t len)
+{
+	psa_status_t status = psa_generate_random(buf, len);
+
+	if (status != PSA_SUCCESS) {
+		printk("psa_generate_random failed: %d\n", status);
+		return -1;
+	}
+	return 0;
+}
+
 int main(void)
 {
 	psa_status_t status;
@@ -18,9 +29,8 @@ int main(void)
 		return -1;
 	}
 
-	status = psa_generate_random(buf, sizeof(buf));
-	if (status != PSA_SUCCESS) {
-		printk("psa_generate_random failed: %d\n", status);
+	if (fill_random(buf, sizeof(buf)) != 0) {
+		printk("RNG FAILED\n");
 		return -1;
 	}
 
