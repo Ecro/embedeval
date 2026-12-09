@@ -1,7 +1,17 @@
+/ {
+	aliases {
+		sensor0 = &accel0;
+	};
+};
+
 &i2c0 {
 	status = "okay";
 	temp_sensor: bme280@76 {
 		compatible = "bosch,bme280";
 		reg = <0x76>;
+	};
+	accel0: lis2dh@18 {
+		compatible = "st,lis2dh";
+		reg = <0x18>;
 	};
 };

@@ -61,21 +61,33 @@ int main(void)
 	uint8_t data_c[DATA_SIZE] = {0xCC};
 
 	if (!device_is_ready(flash_dev)) {
-		printk("Flash device not ready\n");
-		return -1;
+		printk("WEAR WRITE FAILED: flash device not ready\n");
+		return -ENODEV;
 	}
 
 	/* Erase first sector before initial use */
 	int ret = flash_erase(flash_dev, STORAGE_OFFSET, SECTOR_SIZE);
 
 	if (ret < 0) {
-		printk("Initial erase failed: %d\n", ret);
+		printk("WEAR WRITE FAILED: initial erase: %d\n", ret);
 		return ret;
 	}
 
-	wear_write(flash_dev, data_a, sizeof(data_a));
-	wear_write(flash_dev, data_b, sizeof(data_b));
-	wear_write(flash_dev, data_c, sizeof(data_c));
+	/* wear_write() prints "WEAR WRITE FAILED" with the cause */
+	ret = wear_write(flash_dev, data_a, sizeof(data_a));
+	if (ret < 0) {
+		return ret;
+	}
+
+	ret = wear_write(flash_dev, data_b, sizeof(data_b));
+	if (ret < 0) {
+		return ret;
+	}
+
+	ret = wear_write(flash_dev, data_c, sizeof(data_c));
+	if (ret < 0) {
+		return ret;
+	}
 
 	return 0;
 }

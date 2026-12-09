@@ -97,7 +97,7 @@ static int setup_watchdog(const struct device *wdt_dev)
 static void run_recovery_mode(const struct device *wdt_dev)
 {
 	printk("*** RECOVERY MODE ***\n");
-	printk("System has rebooted %d+ times — entering safe mode\n",
+	printk("System has rebooted more than %d times — entering safe mode\n",
 	       REBOOT_THRESHOLD);
 
 	/* In recovery mode: just feed the watchdog, do minimal work */
@@ -167,7 +167,7 @@ int main(void)
 	printk("Boot count: %u (threshold: %d)\n", reboot_count, REBOOT_THRESHOLD);
 
 	/* Step 2: Check if we should enter recovery mode */
-	if (reboot_count >= REBOOT_THRESHOLD) {
+	if (reboot_count > REBOOT_THRESHOLD) {
 		/* Set up watchdog even in recovery mode */
 		ret = setup_watchdog(wdt_dev);
 		if (ret < 0) {

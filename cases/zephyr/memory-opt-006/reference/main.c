@@ -1,6 +1,8 @@
 CONFIG_THREAD_STACK_INFO=y
+CONFIG_INIT_STACKS=y
 CONFIG_STACK_SENTINEL=y
 CONFIG_STACK_USAGE=y
+CONFIG_LOG=y
 
 #include <zephyr/kernel.h>
 #include <zephyr/logging/log.h>

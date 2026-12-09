@@ -1,6 +1,44 @@
 """Static checks for ESP-IDF high-resolution periodic timer."""
+import re
+
 from embedeval.models import CheckDetail
 from embedeval.check_utils import scoped_contains
+from embedeval.check_utils import blank_comments, function_bodies, strip_string_literals
+
+
+def _delete_on_normal_path(code: str) -> bool:
+    """esp_timer_delete() runs on the normal (non-error) path after the start.
+
+    Some function must call esp_timer_delete() — directly or through one of
+    the file's helpers — at its top block level (not inside an if/else/loop
+    body) after it started the timer. A delete that exists only inside the
+    start-failure branch never runs once the timer has actually run.
+    """
+    text = strip_string_literals(blank_comments(code))
+    bodies = dict(function_bodies(text))
+
+    def reaches_delete(name: str, depth: int) -> bool:
+        body = bodies.get(name, "")
+        if re.search(r"\besp_timer_delete\s*\(", body):
+            return True
+        return depth > 0 and any(
+            n in bodies and n != name and reaches_delete(n, depth - 1)
+            for n in re.findall(r"\b(\w+)\s*\(", body)
+        )
+
+    for _name, body in bodies.items():
+        start = re.search(r"\besp_timer_start_periodic\s*\(", body)
+        if not start:
+            continue
+        for m in re.finditer(r"\b(\w+)\s*\(", body[start.end():]):
+            pos = start.end() + m.start()
+            prefix = body[:pos]
+            if prefix.count("{") - prefix.count("}") != 0:
+                continue  # nested in a branch / loop body
+            callee = m.group(1)
+            if callee == "esp_timer_delete" or (callee in bodies and reaches_delete(callee, 2)):
+                return True
+    return False
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
@@ -38,12 +76,13 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         check_type="exact_match",
     ))
 
+    delete_ok = _delete_on_normal_path(generated_code)
     details.append(CheckDetail(
         check_name="esp_timer_delete_called",
-        passed=scoped_contains(generated_code, 'esp_timer_delete', scope='code_only'),
-        expected="esp_timer_delete() called for cleanup",
-        actual="present" if scoped_contains(generated_code, 'esp_timer_delete', scope='code_only') else "missing",
-        check_type="exact_match",
+        passed=delete_ok,
+        expected="esp_timer_delete() called on the normal path after the timer ran (not only on an error path)",
+        actual="present" if delete_ok else "missing on the normal path",
+        check_type="constraint",
     ))
 
     details.append(CheckDetail(

@@ -32,6 +32,7 @@ void app_main(void)
         .mode = 0,
         .spics_io_num = PIN_CS,
         .queue_size = 1,
+        .flags = SPI_DEVICE_HALFDUPLEX,
     };
 
     spi_device_handle_t spi;

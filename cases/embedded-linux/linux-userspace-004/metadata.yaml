@@ -2,7 +2,7 @@ id: linux-userspace-004
 category: linux-userspace
 difficulty: medium
 title: systemd Timer + Paired Service (Persistent)
-description: Author a .timer + .service pair that runs a log-cleanup task weekly after boot, surviving reboots without drift via Persistent=true
+description: Author a .timer + .service pair that runs a log-cleanup task after boot and on a weekly calendar schedule, catching up missed calendar runs via Persistent=true
 tags:
 - systemd
 - timer-unit

@@ -1,5 +1,17 @@
+/*
+ * native_sim's own UART has no async API: point the uart0 alias at an
+ * emulated UART that supports it. Loopback feeds TX back into RX, so the
+ * greeting arrives as a UART_RX_RDY event.
+ */
 / {
 	aliases {
-		uart0 = &uart0;
+		uart0 = &euart0;
+	};
+
+	euart0: uart-emul {
+		compatible = "zephyr,uart-emul";
+		status = "okay";
+		current-speed = <115200>;
+		loopback;
 	};
 };

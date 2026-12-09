@@ -5,9 +5,10 @@ target.
 Scenario:
 - Script: ``/usr/bin/vendor-cleanup.sh`` (already exists, no need to
   write it).
-- Should run 15 minutes after each boot, then every 7 days thereafter.
-- If the device was powered off when a run was due, the missed run
-  should execute once the device boots up (drift-free semantics).
+- Should run 15 minutes after each boot, and also once a week on
+  systemd's ``weekly`` calendar schedule (Monday 00:00).
+- If the device was powered off when a weekly run was due, the missed
+  run should execute once the device boots up (drift-free semantics).
 - The script is a one-shot: it runs to completion and exits. It is
   NOT a long-lived daemon.
 
@@ -22,9 +23,9 @@ Requirements for the timer body:
 1. ``[Unit]`` with Description and (optional) Documentation.
 2. ``[Timer]`` with:
    - An on-boot delay matching the 15-minute requirement.
-   - A periodic re-fire interval matching the 7-day requirement.
-   - The directive that makes systemd remember the last run across
-     reboots (this is what prevents drift).
+   - A calendar schedule matching the weekly requirement.
+   - The directive that makes systemd remember the last calendar run
+     across reboots (this is what prevents drift).
    - ``Unit=`` pointing at the paired service.
 3. ``[Install]`` with WantedBy=timers.target.
 

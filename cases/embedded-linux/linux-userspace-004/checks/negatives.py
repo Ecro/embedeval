@@ -15,8 +15,14 @@ def _drop_on_boot_sec(code: str) -> str:
     return re.sub(r"^OnBootSec=.*\n", "", code, count=1, flags=re.MULTILINE)
 
 
-def _drop_on_unit_active_sec(code: str) -> str:
-    return re.sub(r"^OnUnitActiveSec=.*\n", "", code, count=1, flags=re.MULTILINE)
+def _calendar_to_monotonic(code: str) -> str:
+    """Replace the weekly calendar with a monotonic 7-day interval —
+    Persistent= is then a no-op and a missed run is never caught up."""
+    return code.replace("OnCalendar=weekly", "OnUnitActiveSec=7d")
+
+
+def _on_calendar_daily(code: str) -> str:
+    return code.replace("OnCalendar=weekly", "OnCalendar=daily")
 
 
 def _on_boot_wrong_duration(code: str) -> str:
@@ -76,7 +82,7 @@ NEGATIVES = [
     },
     {
         "name": "drop_on_boot_sec",
-        "description": "Remove OnBootSec — timer fires only on OnUnitActiveSec interval after an external trigger; may never start.",
+        "description": "Remove OnBootSec — timer fires only on the weekly calendar; the 15-minutes-after-boot run is lost.",
         "mutation": _drop_on_boot_sec,
         "must_fail": [
             "on_boot_sec_present",
@@ -86,11 +92,18 @@ NEGATIVES = [
         "factor_id": "F6.1",
     },
     {
-        "name": "drop_on_unit_active_sec",
-        "description": "Remove OnUnitActiveSec — timer fires exactly once after boot, never re-fires.",
-        "mutation": _drop_on_unit_active_sec,
-        "must_fail": ["timer_has_on_unit_active_sec", "on_unit_active_sec_7d"],
-        "factor_id": "F6.1",
+        "name": "calendar_to_monotonic",
+        "description": "OnUnitActiveSec=7d instead of OnCalendar=weekly — Persistent= only applies to calendar timers, so a run missed while powered off is never caught up.",
+        "mutation": _calendar_to_monotonic,
+        "must_fail": ["timer_has_on_calendar", "on_calendar_weekly"],
+        "factor_id": "B2.1",
+    },
+    {
+        "name": "on_calendar_daily",
+        "description": "OnCalendar=daily — runs seven times as often as the weekly schedule the prompt asks for.",
+        "mutation": _on_calendar_daily,
+        "must_fail": ["on_calendar_weekly"],
+        "factor_id": "B2.2",
     },
     {
         "name": "on_boot_wrong_duration",

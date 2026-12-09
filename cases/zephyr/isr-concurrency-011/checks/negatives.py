@@ -24,11 +24,30 @@ NEGATIVES = [
         "must_fail": ["no_forbidden_apis_in_isr"],
     },
     {
+        "name": "callback_called_directly",
+        "description": "main() calls the GPIO callback itself; no interrupt is configured",
+        "mutation": lambda code: code.replace(
+            "    ret = gpio_add_callback(gpio_dev, &drdy_cb);", "    ret = 0;"
+        )
+        .replace(
+            "    ret = gpio_pin_interrupt_configure(gpio_dev, DRDY_PIN, GPIO_INT_EDGE_RISING);",
+            "    ret = 0;",
+        )
+        .replace(
+            "        gpio_emul_input_set(gpio_dev, DRDY_PIN, 1);\n",
+            "        adc_data_ready_callback(gpio_dev, &drdy_cb, BIT(DRDY_PIN));\n",
+        ),
+        "must_fail": ["interrupt_source_configured"],
+    },
+    {
         "name": "stack_protection_only_in_comments",
         "description": "stack protection exists only as comments and a log string; "
         "the thread is created with a bare size constant",
         "mutation": lambda code: code.replace(
             "K_THREAD_STACK_SIZEOF(proc_stack),", "PROC_STACK_SIZE,"
+        ).replace(
+            "    if (k_thread_stack_space_get(k_current_get(), &unused) == 0) {",
+            "    if (0) {",
         ),
         "must_fail": ["stack_overflow_protection_configured"],
     },

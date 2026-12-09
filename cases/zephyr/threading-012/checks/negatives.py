@@ -1,6 +1,15 @@
 """Seeded bugs the L0/L3 checks must catch (tests/test_negatives.py)."""
 
-_PUT = "        k_msgq_put(&filtered_msgq, &filtered, K_NO_WAIT);\n"
+_PUT = (
+    "        if (k_msgq_put(&filtered_msgq, &filtered, K_NO_WAIT) != 0) {\n"
+    "            int32_t stale;\n"
+    "\n"
+    "            (void)k_msgq_get(&filtered_msgq, &stale, K_NO_WAIT);\n"
+    "            if (k_msgq_put(&filtered_msgq, &filtered, K_NO_WAIT) != 0) {\n"
+    "                atomic_inc(&dropped_samples);\n"
+    "            }\n"
+    "        }\n"
+)
 
 
 def _decimate(n: int):

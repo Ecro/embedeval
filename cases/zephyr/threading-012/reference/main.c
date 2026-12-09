@@ -1,5 +1,7 @@
 #include <zephyr/kernel.h>
 #include <zephyr/sys/printk.h>
+#include <zephyr/sys/atomic.h>
+#include <stdbool.h>
 
 #define SENSOR_PERIOD_MS   100
 #define OUTPUT_PERIOD_MS   1000
@@ -11,6 +13,9 @@
 
 /* Message queue: sensor thread produces, output thread consumes */
 K_MSGQ_DEFINE(filtered_msgq, sizeof(int32_t), 4, 4);
+
+/* Samples lost because the queue could not take them */
+static atomic_t dropped_samples = ATOMIC_INIT(0);
 
 /* Circular buffer for moving average */
 static int32_t samples[FILTER_LEN];
@@ -53,8 +58,17 @@ static void sensor_thread(void *p1, void *p2, void *p3)
         int32_t raw = read_sensor();
         int32_t filtered = moving_average(raw);
 
-        /* Non-blocking put: drop oldest if full */
-        k_msgq_put(&filtered_msgq, &filtered, K_NO_WAIT);
+        /* Non-blocking put; if the queue is full, discard the oldest
+         * sample so the newest one is kept.
+         */
+        if (k_msgq_put(&filtered_msgq, &filtered, K_NO_WAIT) != 0) {
+            int32_t stale;
+
+            (void)k_msgq_get(&filtered_msgq, &stale, K_NO_WAIT);
+            if (k_msgq_put(&filtered_msgq, &filtered, K_NO_WAIT) != 0) {
+                atomic_inc(&dropped_samples);
+            }
+        }
 
         k_sleep(K_MSEC(SENSOR_PERIOD_MS));
     }
@@ -68,10 +82,25 @@ static void output_thread(void *p1, void *p2, void *p3)
 
     while (1) {
         int32_t value;
+        int32_t latest = 0;
+        bool have_sample = false;
 
-        /* Collect latest filtered sample from queue */
-        if (k_msgq_get(&filtered_msgq, &value, K_NO_WAIT) == 0) {
-            printk("filtered=%d\n", value);
+        /* Drain the queue and keep only the newest filtered sample */
+        while (k_msgq_get(&filtered_msgq, &value, K_NO_WAIT) == 0) {
+            latest = value;
+            have_sample = true;
+        }
+
+        if (have_sample) {
+            printk("filtered=%d\n", latest);
+        } else {
+            printk("filtered: no data\n");
+        }
+
+        atomic_val_t dropped = atomic_clear(&dropped_samples);
+
+        if (dropped != 0) {
+            printk("warning: %ld samples dropped\n", (long)dropped);
         }
 
         k_sleep(K_SECONDS(1));

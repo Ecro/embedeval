@@ -31,7 +31,8 @@ K_THREAD_DEFINE(thread_b, 1024, thread_b_entry, NULL, NULL, NULL, 6, 0, 0);
 
 int main(void)
 {
-	k_sleep(K_MSEC(1500));
+	k_thread_join(thread_a, K_FOREVER);
+	k_thread_join(thread_b, K_FOREVER);
 	printk("Final counter: %u\n", shared_counter);
 	return 0;
 }

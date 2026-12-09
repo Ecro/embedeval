@@ -1,10 +1,44 @@
 """Behavioral checks for UART async API with DMA application."""
 
+import re
+
 from embedeval.models import CheckDetail
+from embedeval.check_utils import blank_comments, function_bodies, strip_string_literals
 from embedeval.check_utils import ordered_in_same_function
 from embedeval.check_utils import check_no_cross_platform_apis, extract_numeric
 from embedeval.check_utils import scoped_contains
 from embedeval.check_utils import find_in_code
+
+
+def _rx_rdy_branches(code: str) -> list[str]:
+    """Text of every UART_RX_RDY handler branch (switch case or if-block)."""
+    branches = []
+    for m in re.finditer(r"\bcase\s+UART_RX_RDY\s*:", code):
+        rest = code[m.end():]
+        nxt = re.search(r"\bcase\b[^:]*:|\bdefault\s*:", rest)
+        branches.append(rest[: nxt.start()] if nxt else rest)
+    for m in re.finditer(r"\bif\s*\([^)]*UART_RX_RDY[^)]*\)\s*\{", code):
+        depth, i = 1, m.end()
+        while i < len(code) and depth:
+            depth += {"{": 1, "}": -1}.get(code[i], 0)
+            i += 1
+        branches.append(code[m.end() : i])
+    return branches
+
+
+def _consumes_rx_data(code: str, text: str, depth: int = 1) -> bool:
+    """A statement reads the new bytes at ``rx.buf + rx.offset`` (not a (void) cast)."""
+    for stmt in re.split(r"[;{}]", text):
+        if re.match(r"\s*\(\s*void\s*\)", stmt):
+            continue
+        if re.search(r"(?:->|\.)buf\b", stmt) and re.search(r"(?:->|\.)offset\b", stmt):
+            return True
+    if depth > 0:
+        bodies = dict(function_bodies(code))
+        for name in set(re.findall(r"\b(\w+)\s*\(", text)):
+            if name in bodies and _consumes_rx_data(code, bodies[name], depth - 1):
+                return True
+    return False
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
@@ -20,6 +54,21 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
             expected="UART_RX_RDY event handled in callback",
             actual="present" if has_rx_rdy else "missing",
             check_type="exact_match",
+        )
+    )
+
+    # Check 1b: the RX_RDY handler copies/consumes the received bytes from
+    # evt->data.rx.buf + evt->data.rx.offset (req 4); `(void)` casts that
+    # touch the fields without reading the data do not count.
+    clean = strip_string_literals(blank_comments(generated_code))
+    rx_copied = any(_consumes_rx_data(clean, b) for b in _rx_rdy_branches(clean))
+    details.append(
+        CheckDetail(
+            check_name="rx_rdy_data_copied",
+            passed=rx_copied,
+            expected="UART_RX_RDY handler reads data at evt->data.rx.buf + evt->data.rx.offset",
+            actual="data consumed" if rx_copied else "received data never read",
+            check_type="constraint",
         )
     )
 

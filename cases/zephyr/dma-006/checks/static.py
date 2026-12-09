@@ -1,7 +1,9 @@
 """Static analysis checks for DMA with buffer alignment requirements."""
 
+import re
+
 from embedeval.models import CheckDetail
-from embedeval.check_utils import scoped_contains
+from embedeval.check_utils import scoped_contains, strip_comments
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
@@ -20,13 +22,17 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
-    # Check 2: __aligned attribute used
-    has_aligned = scoped_contains(generated_code, '__aligned', scope='code_only')
+    # Check 2: alignment attribute used (__aligned(N), __attribute__((aligned(N))),
+    # alignas/_Alignas)
+    has_aligned = any(
+        scoped_contains(generated_code, tok, scope='code_only')
+        for tok in ('__aligned', '__attribute__((aligned', 'alignas', '_Alignas')
+    ) or bool(re.search(r"__attribute__\s*\(\s*\(\s*aligned", strip_comments(generated_code)))
     details.append(
         CheckDetail(
             check_name="aligned_attribute_present",
             passed=has_aligned,
-            expected="__aligned() attribute used for buffer declarations",
+            expected="__aligned() / aligned attribute used for buffer declarations",
             actual="present" if has_aligned else "missing",
             check_type="exact_match",
         )

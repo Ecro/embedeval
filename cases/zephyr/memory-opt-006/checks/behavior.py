@@ -1,5 +1,7 @@
 """Behavioral checks for Zephyr stack overflow detection."""
 
+import re
+
 from embedeval.models import CheckDetail
 from embedeval.check_utils import check_no_cross_platform_apis, has_output_call
 from embedeval.check_utils import scoped_contains
@@ -35,7 +37,6 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     )
 
     # Check 3: Threshold comparison before emitting warning
-    import re
     has_compare = bool(re.search(r'unused\s*[<>]=?\s*\w+|remaining\s*[<>]=?\s*\w+|space\s*[<>]=?\s*\w+', generated_code))
     has_threshold_kw = "threshold" in generated_code.lower() or scoped_contains(generated_code, 'THRESHOLD', scope='code_only')
     details.append(
@@ -56,6 +57,22 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
             passed=has_config,
             expected="CONFIG_THREAD_STACK_INFO=y enables k_thread_stack_space_get",
             actual="present" if has_config else "missing Kconfig option",
+            check_type="constraint",
+        )
+    )
+
+    # Check 4b: CONFIG_INIT_STACKS enabled. kernel/thread.c builds
+    # k_thread_stack_space_get() only with INIT_STACKS && THREAD_STACK_INFO;
+    # without it the call does not link.
+    has_init_stacks = bool(
+        re.search(r"^\s*CONFIG_INIT_STACKS\s*=\s*y\b", generated_code, re.MULTILINE)
+    )
+    details.append(
+        CheckDetail(
+            check_name="config_init_stacks_enabled",
+            passed=has_init_stacks,
+            expected="CONFIG_INIT_STACKS=y (k_thread_stack_space_get needs it to link)",
+            actual="present" if has_init_stacks else "missing Kconfig option",
             check_type="constraint",
         )
     )

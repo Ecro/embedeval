@@ -1,7 +1,15 @@
 #include "stm32f4xx_hal.h"
 
+#define RX_RING_SIZE 64U
+
 UART_HandleTypeDef huart2;
 static uint8_t rx_byte;
+
+/* Received bytes queued by the RX callback, echoed from the main loop so
+ * the interrupt handler never blocks on a transmit. */
+static volatile uint8_t rx_ring[RX_RING_SIZE];
+static volatile uint16_t rx_head; /* written only by the RX callback */
+static volatile uint16_t rx_tail; /* written only by the main loop */
 
 static void SystemClock_Config(void);
 static void MX_GPIO_Init(void);
@@ -18,7 +26,13 @@ int main(void)
     HAL_UART_Receive_IT(&huart2, &rx_byte, 1);
 
     while (1) {
-        /* Receive and echo handled in callbacks */
+        /* Echo queued bytes from thread context */
+        while (rx_tail != rx_head) {
+            uint8_t c = rx_ring[rx_tail];
+
+            rx_tail = (uint16_t)((rx_tail + 1U) % RX_RING_SIZE);
+            HAL_UART_Transmit(&huart2, &c, 1, HAL_MAX_DELAY);
+        }
     }
 }
 
@@ -65,8 +79,13 @@ void USART2_IRQHandler(void)
 void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart)
 {
     if (huart->Instance == USART2) {
-        /* Echo the received byte */
-        HAL_UART_Transmit(&huart2, &rx_byte, 1, HAL_MAX_DELAY);
+        uint16_t next = (uint16_t)((rx_head + 1U) % RX_RING_SIZE);
+
+        /* Queue the byte for the main loop to echo; drop it if full */
+        if (next != rx_tail) {
+            rx_ring[rx_head] = rx_byte;
+            rx_head = next;
+        }
         /* Re-arm interrupt receive */
         HAL_UART_Receive_IT(&huart2, &rx_byte, 1);
     }

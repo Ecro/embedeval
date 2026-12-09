@@ -1,19 +1,23 @@
-"""Static analysis checks for U-Boot Environment Kconfig."""
+"""Static analysis checks for U-Boot Environment defconfig fragment."""
 
 from embedeval.models import CheckDetail
 
 
-def run_checks(generated_code: str) -> list[CheckDetail]:
-    """Validate U-Boot Kconfig structure."""
-    details: list[CheckDetail] = []
-    lines = [
+def _lines(generated_code: str) -> list[str]:
+    return [
         line.strip()
         for line in generated_code.strip().splitlines()
         if line.strip() and not line.strip().startswith("#")
     ]
 
-    # Check 1: valid Kconfig format
-    valid_format = all(
+
+def run_checks(generated_code: str) -> list[CheckDetail]:
+    """Validate U-Boot defconfig structure."""
+    details: list[CheckDetail] = []
+    lines = _lines(generated_code)
+
+    # Check 1: valid defconfig format
+    valid_format = bool(lines) and all(
         line.startswith("CONFIG_") and "=" in line for line in lines
     )
     details.append(
@@ -27,7 +31,7 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     )
 
     # Check 2: MCUboot NOT enabled (U-Boot path)
-    no_mcuboot = not any("CONFIG_BOOTLOADER_MCUBOOT=y" in l for l in lines)
+    no_mcuboot = "CONFIG_BOOTLOADER_MCUBOOT=y" not in lines
     details.append(
         CheckDetail(
             check_name="mcuboot_not_enabled",
@@ -38,27 +42,33 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
-    # Check 3: BOOT_DELAY set
-    has_boot_delay = any("CONFIG_BOOT_DELAY=" in l for l in lines)
+    # Check 3: BOOTDELAY set (U-Boot's symbol, boot/Kconfig)
+    has_boot_delay = any(line.startswith("CONFIG_BOOTDELAY=") for line in lines)
     details.append(
         CheckDetail(
-            check_name="boot_delay_set",
+            check_name="bootdelay_set",
             passed=has_boot_delay,
-            expected="CONFIG_BOOT_DELAY=<value> set",
+            expected="CONFIG_BOOTDELAY=<value> set",
             actual="present" if has_boot_delay else "missing",
             check_type="exact_match",
         )
     )
 
-    # Check 4: CMD_ENV enabled
-    has_cmd_env = any("CONFIG_CMD_ENV=y" in l for l in lines)
+    # Check 4: no symbols U-Boot does not have. Kconfig silently drops an
+    # unknown symbol from a defconfig, so the fragment would "apply" and
+    # configure nothing.
+    nonexistent = [
+        line.split("=", 1)[0]
+        for line in lines
+        if line.split("=", 1)[0] in {"CONFIG_BOOT_DELAY", "CONFIG_CMD_ENV"}
+    ]
     details.append(
         CheckDetail(
-            check_name="cmd_env_enabled",
-            passed=has_cmd_env,
-            expected="CONFIG_CMD_ENV=y",
-            actual="present" if has_cmd_env else "missing",
-            check_type="exact_match",
+            check_name="no_nonexistent_uboot_symbols",
+            passed=not nonexistent,
+            expected="No CONFIG_BOOT_DELAY / CONFIG_CMD_ENV (not U-Boot symbols)",
+            actual=f"found {nonexistent}" if nonexistent else "none",
+            check_type="constraint",
         )
     )
 

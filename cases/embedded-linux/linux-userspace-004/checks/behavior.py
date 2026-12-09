@@ -50,28 +50,34 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
-    # 2. Timer has OnUnitActiveSec for periodic re-fire.
-    on_active = systemd_unit_section_has(timer_body, "Timer", "OnUnitActiveSec")
-    on_active_ok = bool(on_active) and bool(re.match(r"^\d+", on_active.strip()))
-    on_active_7d = bool(on_active) and re.match(
-        r"^7\s*(?:d|day|days|w|week|weeks)\b|^1\s*(?:w|week|weeks)\b",
-        on_active.strip(),
+    # 2. Timer has a weekly OnCalendar= schedule. Persistent= only has an
+    # effect on OnCalendar= timers (systemd.timer(5)), so a monotonic
+    # OnUnitActiveSec= alone cannot catch up a missed run.
+    on_cal = systemd_unit_section_has(timer_body, "Timer", "OnCalendar")
+    on_cal_v = (on_cal or "").strip()
+    on_cal_weekly = bool(
+        re.fullmatch(r"weekly", on_cal_v, re.IGNORECASE)
+        or re.fullmatch(
+            r"mon(?:day)?(?:\s+\*-\*-\*)?(?:\s+0?0:00(?::00)?)?",
+            on_cal_v,
+            re.IGNORECASE,
+        )
     )
     details.append(
         CheckDetail(
-            check_name="timer_has_on_unit_active_sec",
-            passed=on_active_ok,
-            expected="OnUnitActiveSec set to a positive duration",
-            actual=f"OnUnitActiveSec={on_active!r}" if on_active else "missing",
+            check_name="timer_has_on_calendar",
+            passed=bool(on_cal_v),
+            expected="OnCalendar= set (Persistent= only applies to calendar timers)",
+            actual=f"OnCalendar={on_cal!r}" if on_cal else "missing",
             check_type="constraint",
         )
     )
     details.append(
         CheckDetail(
-            check_name="on_unit_active_sec_7d",
-            passed=bool(on_active_7d),
-            expected="OnUnitActiveSec=7d (or 1w) per prompt",
-            actual=f"OnUnitActiveSec={on_active!r}" if on_active else "missing",
+            check_name="on_calendar_weekly",
+            passed=on_cal_weekly,
+            expected="OnCalendar=weekly (or Mon *-*-* 00:00:00) per prompt",
+            actual=f"OnCalendar={on_cal!r}" if on_cal else "missing",
             check_type="constraint",
         )
     )

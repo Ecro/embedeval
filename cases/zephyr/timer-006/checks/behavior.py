@@ -149,6 +149,30 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
+    # Check 9: a relative alarm offset is not built from an absolute counter
+    # reading. Without COUNTER_ALARM_CFG_ABSOLUTE, alarm ticks are relative to
+    # the current counter value, so "initial + offset" fires ~initial ticks late.
+    code = strip_comments(generated_code)
+    read_vars = set(re.findall(r"\bcounter_get_value\s*\([^,]+,\s*&\s*(\w+)\s*\)", code))
+    tick_exprs = re.findall(r"\.\s*ticks\s*=\s*([^,;}]+)", code)
+    absolute = "COUNTER_ALARM_CFG_ABSOLUTE" in code
+    offset_from_reading = not absolute and any(
+        re.search(rf"\b{re.escape(v)}\b", expr) for expr in tick_exprs for v in read_vars
+    )
+    details.append(
+        CheckDetail(
+            check_name="relative_alarm_offset",
+            passed=not offset_from_reading,
+            expected="Relative alarm ticks are an offset, or COUNTER_ALARM_CFG_ABSOLUTE is set",
+            actual=(
+                "absolute counter reading used as a relative offset"
+                if offset_from_reading
+                else "ok"
+            ),
+            check_type="constraint",
+        )
+    )
+
     # Check: No cross-platform API contamination
     cross_plat = check_no_cross_platform_apis(generated_code, skip_platforms=["Linux_Userspace"])
     details.append(CheckDetail(

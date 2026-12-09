@@ -10,6 +10,7 @@ from embedeval.check_utils import function_bodies
 from embedeval.check_utils import ordered_in_call_flow
 from embedeval.check_utils import strip_comments
 from embedeval.check_utils import strip_string_literals
+from embedeval.check_utils import extract_function_body
 
 _BLE_HALLUCINATED_APIS = [
     "BLEDevice.connect",
@@ -214,6 +215,31 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
                 "present" if conn_cleanup_ok
                 else "missing — connection ref leaked on failed connect"
             ),
+            check_type="constraint",
+        )
+    )
+
+    # Check: the discovery callback prints the discovered *service* UUID.
+    # For a primary-service attribute, attr->uuid is the 0x2800 declaration
+    # type; the service's own UUID is in the bt_gatt_service_val that
+    # attr->user_data points to. Printing only the handle is not a UUID.
+    clean = strip_string_literals(strip_comments(generated_code))
+    disc_name = _callback_name(generated_code, "func")
+    disc_body = extract_function_body(clean, disc_name) if disc_name != "func" else None
+    if disc_body is None:
+        sig = re.search(
+            r"\b(\w+)\s*\([^)]*struct\s+bt_gatt_discover_params\s*\*[^)]*\)\s*\{", clean
+        )
+        disc_body = extract_function_body(clean, sig.group(1)) if sig else None
+    prints_uuid = disc_body is not None and "user_data" in disc_body and bool(
+        re.search(r"\bbt_uuid_to_str\s*\(|\bBT_UUID_(?:16|32|128)\s*\(", disc_body)
+    )
+    details.append(
+        CheckDetail(
+            check_name="discovery_prints_service_uuid",
+            passed=prints_uuid,
+            expected="Discovery callback converts the service UUID from attr->user_data and prints it",
+            actual="present" if prints_uuid else "missing — service UUID not printed",
             check_type="constraint",
         )
     )

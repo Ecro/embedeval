@@ -68,14 +68,18 @@ int main(void)
 	}
 
 	ret = k_sem_take(&dma_sem, K_SECONDS(1));
-	if (ret < 0) {
-		printk("DMA timed out\n");
-		return ret;
-	}
 
+	/* On error the callback does not give the semaphore, so the wait times
+	 * out: test the error flag first so the error is reported as such.
+	 */
 	if (dma_error != 0) {
 		printk("DMA error: %d\n", dma_error);
 		return dma_error;
+	}
+
+	if (ret < 0) {
+		printk("DMA timed out\n");
+		return ret;
 	}
 
 	if (memcmp(src_buf, dst_buf, TRANSFER_SIZE) == 0) {

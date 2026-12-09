@@ -1,10 +1,16 @@
 """Behavioral checks for CoAP client GET request."""
 
+import re
+
 from embedeval.models import CheckDetail
 from embedeval.check_utils import function_bodies
 from embedeval.check_utils import check_no_cross_platform_apis
 from embedeval.check_utils import scoped_contains
 from embedeval.check_utils import find_in_code
+from embedeval.check_utils import api_called_repeatedly
+from embedeval.check_utils import expand_string_defines
+from embedeval.check_utils import has_api_call
+from embedeval.check_utils import strip_comments
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
@@ -96,6 +102,37 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
             expected="zsock_close() called",
             actual="present" if has_close else "missing — socket leak",
             check_type="exact_match",
+        )
+    )
+
+    # Check: one Uri-Path option per path segment (RFC 7252 section 6.4).
+    # Appending "sensors/temp" as a single option asks the server for a
+    # resource literally named "sensors/temp" (the slash is part of the
+    # segment), not /sensors/temp. Fail any URI-path option whose value is a
+    # string literal (after #define expansion) containing '/', and require
+    # either coap_packet_set_path() (which splits the path) or more than one
+    # executed append (two literal segments, or a call in a segment loop).
+    expanded = strip_comments(expand_string_defines(generated_code))
+    slash_literal = re.search(
+        r"coap_packet_append_option\s*\([^;]*?COAP_OPTION_URI_PATH\s*,"
+        r"\s*(?:\([^()]*\)\s*)?\"[^\"]*/[^\"]*\"",
+        expanded,
+    )
+    splits_path = has_api_call(expanded, "coap_packet_set_path") or (
+        api_called_repeatedly(generated_code, "coap_packet_append_option")
+    )
+    per_segment = slash_literal is None and splits_path
+    details.append(
+        CheckDetail(
+            check_name="uri_path_one_option_per_segment",
+            passed=per_segment,
+            expected="Each path segment ('sensors', 'temp') appended as its own Uri-Path option",
+            actual=(
+                "path split into segments" if per_segment
+                else "whole path with '/' sent as one Uri-Path option"
+                if slash_literal else "path never split into segments"
+            ),
+            check_type="constraint",
         )
     )
 

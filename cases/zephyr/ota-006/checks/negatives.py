@@ -1,6 +1,10 @@
 """Seeded bugs the L0/L3 checks must catch (tests/test_negatives.py)."""
 
-_DOWNLOAD = "\tmemset(image_buf, 0xAB, IMAGE_SIZE);\n"
+_DOWNLOAD = (
+    "\tfor (size_t i = 0; i < IMAGE_SIZE; i++) {\n"
+    "\t\timage_buf[i] = (uint8_t)(i & 0xFF);\n"
+    "\t}\n"
+)
 _VERIFY_FAIL = (
     "\tif (ret < 0) {\n"
     "\t\tprintk(\"Hash verification failed — not writing to flash\\n\");\n"
@@ -23,5 +27,14 @@ NEGATIVES = [
         "mutation": lambda code: code.replace(_VERIFY_FAIL, ""),
         "should_fail": ["abort_on_hash_mismatch"],
         "bug_description": "abort_on_hash_mismatch matches the word 'mismatch' anywhere, so it cannot see this",
+    },
+    {
+        "name": "placeholder_expected_hash",
+        "description": (
+            "expected_hash holds a placeholder instead of the SHA-256 the prompt "
+            "gives, so verification always fails and the image is never written"
+        ),
+        "mutation": lambda code: code.replace("0xc8, 0xf5, 0xd0, 0x34", "0xde, 0xad, 0xbe, 0xef"),
+        "must_fail": ["expected_hash_matches_image"],
     },
 ]

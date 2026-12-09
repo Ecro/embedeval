@@ -47,6 +47,8 @@ static long my_ioctl(struct file *file, unsigned int cmd, unsigned long arg)
 		if (copy_from_user(&karg, (struct ioctl_arg __user *)arg,
 				   sizeof(karg)))
 			return -EFAULT;
+		/* User data is untrusted: terminate the label before %s */
+		karg.label[sizeof(karg.label) - 1] = '\0';
 		stored_arg = karg;
 		pr_info("%s: set value=%d label=%s\n", DEVICE_NAME,
 			karg.value, karg.label);

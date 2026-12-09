@@ -1,11 +1,15 @@
 """Static checks for linux-userspace-004 (systemd timer + service pair)."""
 
-from embedeval.check_utils import scoped_contains
+from embedeval.check_utils import scoped_contains, strip_systemd_comments
 from embedeval.models import CheckDetail
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
     details: list[CheckDetail] = []
+    # Directives are matched outside ``#`` comments (a comment that says
+    # "Persistent= only works with OnCalendar=" is not the directive); the
+    # delimiter is itself a comment line, so it is matched on the raw text.
+    body = strip_systemd_comments(generated_code)
     for tok, name in [
         ("[Timer]", "timer_section_header"),
         ("[Service]", "service_section_header"),
@@ -16,7 +20,8 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         ("ExecStart=", "exec_start_present"),
         ("# === vendor-cleanup.service ===", "delimiter_present"),
     ]:
-        p = scoped_contains(generated_code, tok, scope="raw")
+        text = generated_code if tok.startswith("#") else body
+        p = scoped_contains(text, tok, scope="raw")
         details.append(
             CheckDetail(
                 check_name=name,

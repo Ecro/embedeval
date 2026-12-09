@@ -4,6 +4,51 @@ from embedeval.models import CheckDetail
 from embedeval.check_utils import check_no_cross_platform_apis
 from embedeval.check_utils import scoped_contains
 from embedeval.check_utils import find_in_code
+from embedeval.check_utils import ordered_in_call_flow
+from embedeval.check_utils import strip_comments
+
+import re
+
+
+def _eval_int_expr(expr: str, code: str, depth: int = 3) -> int | None:
+    """Evaluate a small integer constant expression (digits, macros, + - * / ())."""
+    expr = re.sub(r"\b(\d+)[uUlL]+\b", r"\1", expr.strip())
+
+    def _sub(m: "re.Match[str]") -> str:
+        val = _constant_value(code, m.group(0), depth - 1) if depth > 0 else None
+        if val is None:
+            raise ValueError(m.group(0))
+        return str(val)
+
+    try:
+        expr = re.sub(r"\b[A-Za-z_]\w*\b", _sub, expr)
+    except ValueError:
+        return None
+    if not re.fullmatch(r"[\d\s+\-*/()]+", expr):
+        return None
+    try:
+        return int(eval(expr.replace("/", "//"), {"__builtins__": {}}))  # noqa: S307
+    except Exception:
+        return None
+
+
+def _constant_value(code: str, name: str, depth: int = 3) -> int | None:
+    """Value of ``#define name expr`` or ``const <int type> name = expr;``."""
+    m = re.search(rf"^\s*#define\s+{re.escape(name)}\s+([^\n]+)", code, re.MULTILINE)
+    if not m:
+        m = re.search(rf"\bconst\s+[\w\s]*\b{re.escape(name)}\s*=\s*([^;]+);", code)
+    return _eval_int_expr(m.group(1), code, depth) if m else None
+
+
+def _confirm_timeout_ms(code: str) -> int | None:
+    """CONFIRM_TIMEOUT_MS (the prompt's name), else the value added to
+    k_uptime_get() for the deadline."""
+    code = strip_comments(code)
+    val = _constant_value(code, "CONFIRM_TIMEOUT_MS")
+    if val is not None:
+        return val
+    m = re.search(r"k_uptime_get\s*\(\s*\)\s*\+\s*([^;]+);", code)
+    return _eval_int_expr(m.group(1), code) if m else None
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
@@ -42,39 +87,35 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
-    # Check 3: Timeout value is reasonable (between 5s and 300s encoded as ms)
+    # Check 3: Timeout value is reasonable (5000..300000 ms).
     # (LLM failure: setting 0ms or negative timeout that fires immediately)
-    reasonable_timeout = False
-    for candidate in ["60000", "30000", "120000", "CONFIRM_TIMEOUT_MS", "timeout"]:
-        if candidate in generated_code:
-            reasonable_timeout = True
-            break
-    # Also reject obvious zero-timeout
-    has_zero_timeout = (
-        scoped_contains(generated_code, 'CONFIRM_TIMEOUT_MS 0', scope='code_only')
-        or scoped_contains(generated_code, 'TIMEOUT_MS 0', scope='code_only')
-    )
+    # The value is resolved, not matched as text: "#define CONFIRM_TIMEOUT_MS  0"
+    # (two spaces) or "(60 * 1000)" must be judged by what they evaluate to.
+    timeout_ms = _confirm_timeout_ms(generated_code)
+    reasonable_timeout = timeout_ms is not None and 5000 <= timeout_ms <= 300000
     details.append(
         CheckDetail(
             check_name="reasonable_timeout_value",
-            passed=reasonable_timeout and not has_zero_timeout,
-            expected="Timeout value is reasonable (5000–300000 ms range or named constant)",
-            actual="reasonable" if (reasonable_timeout and not has_zero_timeout)
-                   else "missing or zero timeout (never waits for confirmation!)",
+            passed=reasonable_timeout,
+            expected="Confirm timeout resolves to 5000–300000 ms",
+            actual=f"{timeout_ms} ms" if timeout_ms is not None else "timeout constant not found",
             check_type="constraint",
         )
     )
 
-    # Check 4: self_test called before boot_write_img_confirmed
-    # (LLM failure: confirming immediately on boot without any self-test)
-    self_test_pos = find_in_code(generated_code, "self_test")
-    write_pos = find_in_code(generated_code, "boot_write_img_confirmed")
+    # Check 4: self_test() runs before boot_write_img_confirmed()
+    # (LLM failure: confirming immediately on boot without any self-test).
+    # Call flow, not text offsets: the self_test() definition sits above
+    # main and would otherwise satisfy "before" on its own.
+    self_test_first = ordered_in_call_flow(
+        generated_code, ["self_test"], ["boot_write_img_confirmed"]
+    )
     details.append(
         CheckDetail(
             check_name="self_test_before_confirm",
-            passed=self_test_pos != -1 and write_pos != -1 and self_test_pos < write_pos,
+            passed=self_test_first,
             expected="self_test() called before boot_write_img_confirmed()",
-            actual="correct" if (self_test_pos != -1 and write_pos != -1 and self_test_pos < write_pos)
+            actual="correct" if self_test_first
                    else "missing self-test or confirming before testing!",
             check_type="constraint",
         )

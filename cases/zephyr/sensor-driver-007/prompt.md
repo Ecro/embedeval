@@ -5,6 +5,8 @@ Requirements:
 2. Use DT_ALIAS(sensor0) / DEVICE_DT_GET to get the sensor device
 3. Define:
    - FIFO_MAX_DEPTH 32  (maximum number of samples the FIFO can hold)
+   - SENSOR_ATTR_FIFO_WATERMARK as the driver-private attribute SENSOR_ATTR_PRIV_START
+     (Zephyr 4.1's enum sensor_attribute has no generic FIFO-watermark attribute)
    - struct sensor_sample { struct sensor_value x, y, z; }
 4. Implement static int read_fifo_watermark(const struct device *dev, int32_t *count):
    - Use sensor_attr_get(dev, SENSOR_CHAN_ACCEL_XYZ, SENSOR_ATTR_FIFO_WATERMARK, &attr)

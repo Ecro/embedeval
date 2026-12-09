@@ -18,7 +18,12 @@ static uint8_t discover_cb(struct bt_conn *conn,
 		return BT_GATT_ITER_STOP;
 	}
 
-	printk("GATT service discovered at handle %u\n", attr->handle);
+	const struct bt_gatt_service_val *svc = attr->user_data;
+	char uuid_str[BT_UUID_STR_LEN];
+
+	bt_uuid_to_str(svc->uuid, uuid_str, sizeof(uuid_str));
+	printk("GATT service discovered: UUID %s (handle %u)\n", uuid_str,
+	       attr->handle);
 	return BT_GATT_ITER_CONTINUE;
 }
 

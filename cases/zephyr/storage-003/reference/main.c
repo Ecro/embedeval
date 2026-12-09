@@ -1,6 +1,7 @@
 #include <zephyr/kernel.h>
 #include <zephyr/fs/fs.h>
 #include <zephyr/fs/littlefs.h>
+#include <string.h>
 
 FS_LITTLEFS_DECLARE_DEFAULT_CONFIG(storage);
 
@@ -33,10 +34,10 @@ int main(void)
 	}
 
 	bytes = fs_write(&file, write_buf, strlen(write_buf));
-	if (bytes < 0) {
+	if (bytes != (ssize_t)strlen(write_buf)) {
 		printk("fs_write failed: %d\n", (int)bytes);
 		fs_close(&file);
-		return (int)bytes;
+		return bytes < 0 ? (int)bytes : -EIO;
 	}
 
 	ret = fs_seek(&file, 0, FS_SEEK_SET);

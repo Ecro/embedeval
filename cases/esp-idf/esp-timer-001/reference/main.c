@@ -17,8 +17,12 @@ static void periodic_timer_callback(void *arg)
     ESP_LOGI(TAG, "Timer fired: count = %d", s_count);
 
     if (s_count >= MAX_COUNT) {
-        esp_timer_stop(s_timer);
-        ESP_LOGI(TAG, "Timer stopped after %d iterations", MAX_COUNT);
+        esp_err_t err = esp_timer_stop(s_timer);
+        if (err != ESP_OK) {
+            ESP_LOGE(TAG, "esp_timer_stop failed: %s", esp_err_to_name(err));
+        } else {
+            ESP_LOGI(TAG, "Timer stopped after %d iterations", MAX_COUNT);
+        }
     }
 }
 

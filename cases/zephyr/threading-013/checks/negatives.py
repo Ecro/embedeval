@@ -3,7 +3,7 @@
 _DATA = (
     "        shared_region.sensor_value = 100u + i * 10u;\n"
     "        shared_region.sequence = i;\n"
-    "        compiler_barrier();\n"
+    "        barrier_dmem_fence_full();\n"
     "        shared_region.flag = 1;\n"
 )
 
@@ -16,7 +16,7 @@ NEGATIVES = [
         "mutation": lambda code: code.replace(
             _DATA,
             "        shared_region.flag = 1;\n"
-            "        compiler_barrier();\n"
+            "        barrier_dmem_fence_full();\n"
             "        shared_region.sensor_value = 100u + i * 10u;\n"
             "        shared_region.sequence = i;\n",
             1,

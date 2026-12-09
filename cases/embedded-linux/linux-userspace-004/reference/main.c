@@ -3,7 +3,7 @@ Description=Vendor log cleanup timer
 
 [Timer]
 OnBootSec=15min
-OnUnitActiveSec=7d
+OnCalendar=weekly
 Persistent=true
 Unit=vendor-cleanup.service
 

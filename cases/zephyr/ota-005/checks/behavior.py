@@ -1,9 +1,55 @@
 """Behavioral checks for full OTA flow with rollback safety."""
 
+import re
+
 from embedeval.models import CheckDetail
 from embedeval.check_utils import check_no_cross_platform_apis
 from embedeval.check_utils import scoped_contains
 from embedeval.check_utils import find_in_code
+from embedeval.check_utils import blank_comments
+from embedeval.check_utils import function_bodies
+from embedeval.check_utils import strip_string_literals
+
+
+def _idle_handler_text(code: str) -> str | None:
+    """Code the state machine runs while in OTA_IDLE, helpers included.
+
+    Covers ``case OTA_IDLE:`` (up to the next case label / default) and
+    ``if (... == OTA_IDLE) {...}``; calls into the file's own helpers are
+    followed two levels deep. None when no IDLE handler is recognisable.
+    """
+    text = strip_string_literals(blank_comments(code))
+    bodies = dict(function_bodies(text))
+    parts = []
+    for m in re.finditer(r"\bcase\s+OTA_IDLE\s*:", text):
+        nxt = re.compile(r"\bcase\s+\w+\s*:|\bdefault\s*:").search(text, m.end())
+        parts.append(text[m.end(): nxt.start() if nxt else len(text)])
+    for m in re.finditer(r"\bif\s*\([^{;]*==\s*OTA_IDLE\s*\)\s*\{", text):
+        depth, i = 1, m.end()
+        while i < len(text) and depth:
+            depth += {"{": 1, "}": -1}.get(text[i], 0)
+            i += 1
+        parts.append(text[m.end():i])
+    if not parts:
+        return None
+    seen: set[str] = set()
+    frontier = "\n".join(parts)
+    out = frontier
+    for _ in range(2):
+        called = [n for n in re.findall(r"\b(\w+)\s*\(", frontier) if n in bodies and n not in seen]
+        seen.update(called)
+        frontier = "\n".join(bodies[n] for n in called)
+        out += "\n" + frontier
+    return out
+
+
+def _confirm_function_body(code: str) -> str | None:
+    """Body of the function that calls boot_write_img_confirmed()."""
+    text = strip_string_literals(blank_comments(code))
+    for _name, body in function_bodies(text):
+        if re.search(r"\bboot_write_img_confirmed\s*\(", body):
+            return body
+    return None
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
@@ -169,6 +215,55 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         actual="rollback present" if has_rollback else "no rollback on error",
         check_type="constraint",
     ))
+
+    # Check 11: a failed confirmation must not lead to a new download.
+    # The prompt sends every failure back to OTA_IDLE. While the image is
+    # still unconfirmed (self-test failed / confirm timed out), the other slot
+    # holds the previous good image MCUboot reverts to; starting a download
+    # from IDLE then overwrites the rollback image. Downloads started from
+    # IDLE must therefore be gated on boot_is_img_confirmed() (or the confirm
+    # step must reboot into the rollback instead of returning to IDLE).
+    idle = _idle_handler_text(generated_code)
+    confirm_body = _confirm_function_body(generated_code) or ""
+    confirm_reboots = bool(re.search(r"\bsys_reboot\s*\(", confirm_body))
+    idle_downloads = idle is not None and bool(
+        re.search(r"\bOTA_DOWNLOADING\b|\b(?:ota_do_download|dfu_target_init)\s*\(", idle)
+    )
+    idle_gated = idle is not None and "boot_is_img_confirmed" in idle
+    no_redownload = not idle_downloads or idle_gated or confirm_reboots
+    details.append(
+        CheckDetail(
+            check_name="no_redownload_while_unconfirmed",
+            passed=no_redownload,
+            expected="IDLE starts a new download only when boot_is_img_confirmed() is true",
+            actual=(
+                "download from IDLE gated on confirmed image" if no_redownload
+                else "IDLE re-downloads after a failed confirmation (overwrites the rollback image)"
+            ),
+            check_type="constraint",
+        )
+    )
+
+    # Check 12: once the 30 s confirm window has expired the image must stay
+    # unconfirmed. Re-entering CONFIRMING from IDLE restarts a per-call
+    # deadline, so a later self-test pass confirms the image after all.
+    idle_reconfirms = idle is not None and bool(
+        re.search(r"\bOTA_CONFIRMING\b|\bota_do_confirm\s*\(", idle)
+    )
+    window_restarts = bool(re.search(r"=\s*k_uptime_get\s*\(", confirm_body))
+    no_reconfirm = not (idle_reconfirms and window_restarts)
+    details.append(
+        CheckDetail(
+            check_name="no_confirm_retry_after_timeout",
+            passed=no_reconfirm,
+            expected="After a confirm failure/timeout, IDLE does not re-enter CONFIRMING with a fresh window",
+            actual=(
+                "confirm window not restarted" if no_reconfirm
+                else "IDLE re-enters CONFIRMING and restarts the 30 s window — late confirmation possible"
+            ),
+            check_type="constraint",
+        )
+    )
 
     # Check: No cross-platform API contamination
     cross_plat = check_no_cross_platform_apis(generated_code, skip_platforms=["Linux_Userspace"])

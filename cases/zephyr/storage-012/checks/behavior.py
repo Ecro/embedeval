@@ -3,11 +3,112 @@
 import re
 
 from embedeval.check_utils import (
+    blank_comments,
     check_no_cross_platform_apis,
+    function_bodies,
     has_api_call,
+    resolve_define,
     strip_comments,
 )
 from embedeval.models import CheckDetail
+
+
+_PERSIST_APIS = {"nvs_write", "settings_save_one", "settings_save", "settings_runtime_set"}
+
+
+def _blank_noise(code: str) -> str:
+    """Blank comments and string-literal contents, keeping offsets."""
+    code = blank_comments(code)
+    return re.sub(r'"(?:[^"\\\n]|\\.)*"', lambda m: re.sub(r"[^\n]", " ", m.group(0)), code)
+
+
+def _paren_end(code: str, open_paren: int) -> int:
+    depth = 0
+    for i in range(open_paren, len(code)):
+        depth += {"(": 1, ")": -1}.get(code[i], 0)
+        if depth == 0:
+            return i
+    return len(code)
+
+
+def _brace_end(code: str, open_brace: int) -> int:
+    depth = 0
+    for i in range(open_brace, len(code)):
+        depth += {"{": 1, "}": -1}.get(code[i], 0)
+        if depth == 0:
+            return i
+    return len(code)
+
+
+def _reaches(body: str, bodies: dict[str, str], depth: int = 3, seen: frozenset = frozenset()) -> bool:
+    """True when ``body`` calls a persist API directly or through helpers."""
+    for match in re.finditer(r"\b(\w+)\s*\(", body):
+        name = match.group(1)
+        if name in _PERSIST_APIS:
+            return True
+        if depth > 0 and name in bodies and name not in seen:
+            if _reaches(bodies[name], bodies, depth - 1, seen | {name}):
+                return True
+    return False
+
+
+def _const(code: str, token: str) -> int | None:
+    token = token.strip().strip("()").strip()
+    literal = re.fullmatch(r"(\d+)[uUlL]*", token)
+    if literal:
+        return int(literal.group(1))
+    return resolve_define(code, token) if re.fullmatch(r"[A-Za-z_]\w*", token) else None
+
+
+def _counter_bound(code: str, cond: str, region: str) -> bool:
+    """``cond`` compares a counter that ``region`` steps (++/--/+=/-=) with a
+    constant, unless a constant-only conjunct (``MAX > 0`` with MAX 0)
+    disables it."""
+    for conj in re.split(r"&&", cond):
+        m = re.fullmatch(r"\s*\(?\s*(\w+)\s*(>|>=|!=)\s*(\w+)\s*\)?\s*", conj)
+        if m and _const(code, m.group(1)) is not None and _const(code, m.group(3)) is not None:
+            a, b = _const(code, m.group(1)), _const(code, m.group(3))
+            if not {">": a > b, ">=": a >= b, "!=": a != b}[m.group(2)]:
+                return False
+    for m in re.finditer(r"(\+\+|--)?\s*\b(\w+)\b\s*(\+\+|--)?\s*(<=|<|>=|>|==|!=)\s*(\w+)", cond):
+        var, rhs = m.group(2), m.group(5)
+        if _const(code, var) is not None or _const(code, rhs) is None:
+            continue
+        stepped = m.group(1) or m.group(3) or re.search(
+            rf"(\+\+|--)\s*\b{var}\b|\b{var}\s*(\+\+|--|\+=|-=)", region
+        )
+        if stepped:
+            return True
+    return False
+
+
+def _persist_loops(code: str) -> list[tuple[bool, str]]:
+    """``(unbounded, header)`` for each for/while loop whose body persists."""
+    blanked = _blank_noise(code)
+    bodies = dict(function_bodies(blanked))
+    loops: list[tuple[bool, str]] = []
+    for match in re.finditer(r"\b(for|while)\s*\(", blanked):
+        close = _paren_end(blanked, match.end() - 1)
+        header = blanked[match.end() : close]
+        brace = re.match(r"\s*\{", blanked[close + 1 :])
+        if not brace:
+            continue
+        open_brace = close + 1 + brace.end() - 1
+        body = blanked[open_brace : _brace_end(blanked, open_brace) + 1]
+        if not _reaches(body, bodies):
+            continue
+        cond = header.split(";")[1] if match.group(1) == "for" and header.count(";") == 2 else header
+        bounded = _counter_bound(blanked, cond, header + body)
+        for guard in re.finditer(r"\bif\s*\(", body):
+            gclose = _paren_end(body, guard.end() - 1)
+            after = body[gclose + 1 :]
+            stmt = after[: _brace_end(after, after.index("{")) + 1] if after.lstrip().startswith("{") else after.split(";")[0]
+            if re.search(r"\b(break|return)\b", stmt) and _counter_bound(
+                blanked, body[guard.end() : gclose], body
+            ):
+                bounded = True
+        loops.append((not bounded, " ".join(header.split())))
+    return loops
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
@@ -212,7 +313,27 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
-    # Check 8: Cross-platform contamination
+    # Check 8: The logging loop runs indefinitely ("operate reliably for
+    # years"): a loop that persists samples must not stop after a fixed
+    # number of cycles (a counter-bounded header, or a break/return guarded by
+    # a counter limit). Loops that stop on errors only are not judged here.
+    loops = _persist_loops(generated_code)
+    runs_forever = not loops or any(unbounded for unbounded, _ in loops)
+    details.append(
+        CheckDetail(
+            check_name="logging_loop_unbounded",
+            passed=runs_forever,
+            expected="Sampling/persist loop runs indefinitely (no fixed cycle limit)",
+            actual=(
+                "unbounded loop"
+                if runs_forever
+                else f"loop stops after a fixed count: {[h for _, h in loops]}"
+            ),
+            check_type="constraint",
+        )
+    )
+
+    # Check 9: Cross-platform contamination
     cross_plat = check_no_cross_platform_apis(
         generated_code, skip_platforms=["Linux_Userspace"]
     )

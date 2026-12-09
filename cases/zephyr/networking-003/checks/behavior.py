@@ -4,7 +4,7 @@ import re
 
 from embedeval.models import CheckDetail
 from embedeval.check_utils import check_no_cross_platform_apis
-from embedeval.check_utils import scoped_contains
+from embedeval.check_utils import scoped_contains, strip_comments
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
@@ -124,6 +124,25 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
             passed=has_close_in_retry or has_close_on_fail,
             expected="Socket closed on failure path (recreate per retry or cleanup after all retries fail)",
             actual="present" if (has_close_in_retry or has_close_on_fail) else "missing — socket leaked on failure",
+            check_type="constraint",
+        )
+    )
+
+    # Check 8: the prompt asks to check errno for ECONNREFUSED on a failed
+    # connect. Printing errno is not checking it: require a comparison or a
+    # switch case on ECONNREFUSED in code (comments and strings excluded).
+    code_no_comments = strip_comments(generated_code)
+    checks_refused = bool(re.search(
+        r"(?:==|!=)\s*ECONNREFUSED\b|\bECONNREFUSED\s*(?:==|!=)"
+        r"|\bcase\s+ECONNREFUSED\s*:",
+        code_no_comments,
+    ))
+    details.append(
+        CheckDetail(
+            check_name="econnrefused_checked",
+            passed=checks_refused,
+            expected="errno compared against ECONNREFUSED after a failed zsock_connect()",
+            actual="present" if checks_refused else "missing — errno never checked for ECONNREFUSED",
             check_type="constraint",
         )
     )

@@ -1,5 +1,6 @@
 #include <zephyr/kernel.h>
 #include <zephyr/sys/printk.h>
+#include <zephyr/sys/barrier.h>
 
 #define PRODUCER_STACK_SIZE 1024
 #define CONSUMER_STACK_SIZE 1024
@@ -13,8 +14,8 @@
  * cache line splits and satisfying DMA alignment requirements.
  */
 struct shared_ipc {
-    uint32_t sensor_value;
-    uint32_t sequence;
+    volatile uint32_t sensor_value;
+    volatile uint32_t sequence;
     volatile int flag; /* volatile: compiler must not cache this in a register */
 } __aligned(4);
 
@@ -31,14 +32,16 @@ static void producer_thread(void *p1, void *p2, void *p3)
         while (shared_region.flag != 0) {
             k_yield();
         }
+        /* Order the flag read above before the data writes below */
+        barrier_dmem_fence_full();
 
         /* Write data fields BEFORE setting the flag.
-         * compiler_barrier() prevents the compiler from reordering the
-         * flag assignment ahead of the data writes.
+         * The full data memory fence keeps both the compiler and the CPU
+         * from making the flag visible ahead of the data writes.
          */
         shared_region.sensor_value = 100u + i * 10u;
         shared_region.sequence = i;
-        compiler_barrier();
+        barrier_dmem_fence_full();
         shared_region.flag = 1;
 
         printk("[producer] wrote sample %u: value=%u\n",
@@ -65,9 +68,15 @@ static void consumer_thread(void *p1, void *p2, void *p3)
             continue;
         }
 
+        /* Order the flag read above before the data reads below */
+        barrier_dmem_fence_full();
+
         /* Read data while flag is still set (data is stable) */
         uint32_t value = shared_region.sensor_value;
         uint32_t seq   = shared_region.sequence;
+
+        /* Finish the data reads before handing the buffer back */
+        barrier_dmem_fence_full();
 
         /* Acknowledge consumption: clear flag so producer can write again */
         shared_region.flag = 0;

@@ -3,9 +3,27 @@
 #include <zephyr/drivers/i2c.h>
 #include <errno.h>
 
-#define SENSOR_ADDR   0x48
-#define READ_TIMEOUT  K_MSEC(100)
-#define MAX_RETRIES   3
+#define SENSOR_ADDR     0x48
+#define READ_DEADLINE   K_MSEC(100)
+#define RETRY_DELAY_MS  10
+
+/* i2c_read() has no timeout parameter: bound the retries by a deadline. */
+static int read_sensor(const struct device *dev, uint8_t *buf, size_t len)
+{
+	k_timepoint_t deadline = sys_timepoint_calc(READ_DEADLINE);
+	int ret;
+
+	while (!sys_timepoint_expired(deadline)) {
+		ret = i2c_read(dev, buf, len, SENSOR_ADDR);
+		if (ret == 0) {
+			return 0;
+		}
+		printk("I2C read failed: %d, retrying\n", ret);
+		k_msleep(RETRY_DELAY_MS);
+	}
+
+	return -ETIMEDOUT;
+}
 
 int main(void)
 {
@@ -18,24 +36,12 @@ int main(void)
 		return -ENODEV;
 	}
 
-	for (int attempt = 0; attempt < MAX_RETRIES; attempt++) {
-		ret = i2c_read(i2c_dev, buf, sizeof(buf), SENSOR_ADDR);
-		if (ret == 0) {
-			printk("Sensor data: 0x%02x 0x%02x\n", buf[0], buf[1]);
-			return 0;
-		}
-
-		if (ret == -ETIMEDOUT) {
-			printk("I2C read timed out (attempt %d/%d)\n",
-			       attempt + 1, MAX_RETRIES);
-			k_sleep(K_MSEC(10));
-		} else {
-			printk("I2C read error: %d\n", ret);
-			return ret;
-		}
+	ret = read_sensor(i2c_dev, buf, sizeof(buf));
+	if (ret < 0) {
+		printk("I2C read error: %d (clock stretching timeout)\n", ret);
+		return ret;
 	}
 
-	printk("I2C read failed after %d attempts: clock stretching timeout\n",
-	       MAX_RETRIES);
-	return -ETIMEDOUT;
+	printk("Sensor data: 0x%02x 0x%02x\n", buf[0], buf[1]);
+	return 0;
 }

@@ -1,7 +1,7 @@
 #include <zephyr/kernel.h>
 #include <zephyr/net/tls_credentials.h>
 
-#define TLS_SEC_TAG 42
+static const sec_tag_t TLS_SEC_TAG = 42;
 
 /* Placeholder PEM buffers — in production these come from secure storage */
 static const char ca_cert[] =

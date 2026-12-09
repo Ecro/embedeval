@@ -7,6 +7,7 @@ from embedeval.check_utils import (
     check_no_isr_forbidden,
     extract_numeric,
     find_isr_bodies,
+    function_bodies,
     has_sleep_call,
     scoped_contains,
     strip_comments,
@@ -131,7 +132,28 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
-    # Check 9: No cross-platform API contamination
+    # Check 9: The ISR must not purge the queue. On a full queue,
+    # k_msgq_purge() throws away every message the consumer has not read yet
+    # (and wakes blocked senders with -ENOMSG) just to fit one more sample.
+    # Helpers called from the ISR are followed one level.
+    helper_bodies = dict(function_bodies(stripped))
+    isr_scope = list(isr_bodies)
+    for body in isr_bodies:
+        for name in re.findall(r"\b(\w+)\s*\(", body):
+            if name in helper_bodies:
+                isr_scope.append(helper_bodies[name])
+    isr_purges = any(re.search(r"\bk_msgq_purge\s*\(", body) for body in isr_scope)
+    details.append(
+        CheckDetail(
+            check_name="isr_does_not_purge_queue",
+            passed=not isr_purges,
+            expected="ISR drops one sample (new or oldest) on a full queue, never k_msgq_purge()",
+            actual="clean" if not isr_purges else "ISR calls k_msgq_purge(): all buffered data lost",
+            check_type="constraint",
+        )
+    )
+
+    # Check 10: No cross-platform API contamination
     cross_platform = check_no_cross_platform_apis(generated_code, skip_platforms=["Linux_Userspace"])
     details.append(
         CheckDetail(

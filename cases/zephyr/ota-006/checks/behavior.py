@@ -6,6 +6,28 @@ from embedeval.models import CheckDetail
 from embedeval.check_utils import check_no_cross_platform_apis, check_return_after_error
 from embedeval.check_utils import scoped_contains
 from embedeval.check_utils import ordered_in_call_flow
+from embedeval.check_utils import strip_comments
+
+# SHA-256 of the image the prompt specifies (image_buf[i] = i & 0xFF, 4096 B).
+_IMAGE_SHA256 = bytes.fromhex(
+    "c8f5d0341d54d951a71b136e6e2afcb14d11ed8489a7ae126a8fee0df6ecf193"
+)
+
+
+def _expected_hash_bytes(code: str) -> bytes | None:
+    """Initializer bytes of the ``expected_hash`` array, or None."""
+    m = re.search(r"\bexpected_hash\s*\[[^\]]*\]\s*=\s*\{([^}]*)\}", strip_comments(code))
+    if not m:
+        return None
+    out = []
+    for tok in (t.strip() for t in m.group(1).split(",")):
+        if not tok:
+            continue
+        try:
+            out.append(int(tok.rstrip("uU"), 0))
+        except ValueError:
+            return None
+    return bytes(b & 0xFF for b in out) if all(0 <= b <= 0xFF for b in out) else None
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
@@ -128,6 +150,21 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
             passed=has_len_check,
             expected="Hash output length verified (32 bytes for SHA-256)",
             actual="present" if has_len_check else "missing (truncated hash may pass comparison!)",
+            check_type="constraint",
+        )
+    )
+
+    # Check: expected_hash is the SHA-256 the prompt gives for the simulated
+    # image. A placeholder makes verify_hash() fail on every run, so the
+    # flash-write path the case is about is dead code.
+    got = _expected_hash_bytes(generated_code)
+    hash_ok = got == _IMAGE_SHA256
+    details.append(
+        CheckDetail(
+            check_name="expected_hash_matches_image",
+            passed=hash_ok,
+            expected="expected_hash[] = SHA-256 of the specified image (c8f5d034...f193)",
+            actual="matches" if hash_ok else ("not found as a byte array" if got is None else f"{got.hex()}"),
             check_type="constraint",
         )
     )

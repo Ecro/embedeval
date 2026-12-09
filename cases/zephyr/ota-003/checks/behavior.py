@@ -6,6 +6,7 @@ from embedeval.check_utils import scoped_contains
 from embedeval.check_utils import find_in_code
 from embedeval.check_utils import function_bodies, ordered_in_call_flow
 from embedeval.check_utils import strip_string_literals
+from embedeval.check_utils import blank_comments
 
 import re
 
@@ -33,6 +34,85 @@ def _done_true_after_writes(code: str) -> bool:
     return has_success and ordered_in_call_flow(
         code, ["dfu_target_write"], ["dfu_target_done"], second_anywhere_after=True
     )
+
+
+_ABORT = re.compile(r"\bdfu_target_done\s*\(\s*(?:false|0)\s*\)")
+
+
+def _balanced_end(text: str, pos: int, open_ch: str, close_ch: str) -> int:
+    """Index just past the bracket matching ``text[pos] == open_ch``."""
+    depth = 0
+    for i in range(pos, len(text)):
+        if text[i] == open_ch:
+            depth += 1
+        elif text[i] == close_ch:
+            depth -= 1
+            if depth == 0:
+                return i + 1
+    return len(text)
+
+
+def _statement_end(text: str, pos: int) -> int:
+    """End of the statement (braced block or single statement) at ``pos``."""
+    while pos < len(text) and text[pos].isspace():
+        pos += 1
+    if pos < len(text) and text[pos] == "{":
+        return _balanced_end(text, pos, "{", "}")
+    end = text.find(";", pos)
+    return len(text) if end == -1 else end + 1
+
+
+def _error_branch(text: str, call_pos: int) -> str:
+    """The first ``if`` statement at/after a call, plus its ``else`` branch.
+
+    Searching starts at the beginning of the call's statement, so
+    ``if (api(...) < 0) {`` is found as well as ``ret = api(...); if (ret)``.
+    """
+    stmt_start = max(text.rfind(ch, 0, call_pos) for ch in ";{}") + 1
+    m = re.compile(r"\bif\s*\(").search(text, stmt_start)
+    if not m:
+        return ""
+    cond_end = _balanced_end(text, m.end() - 1, "(", ")")
+    end = _statement_end(text, cond_end)
+    tail = re.match(r"\s*else\b", text[end:])
+    if tail:
+        end = _statement_end(text, end + tail.end())
+    return text[m.start():end]
+
+
+def _reaches_abort(text: str, block: str, bodies: dict[str, str], depth: int) -> bool:
+    """``block`` calls dfu_target_done(false), directly, via a helper, or a goto."""
+    if _ABORT.search(block):
+        return True
+    for label in re.findall(r"\bgoto\s+(\w+)\s*;", block):
+        lab = re.search(rf"^\s*{label}\s*:", text, re.MULTILINE)
+        if lab and _ABORT.search(text[lab.end():lab.end() + 400]):
+            return True
+    if depth > 0:
+        for name in re.findall(r"\b(\w+)\s*\(", block):
+            if name in bodies and _reaches_abort(text, bodies[name], bodies, depth - 1):
+                return True
+    return False
+
+
+def _failure_aborts(code: str, api: str, depth: int = 2) -> bool:
+    """The error branch after the first call of ``api`` aborts the DFU.
+
+    If ``api`` is wrapped in a helper whose own branch only propagates the
+    error, the caller's branch for that helper is examined instead.
+    """
+    text = strip_string_literals(blank_comments(code))
+    bodies = dict(function_bodies(text))
+    for name, body in bodies.items():
+        m = re.search(rf"\b{re.escape(api)}\s*\(", body)
+        if not m:
+            continue
+        if _reaches_abort(text, _error_branch(body, m.start()), bodies, 2):
+            return True
+        if depth > 0 and name != "main" and name != api:
+            return _failure_aborts(code, name, depth - 1)
+        return False
+    return False
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
@@ -139,6 +219,25 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
             check_type="constraint",
         )
     )
+
+    # Check 8/9: "On any error: call dfu_target_done(false)". The branch that
+    # handles a failed dfu_target_init() / dfu_target_write() must itself
+    # abort; a dfu_target_done(false) somewhere else in the file is not enough.
+    # (dfu_target_init leaves the target selected even when its init fails.)
+    for api, name in (
+        ("dfu_target_init", "init_failure_aborts"),
+        ("dfu_target_write", "write_failure_aborts"),
+    ):
+        aborts = _failure_aborts(generated_code, api)
+        details.append(
+            CheckDetail(
+                check_name=name,
+                passed=aborts,
+                expected=f"error branch after {api}() calls dfu_target_done(false)",
+                actual="aborts" if aborts else f"{api}() failure path does not abort the DFU",
+                check_type="constraint",
+            )
+        )
 
     # Check: No cross-platform API contamination
     cross_plat = check_no_cross_platform_apis(generated_code, skip_platforms=["Linux_Userspace"])

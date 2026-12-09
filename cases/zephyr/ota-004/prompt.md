@@ -7,7 +7,7 @@ Requirements:
 3. In main():
    a. Declare struct mcuboot_img_header current_header
    b. Call boot_read_bank_header(FIXED_PARTITION_ID(slot0_partition), &current_header, sizeof(current_header)) and check return
-   c. Get the running version from current_header.h1.v1.sem_ver
+   c. Get the running version from current_header.h.v1.sem_ver
    d. Compare the offered version against the running version:
       - Compare major first, then minor, then revision
       - Only proceed if offered is strictly newer

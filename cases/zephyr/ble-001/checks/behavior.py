@@ -6,6 +6,7 @@ from embedeval.check_utils import check_no_cross_platform_apis
 from embedeval.models import CheckDetail
 from embedeval.check_utils import scoped_contains
 from embedeval.check_utils import find_in_code
+from embedeval.check_utils import strip_comments
 
 # BLE-specific cross-platform hallucination patterns (not in check_utils)
 _BLE_HALLUCINATED_APIS = [
@@ -163,6 +164,24 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
             passed=has_write_len_check,
             expected="Write callback validates 'len' using sizeof or BT_ATT_ERR_INVALID_ATTRIBUTE_LEN",
             actual="present" if has_write_len_check else "missing — accepts arbitrary write sizes",
+            check_type="constraint",
+        )
+    )
+
+    # Check 10: advertising carries the device name (prompt requirement 8).
+    # A name AD entry (complete or shortened, in ad[] or the scan response)
+    # or the stack's own name option both satisfy it.
+    advertises_name = bool(re.search(
+        r"\bBT_DATA_NAME_(?:COMPLETE|SHORTENED)\b"
+        r"|\bBT_LE_ADV_OPT_(?:USE_NAME|FORCE_NAME_IN_AD)\b",
+        strip_comments(generated_code),
+    ))
+    details.append(
+        CheckDetail(
+            check_name="device_name_advertised",
+            passed=advertises_name,
+            expected="Advertising data includes the device name (BT_DATA_NAME_*)",
+            actual="present" if advertises_name else "missing — name not advertised",
             check_type="constraint",
         )
     )

@@ -123,7 +123,7 @@ int main(void)
 		}
 
 		completion_count++;
-		printk("DMA transfer %d completed successfully\n", attempt + 1);
+		printk("DMA transfer OK\n");
 	}
 
 	/* Do one more transfer to demonstrate channel reuse after successful completion */
@@ -141,9 +141,10 @@ int main(void)
 		ret = dma_start(dma_dev, DMA_CHANNEL);
 		if (ret == 0) {
 			ret = k_sem_take(&dma_done_sem, K_MSEC(TIMEOUT_MS));
-			if (ret == 0 && dma_callback_status == 0) {
+			if (ret == 0 && dma_callback_status == 0 &&
+			    memcmp(src_buf, dst_buf, TRANSFER_SIZE) == 0) {
 				completion_count++;
-				printk("Final transfer OK\n");
+				printk("DMA transfer OK\n");
 			}
 		}
 	}

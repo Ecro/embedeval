@@ -50,6 +50,18 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
+    # Check 3b: CONFIG_LOG_BACKEND_FS=y present (filesystem backend)
+    has_fs_backend = any("CONFIG_LOG_BACKEND_FS=y" in line for line in lines)
+    details.append(
+        CheckDetail(
+            check_name="log_backend_fs_enabled",
+            passed=has_fs_backend,
+            expected="CONFIG_LOG_BACKEND_FS=y",
+            actual="present" if has_fs_backend else "missing",
+            check_type="exact_match",
+        )
+    )
+
     # Check 4: CONFIG_LOG_MODE_DEFERRED=y present
     has_deferred = any("CONFIG_LOG_MODE_DEFERRED=y" in line for line in lines)
     details.append(

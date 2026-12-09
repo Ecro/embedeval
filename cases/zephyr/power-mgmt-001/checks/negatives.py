@@ -55,6 +55,17 @@ NEGATIVES = [
         "mutation": lambda code: _remove_lines(code, "PM_DEVICE_ACTION_RESUME"),
         "must_fail": ["both_transitions_handled"],
     },
+    {
+        "name": "callback_not_registered",
+        "description": (
+            "PM action callback defined but never registered with a device "
+            "(no PM_DEVICE_DEFINE): pm_device_action_run() never reaches it"
+        ),
+        "mutation": lambda code: code.replace(
+            "PM_DEVICE_DEFINE(my_dev, my_pm_action);", ""
+        ).replace("PM_DEVICE_GET(my_dev)", "NULL"),
+        "must_fail": ["pm_callback_registered"],
+    },
     # --- Subtle ---
     {
         "name": "missing_suspend_case",

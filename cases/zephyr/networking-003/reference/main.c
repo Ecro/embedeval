@@ -14,12 +14,6 @@ static int connect_with_retry(void)
 	struct sockaddr_in server;
 	int delay = 1;
 
-	sock = zsock_socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
-	if (sock < 0) {
-		printk("Failed to create socket: %d\n", sock);
-		return -1;
-	}
-
 	memset(&server, 0, sizeof(server));
 	server.sin_family = AF_INET;
 	server.sin_port = htons(SERVER_PORT);
@@ -28,23 +22,34 @@ static int connect_with_retry(void)
 	for (int attempt = 1; attempt <= MAX_RETRIES; attempt++) {
 		printk("Connection attempt %d/%d\n", attempt, MAX_RETRIES);
 
+		/* A TCP socket whose connect() failed cannot be reused. */
+		sock = zsock_socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+		if (sock < 0) {
+			printk("Failed to create socket: %d\n", errno);
+			return -1;
+		}
+
 		ret = zsock_connect(sock, (struct sockaddr *)&server,
 				    sizeof(server));
 		if (ret == 0) {
 			return sock;
 		}
 
-		printk("Connect failed (errno=%d), retrying in %ds\n",
-		       errno, delay);
+		if (errno == ECONNREFUSED) {
+			printk("Connection refused by server\n");
+		} else {
+			printk("Connect failed (errno=%d)\n", errno);
+		}
+		zsock_close(sock);
 
 		if (attempt < MAX_RETRIES) {
+			printk("Retrying in %ds\n", delay);
 			k_sleep(K_SECONDS(delay));
 			delay *= 2;
 		}
 	}
 
 	printk("All %d connection attempts failed\n", MAX_RETRIES);
-	zsock_close(sock);
 	return -1;
 }
 

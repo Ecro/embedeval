@@ -28,7 +28,8 @@ int main(void)
 
 	struct counter_alarm_cfg alarm_cfg = {
 		.callback = alarm_callback,
-		.ticks = initial_ticks + 1000,
+		/* No COUNTER_ALARM_CFG_ABSOLUTE: ticks are relative to now (1 ms) */
+		.ticks = counter_us_to_ticks(counter, 1000),
 		.user_data = NULL,
 		.flags = 0,
 	};

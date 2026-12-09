@@ -4,6 +4,9 @@
 
 #define FIFO_MAX_DEPTH  32
 
+/* No generic FIFO-watermark attribute in Zephyr 4.1: driver-private one */
+#define SENSOR_ATTR_FIFO_WATERMARK ((enum sensor_attribute)SENSOR_ATTR_PRIV_START)
+
 struct sensor_sample {
 	struct sensor_value x;
 	struct sensor_value y;
@@ -45,16 +48,19 @@ static int burst_read_fifo(const struct device *dev,
 
 		ret = sensor_channel_get(dev, SENSOR_CHAN_ACCEL_X, &buf[i].x);
 		if (ret < 0) {
+			printk("sensor_channel_get(X) failed at index %d: %d\n", i, ret);
 			return ret;
 		}
 
 		ret = sensor_channel_get(dev, SENSOR_CHAN_ACCEL_Y, &buf[i].y);
 		if (ret < 0) {
+			printk("sensor_channel_get(Y) failed at index %d: %d\n", i, ret);
 			return ret;
 		}
 
 		ret = sensor_channel_get(dev, SENSOR_CHAN_ACCEL_Z, &buf[i].z);
 		if (ret < 0) {
+			printk("sensor_channel_get(Z) failed at index %d: %d\n", i, ret);
 			return ret;
 		}
 	}

@@ -3,10 +3,123 @@
 import re
 
 from embedeval.models import CheckDetail
-from embedeval.check_utils import blank_comments
+from embedeval.check_utils import blank_comments, function_bodies, resolve_define
 from embedeval.check_utils import check_no_cross_platform_apis, has_output_call
 from embedeval.check_utils import scoped_contains
 
+
+_I2C_READ_APIS = {
+    "i2c_read",
+    "i2c_read_dt",
+    "i2c_burst_read",
+    "i2c_burst_read_dt",
+    "i2c_write_read",
+    "i2c_write_read_dt",
+    "i2c_transfer",
+    "i2c_transfer_dt",
+}
+_TIME_APIS = {
+    "k_uptime_get",
+    "k_uptime_get_32",
+    "k_uptime_delta",
+    "k_uptime_ticks",
+    "k_cycle_get_32",
+    "k_cycle_get_64",
+    "sys_timepoint_expired",
+    "sys_timepoint_timeout",
+    "sys_clock_tick_get",
+    "sys_clock_tick_get_32",
+    "k_timer_status_get",
+    "k_timer_remaining_get",
+    "k_timer_remaining_ticks",
+}
+
+
+def _blank_strings(code: str) -> str:
+    return re.sub(r'"(?:[^"\\\n]|\\.)*"', lambda m: " " * len(m.group(0)), code)
+
+
+def _loop_spans(code: str) -> list[tuple[int, int]]:
+    """Every for/while/do loop *including* its header / do-while condition."""
+    spans: list[tuple[int, int]] = []
+    for m in re.finditer(r"\b(for|while)\s*\(|\bdo\b", code):
+        pos = m.end()
+        if m.group(1):
+            depth = 1
+            while pos < len(code) and depth:
+                depth += {"(": 1, ")": -1}.get(code[pos], 0)
+                pos += 1
+        while pos < len(code) and code[pos].isspace():
+            pos += 1
+        if pos >= len(code) or code[pos] == ";":
+            continue  # do-while tail or empty loop
+        if code[pos] == "{":
+            depth, end = 0, pos
+            while end < len(code):
+                depth += {"{": 1, "}": -1}.get(code[end], 0)
+                if depth == 0:
+                    break
+                end += 1
+        else:
+            end = code.find(";", pos)
+            end = len(code) if end == -1 else end
+        if m.group(0) == "do":  # include the trailing while (...)
+            semi = code.find(";", end)
+            end = len(code) if semi == -1 else semi
+        spans.append((m.start(), end))
+    return spans
+
+
+def _loop_reaches_both(code: str, first: set[str], second: set[str]) -> bool:
+    """Some loop (header + body) reaches an API of each set, following helpers."""
+    blanked = _blank_strings(blank_comments(code))
+    bodies = dict(function_bodies(blanked))
+    call = re.compile(r"\b(\w+)\s*\(")
+
+    def reaches(text: str, targets: set[str], budget: int, seen: frozenset[str]) -> bool:
+        for match in call.finditer(text):
+            name = match.group(1)
+            if name in targets:
+                return True
+            if budget > 0 and name in bodies and name not in seen:
+                if reaches(bodies[name], targets, budget - 1, seen | {name}):
+                    return True
+        return False
+
+    return any(
+        reaches(blanked[s:e], first, 3, frozenset())
+        and reaches(blanked[s:e], second, 3, frozenset())
+        for s, e in _loop_spans(blanked)
+    )
+
+
+def _value(code: str, token: str) -> int | None:
+    token = token.strip().rstrip("UuLl")
+    if token.isdigit():
+        return int(token)
+    return resolve_define(code, token)
+
+
+def _has_100ms(code: str) -> bool:
+    """K_MSEC(100) (macros resolved), or 100 ms added to / compared with a
+    clock reading on the same line (``k_uptime_get() - start >= 100``)."""
+    text = _blank_strings(blank_comments(code))
+    for arg in re.findall(r"\bK_MSEC\s*\(\s*(\w+)\s*\)", text):
+        if _value(text, arg) == 100:
+            return True
+    time_line = re.compile(
+        r"\b(?:" + "|".join(sorted(_TIME_APIS)) + r")\s*\(|deadline|elapsed|uptime",
+        re.IGNORECASE,
+    )
+    right = re.compile(r"(?:[<>]=?|\+)\s*\(?\s*(\w+)")
+    left = re.compile(r"(\w+)\s*\)?\s*(?:[<>]=?|\+)")
+    for line in text.splitlines():
+        if "->" in line or not time_line.search(line):
+            continue
+        tokens = right.findall(line) + left.findall(line)
+        if any(_value(text, tok) == 100 for tok in tokens):
+            return True
+    return False
 
 def _k_forever_used(code: str) -> bool:
     """True when K_FOREVER appears anywhere but as a K_TIMEOUT_EQ() operand."""
@@ -67,19 +180,43 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
-    # Check 3: Finite timeout mechanism present (K_MSEC or similar)
-    has_finite_timeout = (
-        scoped_contains(generated_code, 'K_MSEC', scope='code_only')
-        or scoped_contains(generated_code, 'K_SECONDS', scope='code_only')
-        or scoped_contains(generated_code, 'TIMEOUT', scope='code_only')
-        or "timeout" in generated_code.lower()
+    # Check 3: the retry loop is bounded by a deadline. i2c_read() takes no
+    # timeout, so "timeout" means a loop that reads and also consults the
+    # clock (uptime, a k_timepoint_t, a k_timer) — in its header or body.
+    deadline_loop = _loop_reaches_both(generated_code, _I2C_READ_APIS, _TIME_APIS)
+    details.append(
+        CheckDetail(
+            check_name="retry_loop_bounded_by_deadline",
+            passed=deadline_loop,
+            expected="A loop that calls i2c_read() and checks elapsed time / a deadline",
+            actual="present" if deadline_loop else "no deadline check in the read loop",
+            check_type="constraint",
+        )
+    )
+
+    # Check 3b: the deadline is 100 ms
+    deadline_100 = _has_100ms(generated_code)
+    details.append(
+        CheckDetail(
+            check_name="deadline_is_100ms",
+            passed=deadline_100,
+            expected="100 ms deadline (K_MSEC(100), or 100 ms compared with elapsed time)",
+            actual="present" if deadline_100 else "no 100 ms bound found",
+            check_type="constraint",
+        )
+    )
+
+    # Check 3c: -ETIMEDOUT is returned when the deadline passes
+    code_only = _blank_strings(blank_comments(generated_code))
+    returns_etimedout = bool(
+        re.search(r"(?:\breturn\s*\(?|=)\s*-\s*ETIMEDOUT\b", code_only)
     )
     details.append(
         CheckDetail(
-            check_name="finite_timeout_used",
-            passed=has_finite_timeout,
-            expected="Finite timeout (K_MSEC, K_SECONDS, or named timeout) used",
-            actual="present" if has_finite_timeout else "missing timeout mechanism",
+            check_name="returns_etimedout_on_deadline",
+            passed=returns_etimedout,
+            expected="-ETIMEDOUT returned (or assigned to the result) when the deadline passes",
+            actual="present" if returns_etimedout else "missing",
             check_type="constraint",
         )
     )

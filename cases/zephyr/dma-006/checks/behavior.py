@@ -3,35 +3,60 @@
 import re
 
 from embedeval.models import CheckDetail
-from embedeval.check_utils import check_no_cross_platform_apis
+from embedeval.check_utils import check_no_cross_platform_apis, strip_comments
 from embedeval.check_utils import scoped_contains
 from embedeval.check_utils import find_in_code
+
+
+_ALIGN_RE = re.compile(
+    r"(?:__aligned|\b_?[Aa]lignas|__attribute__\s*\(\s*\(\s*aligned)\s*\(\s*([^()]*(?:\([^()]*\)[^()]*)*)\)"
+)
+# Kconfig cache-line symbols are at least 32 wherever they exist.
+_CACHE_LINE_NAMES = {"CONFIG_DCACHE_LINE_SIZE", "CONFIG_CACHE_LINE_SIZE"}
+
+
+def _resolve(code: str, expr: str, depth: int = 4) -> int | None:
+    """Integer value of an alignment expression: literal or #define chain."""
+    expr = expr.strip()
+    while expr.startswith("(") and expr.endswith(")"):
+        expr = expr[1:-1].strip()
+    m = re.fullmatch(r"(0[xX][0-9a-fA-F]+|\d+)[uUlL]*", expr)
+    if m:
+        return int(m.group(1), 0)
+    if expr in _CACHE_LINE_NAMES:
+        return 32
+    st = re.fullmatch(r"sizeof\s*\(\s*u?int(8|16|32|64)_t\s*\)", expr)
+    if st:
+        return int(st.group(1)) // 8
+    if depth == 0 or not re.fullmatch(r"[A-Za-z_]\w*", expr):
+        return None
+    d = re.search(rf"^\s*#\s*define\s+{expr}\s+(.+?)\s*$", code, re.MULTILINE)
+    return _resolve(code, d.group(1), depth - 1) if d else None
+
+
+def _alignment_values(code: str) -> list[tuple[str, int | None]]:
+    """(expression, resolved value) for every alignment attribute in the code."""
+    clean = strip_comments(code)
+    return [(m.group(1).strip(), _resolve(clean, m.group(1))) for m in _ALIGN_RE.finditer(clean)]
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
     """Validate DMA aligned buffer behavioral properties and domain invariants."""
     details: list[CheckDetail] = []
 
-    # Check 1: Alignment value >= 4 bytes (meaningful hardware alignment)
-    # Match both __aligned(32) and __aligned(ALIGN_SIZE) or similar
-    align_numeric = re.findall(r"__aligned\s*\(\s*(\d+)\s*\)", generated_code)
-    align_named = re.findall(r"__aligned\s*\(\s*[A-Z_][A-Z0-9_]*\s*\)", generated_code)
-    if align_numeric:
-        max_align = max(int(v) for v in align_numeric)
-        align_sufficient = max_align >= 4
-    elif align_named:
-        # Named constant for alignment — assume it is valid
-        align_sufficient = True
-        max_align = -1  # Unknown numeric value
-    else:
-        max_align = 0
-        align_sufficient = False
+    # Check 1: every alignment spec resolves to >= 4 bytes (meaningful
+    # hardware alignment). Named constants are resolved through #define:
+    # `#define ALIGN_SIZE 1` + `__aligned(ALIGN_SIZE)` is not DMA alignment.
+    # The prompt asks for "alignment suitable for DMA", not a cache line, so
+    # 4 is the floor; an unresolved name fails.
+    aligns = _alignment_values(generated_code)
+    align_sufficient = bool(aligns) and all(v is not None and v >= 4 for _e, v in aligns)
     details.append(
         CheckDetail(
             check_name="alignment_value_sufficient",
             passed=align_sufficient,
-            expected="__aligned(N) with N >= 4, or __aligned(NAMED_CONSTANT)",
-            actual=f"alignment: {align_numeric or align_named}" if (align_numeric or align_named) else "no __aligned() found",
+            expected="every __aligned(N) / aligned(N) resolves to N >= 4",
+            actual=f"alignment: {aligns}" if aligns else "no alignment attribute found",
             check_type="constraint",
         )
     )
@@ -88,38 +113,11 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
-    # Check 6: All __aligned(N) values must be >= 32 (cache-line alignment for DMA)
-    # LLM failure: using __aligned(4) or __aligned(8) which is insufficient for DMA/cache coherency
-    numeric_aligns = [int(v) for v in align_numeric]  # reuse align_numeric from Check 1
-    if numeric_aligns:
-        all_cache_aligned = all(v >= 32 for v in numeric_aligns)
-        actual_cache_msg = (
-            f"all >= 32: {numeric_aligns}"
-            if all_cache_aligned
-            else f"INSUFFICIENT: {[v for v in numeric_aligns if v < 32]} < 32 (DMA needs cache-line alignment)"
-        )
-    elif align_named:
-        # Named constant — assume adequate (same as Check 1 rationale)
-        all_cache_aligned = True
-        actual_cache_msg = f"named constant used: {align_named} — assumed adequate"
-    else:
-        all_cache_aligned = False
-        actual_cache_msg = "no __aligned() found"
-    details.append(
-        CheckDetail(
-            check_name="alignment_at_least_cache_line",
-            passed=all_cache_aligned,
-            expected="__aligned(N) with N >= 32 for DMA cache-line safety",
-            actual=actual_cache_msg,
-            check_type="constraint",
-        )
-    )
-
     # Check 7: Both src and dst buffers must have __aligned attribute
     # LLM failure: aligning only dst, leaving src unaligned
     aligned_buf_lines = [
-        line for line in generated_code.splitlines()
-        if "__aligned" in line and re.search(r'(?:buf|buffer|src|dst)', line, re.IGNORECASE)
+        line for line in strip_comments(generated_code).splitlines()
+        if _ALIGN_RE.search(line) and re.search(r'(?:buf|buffer|src|dst)', line, re.IGNORECASE)
     ]
     aligned_buf_count = len(aligned_buf_lines)
     both_buffers_aligned = aligned_buf_count >= 2

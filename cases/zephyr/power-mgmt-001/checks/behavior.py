@@ -1,8 +1,10 @@
 """Behavioral checks for PM device action handler."""
 
+import re
+
 from embedeval.models import CheckDetail
 from embedeval.check_utils import check_no_cross_platform_apis, has_error_check, strip_comments
-from embedeval.check_utils import scoped_contains
+from embedeval.check_utils import scoped_contains, strip_string_literals
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
@@ -87,6 +89,28 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         passed=has_suspend and has_resume,
         expected="Both SUSPEND and RESUME PM actions have code paths",
         actual=f"suspend={has_suspend}, resume={has_resume}",
+        check_type="constraint",
+    ))
+
+    # Check 7: the PM action callback is registered with a device.
+    # A callback that is never passed to PM_DEVICE_*_DEFINE is just a function:
+    # pm_device_action_run() on some other device never reaches it, so
+    # "Device suspended/resumed" never prints from a PM transition.
+    code = strip_string_literals(stripped)
+    callbacks = re.findall(
+        r"\b(\w+)\s*\(\s*const\s+struct\s+device\s*\*\s*\w*\s*,"
+        r"\s*enum\s+pm_device_action\s+\w*\s*\)\s*\{",
+        code,
+    )
+    registered = [
+        cb for cb in callbacks
+        if re.search(rf"\bPM_DEVICE\w*_DEFINE\s*\([^;]*\b{re.escape(cb)}\b", code)
+    ]
+    details.append(CheckDetail(
+        check_name="pm_callback_registered",
+        passed=bool(registered),
+        expected="PM action callback passed to PM_DEVICE_DEFINE / PM_DEVICE_DT_DEFINE",
+        actual=f"callbacks={callbacks}, registered={registered}",
         check_type="constraint",
     ))
 

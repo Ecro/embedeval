@@ -75,6 +75,14 @@ NEGATIVES = [
         ),
         "must_fail": ["discovery_after_connected"],
     },
+    {
+        "name": "discovery_prints_handle_only",
+        "description": "discovery callback prints the attribute handle, never the service UUID",
+        "mutation": lambda code: code.replace(
+            "\tbt_uuid_to_str(svc->uuid, uuid_str, sizeof(uuid_str));\n", ""
+        ),
+        "must_fail": ["discovery_prints_service_uuid"],
+    },
     # --- Subtle ---
     {
         "name": "unref_only_in_normal_path",

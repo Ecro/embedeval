@@ -92,6 +92,24 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
+    # Check 4b: LOG_BACKEND_FS depends on FILE_SYSTEM
+    # (subsys/logging/backends/Kconfig.fs); without it Kconfig drops the
+    # backend with only a warning.
+    fs_backend_enabled = config.get("CONFIG_LOG_BACKEND_FS") == "y"
+    fs_dep_ok = fs_backend_enabled and config.get("CONFIG_FILE_SYSTEM") == "y"
+    details.append(
+        CheckDetail(
+            check_name="log_backend_fs_with_file_system",
+            passed=fs_dep_ok,
+            expected="CONFIG_LOG_BACKEND_FS=y together with CONFIG_FILE_SYSTEM=y",
+            actual=(
+                f"FILE_SYSTEM={config.get('CONFIG_FILE_SYSTEM', 'n')}, "
+                f"LOG_BACKEND_FS={config.get('CONFIG_LOG_BACKEND_FS', 'n')}"
+            ),
+            check_type="constraint",
+        )
+    )
+
     # Check 5: LOG_BUFFER_SIZE must be > 0 when deferred mode is enabled
     try:
         buffer_size = int(buffer_size_raw)
@@ -124,14 +142,30 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
+    # Check 6b: LOG_BUFFER_SIZE is the 1024 bytes the prompt asks for
+    details.append(
+        CheckDetail(
+            check_name="log_buffer_size_1024",
+            passed=buffer_size == 1024,
+            expected="CONFIG_LOG_BUFFER_SIZE=1024",
+            actual=f"LOG_BUFFER_SIZE={buffer_size_raw}",
+            check_type="constraint",
+        )
+    )
+
     # Check 7: All required configs present AND enabled (or set)
-    required_y = ["CONFIG_LOG", "CONFIG_LOG_BACKEND_UART", "CONFIG_LOG_MODE_DEFERRED"]
+    required_y = [
+        "CONFIG_LOG",
+        "CONFIG_LOG_BACKEND_UART",
+        "CONFIG_LOG_BACKEND_FS",
+        "CONFIG_LOG_MODE_DEFERRED",
+    ]
     all_present = all(config.get(k) == "y" for k in required_y) and buffer_size > 0
     details.append(
         CheckDetail(
             check_name="all_required_configs_enabled",
             passed=all_present,
-            expected="LOG, LOG_BACKEND_UART, LOG_MODE_DEFERRED all =y and LOG_BUFFER_SIZE > 0",
+            expected="LOG, LOG_BACKEND_UART, LOG_BACKEND_FS, LOG_MODE_DEFERRED all =y and LOG_BUFFER_SIZE > 0",
             actual=str(
                 {k: config.get(k, "missing") for k in required_y}
                 | {"CONFIG_LOG_BUFFER_SIZE": buffer_size_raw}

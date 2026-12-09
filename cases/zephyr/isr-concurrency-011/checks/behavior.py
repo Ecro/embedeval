@@ -35,6 +35,70 @@ def _isr_callback_bodies(code: str) -> list[str]:
     return bodies
 
 
+def _args(code: str, api: str) -> list[list[str]]:
+    """Top-level argument texts of every ``api(...)`` occurrence."""
+    calls = []
+    for match in re.finditer(rf"\b{re.escape(api)}\s*\(", code):
+        depth, args, cur = 1, [], ""
+        for ch in code[match.end():]:
+            if ch == "(":
+                depth += 1
+            elif ch == ")":
+                depth -= 1
+                if depth == 0:
+                    args.append(cur.strip())
+                    break
+            if ch == "," and depth == 1:
+                args.append(cur.strip())
+                cur = ""
+                continue
+            cur += ch
+        calls.append(args)
+    return calls
+
+
+def _interrupt_source(code: str) -> str | None:
+    """How the data-ready interrupt is configured, or None.
+
+    Accepted: a GPIO pin interrupt (callback added + pin interrupt
+    configured), a connected IRQ, or a started k_timer / irq_offload() whose
+    handler runs the GPIO callback in interrupt context. Calling the callback
+    directly from main() or a thread configures no interrupt.
+    """
+    text = strip_string_literals(strip_comments(code))
+    if re.search(r"\bgpio_add_callback(?:_dt)?\s*\(", text) and re.search(
+        r"\bgpio_pin_interrupt_configure(?:_dt)?\s*\(", text
+    ):
+        return "gpio pin interrupt"
+    if re.search(r"\b(?:IRQ_CONNECT|IRQ_DIRECT_CONNECT|irq_connect_dynamic)\s*\(", text):
+        return "connected IRQ"
+    bodies = dict(function_bodies(text))
+    callbacks = {a[1] for a in _args(text, "gpio_init_callback") if len(a) > 1}
+    callbacks |= {
+        name
+        for name in bodies
+        if re.search(r"(?:callback|_cb|isr|irq|handler)$", name, re.IGNORECASE)
+    }
+
+    def runs_callback(name: str, depth: int = 2) -> bool:
+        if name in callbacks:
+            return True
+        body = bodies.get(name, "")
+        return depth > 0 and any(
+            runs_callback(call, depth - 1)
+            for call in re.findall(r"\b(\w+)\s*\(", body)
+            if call in bodies and call != name
+        )
+
+    timers = {a[1] for a in _args(text, "K_TIMER_DEFINE") if len(a) > 1}
+    timers |= {a[1] for a in _args(text, "k_timer_init") if len(a) > 1}
+    if re.search(r"\bk_timer_start\s*\(", text) and any(runs_callback(t) for t in timers):
+        return "timer interrupt"
+    if any(a and runs_callback(re.sub(r"[&\s]", "", a[0])) for a in _args(text, "irq_offload")):
+        return "irq_offload"
+    return None
+
+
 def run_checks(generated_code: str) -> list[CheckDetail]:
     """Validate stack protection in ISR-driven data collection."""
     details: list[CheckDetail] = []
@@ -131,6 +195,20 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
             expected="Ring buffer or bounded buffer for ISR data collection",
             actual="present" if has_ring_buf
             else "MISSING (ISR data needs bounded buffer)",
+            check_type="constraint",
+        )
+    )
+
+    # Check 6: The interrupt is configured (prompt: "Configure the interrupt"),
+    # not simulated by calling the callback from main() or a thread.
+    source = _interrupt_source(generated_code)
+    details.append(
+        CheckDetail(
+            check_name="interrupt_source_configured",
+            passed=source is not None,
+            expected="GPIO interrupt (add callback + pin interrupt), IRQ_CONNECT, or a "
+            "timer/irq_offload handler that runs the callback in interrupt context",
+            actual=source or "callback only called directly — no interrupt configured",
             check_type="constraint",
         )
     )

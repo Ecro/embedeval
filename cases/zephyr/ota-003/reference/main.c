@@ -17,6 +17,7 @@ int main(void)
 	ret = dfu_target_init(DFU_TARGET_IMAGE_TYPE_MCUBOOT, 0, TOTAL_SIZE, NULL);
 	if (ret < 0) {
 		printk("dfu_target_init failed: %d\n", ret);
+		dfu_target_done(false);
 		return ret;
 	}
 
@@ -33,6 +34,7 @@ int main(void)
 	ret = dfu_target_done(true);
 	if (ret < 0) {
 		printk("dfu_target_done failed: %d\n", ret);
+		dfu_target_done(false);
 		return ret;
 	}
 

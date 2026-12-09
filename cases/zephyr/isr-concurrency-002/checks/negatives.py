@@ -29,6 +29,18 @@ NEGATIVES = [
         "must_fail": ["msgq_put_no_wait_in_isr"],
     },
     {
+        "name": "isr_purges_full_queue",
+        "description": "on a full queue the ISR purges every buffered message to fit the new one",
+        "mutation": lambda code: code.replace(
+            _PUT,
+            "\tif (k_msgq_put(&sensor_msgq, &msg, K_NO_WAIT) != 0) {\n"
+            "\t\tk_msgq_purge(&sensor_msgq);\n"
+            "\t\t(void)k_msgq_put(&sensor_msgq, &msg, K_NO_WAIT);\n"
+            "\t}\n",
+        ),
+        "must_fail": ["isr_does_not_purge_queue"],
+    },
+    {
         "name": "no_message_struct",
         "description": "a bare integer is queued; no message struct is defined",
         "mutation": _no_struct,

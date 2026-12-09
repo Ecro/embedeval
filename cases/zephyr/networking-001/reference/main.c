@@ -15,15 +15,15 @@ static void mqtt_evt_handler(struct mqtt_client *const c,
 	switch (evt->type) {
 	case MQTT_EVT_CONNACK:
 		if (evt->result == 0) {
-			printk("MQTT connected\n");
+			printk("Connected\n");
 			connected = true;
 		}
 		break;
 	case MQTT_EVT_PUBACK:
-		printk("MQTT published\n");
+		printk("Published\n");
 		break;
 	case MQTT_EVT_DISCONNECT:
-		printk("MQTT disconnected\n");
+		printk("Disconnected\n");
 		connected = false;
 		break;
 	default:

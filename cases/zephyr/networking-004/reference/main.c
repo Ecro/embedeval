@@ -40,12 +40,24 @@ int main(void)
 		return ret;
 	}
 
-	ret = coap_packet_append_option(&request, COAP_OPTION_URI_PATH,
-					RESOURCE_PATH, strlen(RESOURCE_PATH));
-	if (ret < 0) {
-		printk("Failed to append URI-path option: %d\n", ret);
-		zsock_close(sock);
-		return ret;
+	/* CoAP carries one Uri-Path option per path segment (RFC 7252 6.4). */
+	const char *seg = RESOURCE_PATH;
+
+	while (*seg != '\0') {
+		const char *slash = strchr(seg, '/');
+		size_t len = (slash != NULL) ? (size_t)(slash - seg) : strlen(seg);
+
+		ret = coap_packet_append_option(&request, COAP_OPTION_URI_PATH,
+						(const uint8_t *)seg, len);
+		if (ret < 0) {
+			printk("Failed to append URI-path option: %d\n", ret);
+			zsock_close(sock);
+			return ret;
+		}
+		if (slash == NULL) {
+			break;
+		}
+		seg = slash + 1;
 	}
 
 	ret = zsock_sendto(sock, request.data, request.offset, 0,
