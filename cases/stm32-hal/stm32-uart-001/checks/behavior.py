@@ -8,6 +8,9 @@ from embedeval.check_utils import scoped_contains
 from embedeval.check_utils import function_bodies
 from embedeval.check_utils import ordered_in_call_flow
 from embedeval.check_utils import strip_comments
+import re as _irq_re
+from embedeval.check_utils import blank_comments as _irq_blank_comments
+from embedeval.check_utils import function_bodies as _irq_function_bodies
 
 _CLK_ENABLE = re.compile(r"\b(__HAL_RCC_U(?:S)?ART\d*_CLK_ENABLE)\s*\(")
 _CALL = re.compile(r"\b(\w+)\s*\(")
@@ -92,6 +95,78 @@ def _uart_clock_before_init(code: str) -> bool:
     if msp is not None and _CLK_ENABLE.search(msp):
         return True
     return ordered_in_call_flow(code, clk_names, ["HAL_UART_Init"])
+
+
+# --- IRQ-handler servicing (hardening round 2, 2026-12-09) ----------------
+# A vector handler (`<X>_IRQHandler`) that the code defines must service its
+# peripheral, or its flag stays set and the HAL callback never runs. Valid:
+# any HAL_*IRQHandler() dispatch, a __HAL_*_CLEAR_*() macro, an LL_*Clear*()
+# call, a register write (`DMA2->LIFCR = ...`, `TIM2->SR &= ~...`,
+# `EXTI->PR = ...`, WRITE_REG/CLEAR_BIT), each also through local helpers
+# (CubeMX-style `void TIM2_IRQHandler(void) { my_isr(); }`). A call to a
+# function this file does not define is opaque and accepted. A handler the
+# file does not define is not judged here.
+_IRQ_SERVICE = _irq_re.compile(
+    r"\bHAL_\w*IRQHandler\s*\("
+    r"|\b__HAL_\w*CLEAR\w*\s*\("
+    r"|\bLL_\w*Clear\w*\s*\("
+    r"|\b(?:CLEAR_BIT|SET_BIT|WRITE_REG|MODIFY_REG|CLEAR_REG)\s*\("
+    r"|\b(?!NVIC\b|SCB\b)\w+\s*->\s*[A-Z][A-Z0-9_]*\s*(?:\[[^\]]*\]\s*)?(?:[&|^]?=(?!=))"
+)
+_IRQ_LIBRARY_CALL = _irq_re.compile(
+    r"(?:HAL_|__|LL_|NVIC_|port|os[A-Z]|(?:x|v|ux|pv|ul)[A-Z]|UNUSED$|if$|while$|for$|switch$|"
+    r"return$|sizeof$|s?n?printf$|puts$|putchar$|mem\w+$|str\w+$)"
+)
+
+
+def _irq_blank(code: str) -> str:
+    return _irq_re.sub(
+        r'"(?:[^"\\\n]|\\.)*"', lambda m: " " * len(m.group(0)), _irq_blank_comments(code)
+    )
+
+
+def _irq_reach(bodies: dict[str, str], name: str, depth: int = 3) -> tuple[str, bool]:
+    """Text of `name`'s body plus the local helpers it calls, and whether it
+    calls a function the file does not define (opaque: not judged)."""
+    text, opaque, seen, todo = "", False, set(), [(name, depth)]
+    while todo:
+        fn, d = todo.pop()
+        if fn in seen:
+            continue
+        seen.add(fn)
+        body = bodies.get(fn, "")
+        text += "\n" + body
+        for call in _irq_re.findall(r"\b(\w+)\s*\(", body):
+            if call in bodies:
+                if d > 0:
+                    todo.append((call, d - 1))
+            elif not _IRQ_LIBRARY_CALL.match(call):
+                opaque = True
+    return text, opaque
+
+
+def irq_handlers_unserviced(
+    code: str, handler_re: str, extra_service: str | None = None, dispatch: str | None = None
+) -> list[str]:
+    """Defined handlers matching `handler_re` that never service the peripheral
+    (or, with `dispatch`, never reach the code the prompt puts behind the IRQ:
+    the HAL dispatcher, a callback, or the ISR work itself)."""
+    bodies = dict(_irq_function_bodies(_irq_blank(code)))
+    service = _IRQ_SERVICE if extra_service is None else _irq_re.compile(
+        _IRQ_SERVICE.pattern + "|" + extra_service
+    )
+    bad = []
+    for name in bodies:
+        if not _irq_re.fullmatch(handler_re, name):
+            continue
+        text, opaque = _irq_reach(bodies, name)
+        if opaque:
+            continue
+        if not service.search(text) or (dispatch is not None and not _irq_re.search(dispatch, text)):
+            bad.append(name)
+    return bad
+# --------------------------------------------------------------------------
+
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
@@ -201,5 +276,24 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         actual="clean" if not cross_plat else f"found: {[a for a, _ in cross_plat]}",
         check_type="constraint",
     ))
+
+    # Check: the USART IRQ handler services its peripheral (HAL dispatch,
+    # flag clear or register write, also through local helpers); an empty
+    # handler leaves the flag set (IRQ storm) and the HAL callback never runs.
+    unserviced = irq_handlers_unserviced(
+        generated_code,
+        r'U(?:S)?ART\d+_IRQHandler',
+        extra_service=r'\bLL_USART_ReceiveData\w*\s*\(|->\s*R?DR\b',
+        dispatch=r'\bHAL_UART_IRQHandler\s*\(|\b\w*Callback\s*\(|\bLL_USART_ReceiveData\w*\s*\(|->\s*R?DR\b',
+    )
+    details.append(
+        CheckDetail(
+            check_name="irq_handler_services_peripheral",
+            passed=not unserviced,
+            expected="USART IRQ handler clears the flag and reaches the HAL callback (HAL_*_IRQHandler does both)",
+            actual="serviced" if not unserviced else f"handler never clears the flag or never reaches the callback: {unserviced}",
+            check_type="constraint",
+        )
+    )
 
     return details

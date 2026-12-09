@@ -55,3 +55,17 @@ NEGATIVES = [
         "must_fail": ["error_callback_restarts_reception"],
     },
 ]
+
+NEGATIVES += [
+    {
+        "name": "irq_handler_empty",
+        "description": "USART2_IRQHandler does not call HAL_UART_IRQHandler: RXNE is never "
+        "serviced and the receive callback never runs",
+        "mutation": lambda code: code.replace(
+            "void USART2_IRQHandler(void)\n{\n    HAL_UART_IRQHandler(&huart2);\n}",
+            "void USART2_IRQHandler(void)\n{\n}",
+            1,
+        ),
+        "must_fail": ["irq_handler_services_peripheral"],
+    },
+]

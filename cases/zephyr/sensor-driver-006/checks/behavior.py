@@ -6,6 +6,58 @@ from embedeval.check_utils import scoped_contains
 from embedeval.check_utils import find_in_code
 from embedeval.check_utils import extract_function_body, function_bodies
 import re
+from embedeval.check_utils import blank_comments
+
+
+# --- safety rules (seeded-bug audit 2026-12, round 2): registration pointers ---
+
+# Position of the data and config pointers in each device registration macro
+_REG_MACROS = {
+    "SENSOR_DEVICE_DT_INST_DEFINE": (3, 4),
+    "SENSOR_DEVICE_DT_DEFINE": (3, 4),
+    "DEVICE_DT_INST_DEFINE": (3, 4),
+    "DEVICE_DT_DEFINE": (3, 4),
+    "DEVICE_DEFINE": (4, 5),
+}
+
+
+def _reg_args(code: str, open_paren: int) -> list[str]:
+    args, depth, cur = [], 0, open_paren + 1
+    for i in range(open_paren, len(code)):
+        if code[i] in "([{":
+            depth += 1
+        elif code[i] in ")]}":
+            depth -= 1
+            if depth == 0:
+                args.append(code[cur:i].strip())
+                return args
+        elif code[i] == "," and depth == 1:
+            args.append(code[cur:i].strip())
+            cur = i + 1
+    return args
+
+
+def null_registration_pointers(code: str, field: str) -> list[str]:
+    """Registration macros that pass NULL for ``field`` ("data" or "config").
+
+    Judged only when the driver dereferences ``->field``: the device's data
+    and config pointers are exactly what the registration macro passed, so a
+    NULL there makes every ``dev->field`` access a NULL dereference.
+    """
+    b = re.sub(r"\\\n", " ", blank_comments(code))
+    if not re.search(rf"->\s*{field}\b", b):
+        return []
+    slot = 0 if field == "data" else 1
+    bad = []
+    for name, positions in _REG_MACROS.items():
+        for m in re.finditer(rf"\b{name}\s*\(", b):
+            args = _reg_args(b, m.end() - 1)
+            pos = positions[slot]
+            if len(args) > pos and re.fullmatch(
+                r"\(*\s*(?:NULL|0|\(\s*void\s*\*\s*\)\s*0)\s*\)*", args[pos]
+            ):
+                bad.append(f"{name}: {field} = {args[pos]}")
+    return bad
 
 # --- failure-path helpers (hardening 2026-12-09) --------------------------
 # A failure of an API call must leave the function with an error: either the
@@ -264,6 +316,32 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
             actual="propagated" if fetch_ok
                    else ("no I2C read found in sample_fetch" if fetch_ok is None
                          else "I2C read failure swallowed (sample_fetch returns success)"),
+            check_type="constraint",
+        )
+    )
+
+    # Safety rule: the registration must hand the device its data struct;
+    # the driver reads dev->data, so a NULL here is a NULL dereference.
+    null_data = null_registration_pointers(generated_code, "data")
+    details.append(
+        CheckDetail(
+            check_name="registration_passes_data_pointer",
+            passed=not null_data,
+            expected="SENSOR_DEVICE_DT_INST_DEFINE passes the per-instance data struct (not NULL)",
+            actual="ok" if not null_data else f"NULL data: {null_data}",
+            check_type="constraint",
+        )
+    )
+
+    # Safety rule: the registration must hand the device its config struct;
+    # the driver reads dev->config, so a NULL here is a NULL dereference.
+    null_config = null_registration_pointers(generated_code, "config")
+    details.append(
+        CheckDetail(
+            check_name="registration_passes_config_pointer",
+            passed=not null_config,
+            expected="SENSOR_DEVICE_DT_INST_DEFINE passes the per-instance config struct (not NULL)",
+            actual="ok" if not null_config else f"NULL config: {null_config}",
             check_type="constraint",
         )
     )

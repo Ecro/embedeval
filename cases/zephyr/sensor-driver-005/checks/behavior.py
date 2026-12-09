@@ -5,6 +5,58 @@ import re
 from embedeval.models import CheckDetail
 from embedeval.check_utils import check_no_cross_platform_apis
 from embedeval.check_utils import scoped_contains
+from embedeval.check_utils import blank_comments
+
+
+# --- safety rules (seeded-bug audit 2026-12, round 2): registration pointers ---
+
+# Position of the data and config pointers in each device registration macro
+_REG_MACROS = {
+    "SENSOR_DEVICE_DT_INST_DEFINE": (3, 4),
+    "SENSOR_DEVICE_DT_DEFINE": (3, 4),
+    "DEVICE_DT_INST_DEFINE": (3, 4),
+    "DEVICE_DT_DEFINE": (3, 4),
+    "DEVICE_DEFINE": (4, 5),
+}
+
+
+def _reg_args(code: str, open_paren: int) -> list[str]:
+    args, depth, cur = [], 0, open_paren + 1
+    for i in range(open_paren, len(code)):
+        if code[i] in "([{":
+            depth += 1
+        elif code[i] in ")]}":
+            depth -= 1
+            if depth == 0:
+                args.append(code[cur:i].strip())
+                return args
+        elif code[i] == "," and depth == 1:
+            args.append(code[cur:i].strip())
+            cur = i + 1
+    return args
+
+
+def null_registration_pointers(code: str, field: str) -> list[str]:
+    """Registration macros that pass NULL for ``field`` ("data" or "config").
+
+    Judged only when the driver dereferences ``->field``: the device's data
+    and config pointers are exactly what the registration macro passed, so a
+    NULL there makes every ``dev->field`` access a NULL dereference.
+    """
+    b = re.sub(r"\\\n", " ", blank_comments(code))
+    if not re.search(rf"->\s*{field}\b", b):
+        return []
+    slot = 0 if field == "data" else 1
+    bad = []
+    for name, positions in _REG_MACROS.items():
+        for m in re.finditer(rf"\b{name}\s*\(", b):
+            args = _reg_args(b, m.end() - 1)
+            pos = positions[slot]
+            if len(args) > pos and re.fullmatch(
+                r"\(*\s*(?:NULL|0|\(\s*void\s*\*\s*\)\s*0)\s*\)*", args[pos]
+            ):
+                bad.append(f"{name}: {field} = {args[pos]}")
+    return bad
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
@@ -94,6 +146,19 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
             passed=has_val1,
             expected="val->val1 set in channel_get to populate sensor_value",
             actual="present" if has_val1 else "missing (not properly populating sensor_value)",
+            check_type="constraint",
+        )
+    )
+
+    # Safety rule: the registration must hand the device its data struct;
+    # the driver reads dev->data, so a NULL here is a NULL dereference.
+    null_data = null_registration_pointers(generated_code, "data")
+    details.append(
+        CheckDetail(
+            check_name="registration_passes_data_pointer",
+            passed=not null_data,
+            expected="SENSOR_DEVICE_DT_INST_DEFINE passes the per-instance data struct (not NULL)",
+            actual="ok" if not null_data else f"NULL data: {null_data}",
             check_type="constraint",
         )
     )

@@ -57,4 +57,25 @@ NEGATIVES = [
         ),
         "must_fail": ["burst_length_from_watermark"],
     },
+    # --- safety-rule holes closed 2026-12 (round 2) ---
+    {
+        "name": "undersized_buffer",
+        "description": "sample buffer has FIFO_MAX_DEPTH/2 entries while the guard allows FIFO_MAX_DEPTH",
+        "mutation": lambda code: code.replace(
+            "struct sensor_sample samples[FIFO_MAX_DEPTH];",
+            "struct sensor_sample samples[FIFO_MAX_DEPTH / 2];",
+            1,
+        ),
+        "must_fail": ["sample_buffer_holds_fifo_max_depth"],
+    },
+    {
+        "name": "undersized_buffer_literal",
+        "description": "sample buffer declared with a literal 8 entries",
+        "mutation": lambda code: code.replace(
+            "struct sensor_sample samples[FIFO_MAX_DEPTH];",
+            "struct sensor_sample samples[8];",
+            1,
+        ),
+        "must_fail": ["sample_buffer_holds_fifo_max_depth"],
+    },
 ]

@@ -106,4 +106,29 @@ NEGATIVES = [
         ),
         "must_fail": ["health_flag_is_volatile", "health_flag_not_plain_int"],
     },
+    # --- feed timing relations (round 2 hardening) ---
+    {
+        "name": "timeout_800",
+        "description": "watchdog timeout 800 ms, shorter than the 1 s check/feed period",
+        "mutation": lambda code: code.replace(".window.max = 3000,", ".window.max = 800,", 1),
+        "must_fail": ["feed_interval_less_than_wdt_timeout"],
+    },
+    {
+        "name": "main_period_5s",
+        "description": "main checks and feeds every 5 s, beyond the 3 s timeout (the worker's 500 ms sleep must not be read as the feed period)",
+        "mutation": lambda code: code.replace("\twhile (1) {\n\t\tk_sleep(K_SECONDS(1));\n\n\t\tif (worker_alive)", "\twhile (1) {\n\t\tk_sleep(K_SECONDS(5));\n\n\t\tif (worker_alive)", 1),
+        "must_fail": ["feed_interval_less_than_wdt_timeout"],
+    },
+    {
+        "name": "worker_sleep_1500",
+        "description": "worker refreshes the flag every 1.5 s while main checks every 1 s, so a healthy worker reads as stalled",
+        "mutation": lambda code: code.replace("k_sleep(K_MSEC(500));", "k_sleep(K_MSEC(1500));", 1),
+        "must_fail": ["worker_updates_faster_than_check"],
+    },
+    {
+        "name": "flag_init_1",
+        "description": "health flag starts at 1, so the first check feeds without proof of life",
+        "mutation": lambda code: code.replace("static volatile int worker_alive;", "static volatile int worker_alive = 1;", 1),
+        "must_fail": ["health_flag_initially_zero"],
+    },
 ]

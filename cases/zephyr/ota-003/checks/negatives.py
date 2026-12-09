@@ -68,4 +68,18 @@ NEGATIVES = [
         ),
         "must_fail": ["done_true_result_checked"],
     },
+    {
+        "name": "write_result_unchecked",
+        "description": "the dfu_target_write() result is never tested; only done(true) is checked",
+        "mutation": lambda code: code.replace(
+            "\t\tif (ret < 0) {\n"
+            "\t\t\tprintk(\"dfu_target_write failed at chunk %d: %d\\n\", i + 1, ret);\n"
+            "\t\t\tdfu_target_done(false);\n"
+            "\t\t\treturn ret;\n"
+            "\t\t}\n",
+            "",
+            1,
+        ),
+        "must_fail": ["write_error_handling"],
+    },
 ]

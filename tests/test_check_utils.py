@@ -546,3 +546,32 @@ int main(void) {
 }
 """
         assert not reached_in_same_loop(code, ["dma_stop"], ["dma_config"])
+
+
+class TestEvalIntExpr:
+    def test_arithmetic_and_c_division(self):
+        from embedeval.check_utils import eval_int_expr
+
+        assert eval_int_expr("(256 * 4) / 3 + 1") == 342
+        assert eval_int_expr("-7 / 2") == -3
+        assert eval_int_expr("-7 % 2") == -1
+        assert eval_int_expr("(1 << 4) | 0x3") == 19
+        assert eval_int_expr("  128  ") == 128
+
+    def test_rejects_power_and_huge_shifts(self):
+        from embedeval.check_utils import eval_int_expr
+
+        assert eval_int_expr("9**9**9**9") is None
+        assert eval_int_expr("1 << 10**10") is None
+        assert eval_int_expr("1 << 65") is None
+        assert eval_int_expr("(1 << 64) * (1 << 64)") is None
+
+    def test_rejects_names_calls_and_garbage(self):
+        from embedeval.check_utils import eval_int_expr
+
+        assert eval_int_expr("__import__('os')") is None
+        assert eval_int_expr("FOO + 1") is None
+        assert eval_int_expr("1.5 * 2") is None
+        assert eval_int_expr("") is None
+        assert eval_int_expr("4 / 0") is None
+        assert eval_int_expr("(" * 500 + "1" + ")" * 500) in (1, None)

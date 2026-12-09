@@ -25,4 +25,12 @@ NEGATIVES = [
         ),
         "must_fail": ["abort_on_every_error_exit"],
     },
+    {
+        "name": "derive_16_bytes",
+        "description": "main() derives only 16 bytes instead of a 32-byte key",
+        "mutation": lambda code: code.replace(
+            "derived_key, sizeof(derived_key)) != 0) {", "derived_key, 16) != 0) {", 1
+        ),
+        "must_fail": ["main_derives_32_byte_key"],
+    },
 ]

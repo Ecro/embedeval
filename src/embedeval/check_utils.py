@@ -4,6 +4,7 @@ Provides context-aware code analysis, forbidden API detection,
 and numeric extraction for static and behavioral checks.
 """
 
+import ast
 import re
 from functools import lru_cache
 from importlib.resources import files
@@ -737,6 +738,77 @@ def reached_in_same_loop(
         and reaches(blanked[start:end], set(second), depth, frozenset())
         for start, end in _loop_body_spans(blanked)
     )
+
+
+_INT_EXPR_LIMIT = 1 << 64
+
+
+def eval_int_expr(expr: str) -> int | None:
+    """Value of an integer constant expression taken from generated code, or None.
+
+    Checks resolve ``#define``s and ``sizeof`` into an expression and need its
+    value. Never ``eval()`` it: the text comes from a model, and even
+    digits-and-operators input such as ``9**9**9`` or ``1<<10**10`` hangs the
+    grader. This walks the AST and accepts only integer literals, unary +/-/~,
+    and + - * / % << >> & | ^ (``/`` truncates toward zero, as in C). Shift
+    counts above 64 and any value past 2**64 give None.
+    """
+    try:
+        tree = ast.parse(expr.strip(), mode="eval")
+    except (SyntaxError, ValueError):
+        return None
+
+    def ev(node: ast.AST) -> int:
+        if isinstance(node, ast.Expression):
+            return ev(node.body)
+        if isinstance(node, ast.Constant) and type(node.value) is int:
+            value = node.value
+        elif isinstance(node, ast.UnaryOp) and isinstance(
+            node.op, (ast.UAdd, ast.USub, ast.Invert)
+        ):
+            operand = ev(node.operand)
+            if isinstance(node.op, ast.USub):
+                value = -operand
+            elif isinstance(node.op, ast.Invert):
+                value = ~operand
+            else:
+                value = operand
+        elif isinstance(node, ast.BinOp):
+            a, b = ev(node.left), ev(node.right)
+            op = node.op
+            if isinstance(op, ast.Add):
+                value = a + b
+            elif isinstance(op, ast.Sub):
+                value = a - b
+            elif isinstance(op, ast.Mult):
+                value = a * b
+            elif isinstance(op, (ast.Div, ast.FloorDiv, ast.Mod)):
+                if b == 0:
+                    raise ValueError("division by zero")
+                quotient = abs(a) // abs(b) * (1 if (a < 0) == (b < 0) else -1)
+                value = quotient if not isinstance(op, ast.Mod) else a - b * quotient
+            elif isinstance(op, (ast.LShift, ast.RShift)):
+                if not 0 <= b <= 64:
+                    raise ValueError("shift count out of range")
+                value = a << b if isinstance(op, ast.LShift) else a >> b
+            elif isinstance(op, ast.BitAnd):
+                value = a & b
+            elif isinstance(op, ast.BitOr):
+                value = a | b
+            elif isinstance(op, ast.BitXor):
+                value = a ^ b
+            else:
+                raise ValueError("operator not allowed")
+        else:
+            raise ValueError("node not allowed")
+        if abs(value) > _INT_EXPR_LIMIT:
+            raise ValueError("value out of range")
+        return value
+
+    try:
+        return ev(tree)
+    except (ValueError, RecursionError):
+        return None
 
 
 def resolve_define(code: str, name: str) -> int | None:

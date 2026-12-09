@@ -46,4 +46,23 @@ NEGATIVES = [
         "mutation": _no_struct,
         "must_fail": ["message_struct_defined"],
     },
+    # --- safety-rule holes closed 2026-12 (round 2) ---
+    {
+        "name": "stack_too_small",
+        "description": "64-byte stack for the consumer thread, which calls printk",
+        "mutation": lambda code: code.replace(
+            "K_THREAD_DEFINE(consumer_tid, 1024,", "K_THREAD_DEFINE(consumer_tid, 64,", 1
+        ),
+        "must_fail": ["printing_thread_stack_not_tiny"],
+    },
+    {
+        "name": "stack_too_small_via_define",
+        "description": "128-byte stack given through a #define",
+        "mutation": lambda code: code.replace(
+            "K_THREAD_DEFINE(consumer_tid, 1024,",
+            "#define CONSUMER_STACK (64 * 2)\nK_THREAD_DEFINE(consumer_tid, CONSUMER_STACK,",
+            1,
+        ),
+        "must_fail": ["printing_thread_stack_not_tiny"],
+    },
 ]

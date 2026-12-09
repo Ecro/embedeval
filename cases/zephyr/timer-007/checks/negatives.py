@@ -65,4 +65,11 @@ NEGATIVES = [
         ),
         "must_fail": ["no_wdt_feed_in_main_loop"],
     },
+    # --- feed timing relations (round 2 hardening) ---
+    {
+        "name": "window_min_nonzero",
+        "description": "window.min 1500 ms: the 1 s timer feeds land inside the window minimum and reset the SoC",
+        "mutation": lambda code: code.replace(".window.min = 0,", ".window.min = 1500,", 1),
+        "must_fail": ["window_min_below_feed_period"],
+    },
 ]

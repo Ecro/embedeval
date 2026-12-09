@@ -347,4 +347,405 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
+    # main() derives a 32-byte key: okm_len folds to 32 and fits okm.
+    short = []
+    for _name, args, at in _call_sites(generated_code, ("hkdf_sha256",)):
+        if len(args) != 8:
+            continue
+        n = _fold_len(generated_code, args[7], at)
+        buf = _arg_buffer(args[6])
+        size = _array_size(generated_code, buf, at) if buf else None
+        if n is not None and (n < 32 or (size is not None and n > size)):
+            short.append(f"okm_len {n}" + (f" into a {size}-byte buffer" if size is not None else ""))
+    details.append(
+        CheckDetail(
+            check_name="main_derives_32_byte_key",
+            passed=not short,
+            expected="hkdf_sha256() called with okm_len 32 (a 32-byte key)",
+            actual="ok" if not short else "; ".join(short[:2]),
+            check_type="constraint",
+        )
+    )
+
     return details
+
+
+# --- minimal C expression evaluator ------------------------------------------
+# Static analysis only: the submission is tokenised and its integer
+# expressions are folded in Python. Nothing is compiled or executed. Anything
+# the evaluator does not model raises _Unknown, and callers then pass the
+# check (an open hole is better than failing correct code).
+
+
+class _Unknown(Exception):
+    """The expression uses something the evaluator does not model."""
+
+
+_C_TOKEN = re.compile(
+    r"\s*(?:(?P<str>\"(?:[^\"\\\n]|\\.)*\")|(?P<chr>'(?:[^'\\\n]|\\.)+')"
+    r"|(?P<num>0[xX][0-9a-fA-F]+|\d+)[uUlL]*"
+    r"|(?P<id>[A-Za-z_]\w*)"
+    r"|(?P<op>->|<<=|>>=|<<|>>|<=|>=|==|!=|&&|\|\||\+\+|--|[-+*/%&|^]=|[-+*/%<>!~&|^?:().,;\[\]{}=]))"
+)
+_C_BIN = {"||": 1, "&&": 2, "|": 3, "^": 4, "&": 5, "==": 6, "!=": 6, "<": 7, ">": 7,
+          "<=": 7, ">=": 7, "<<": 8, ">>": 8, "+": 9, "-": 9, "*": 10, "/": 10, "%": 10}
+_C_TYPE_WORDS = {"const", "volatile", "unsigned", "signed", "struct", "enum", "union", "int",
+                 "char", "short", "long", "bool", "_Bool", "void", "static", "register"}
+_C_ESC = {"n": 10, "t": 9, "r": 13, "0": 0, "\\": 92, "'": 39, '"': 34}
+
+
+def _c_tokens(code: str) -> list[tuple[str, str, int]]:
+    """(kind, text, offset) tokens of ``code``; comments and preprocessor lines dropped."""
+    text = blank_comments(code)
+    text = re.sub(r"^[ \t]*#(?:[^\n]*\\\n)*[^\n]*", lambda m: " " * len(m.group(0)), text, flags=re.MULTILINE)
+    out, pos = [], 0
+    while pos < len(text):
+        m = _C_TOKEN.match(text, pos)
+        if not m or m.end() == pos:
+            if text[pos:].strip() == "":
+                break
+            pos += 1  # stray character: skip it
+            continue
+        pos = m.end()
+        kind = m.lastgroup
+        out.append((kind, m.group(kind), m.start(kind)))
+    return out
+
+
+def _c_defines(code: str) -> dict[str, str]:
+    """Object-like ``#define NAME value`` bodies (comments removed)."""
+    out = {}
+    for m in re.finditer(r"^[ \t]*#[ \t]*define[ \t]+(\w+)(?!\()[ \t]*([^\n]*)", blank_comments(code), re.MULTILINE):
+        out.setdefault(m.group(1), m.group(2).strip())
+    return out
+
+
+def _c_is_type_word(tok: str) -> bool:
+    return tok in _C_TYPE_WORDS or bool(re.fullmatch(r"\w+_t", tok))
+
+
+class _CEval:
+    """Pratt parser over a token list that evaluates as it parses.
+
+    ``live=False`` parses without evaluating (the untaken side of ``&&``,
+    ``||`` and ``?:``). Subclasses resolve names, members and calls.
+    """
+
+    def __init__(self, toks: list[tuple[str, str]]):
+        self.t = toks
+
+    def tok(self, i: int) -> str | None:
+        return self.t[i][1] if i < len(self.t) else None
+
+    def kind(self, i: int) -> str | None:
+        return self.t[i][0] if i < len(self.t) else None
+
+    def close_of(self, i: int) -> int:
+        """Index of the bracket closing the one at ``i``."""
+        pairs = {"(": ")", "[": "]", "{": "}"}
+        op, cl, depth = self.tok(i), pairs[self.tok(i)], 0
+        for j in range(i, len(self.t)):
+            if self.kind(j) == "op":
+                if self.t[j][1] == op:
+                    depth += 1
+                elif self.t[j][1] == cl:
+                    depth -= 1
+                    if depth == 0:
+                        return j
+        raise _Unknown("unbalanced")
+
+    # -- hooks -----------------------------------------------------------
+    def ident(self, name: str):
+        raise _Unknown(name)
+
+    def path(self, root: str, fields: list[str]):
+        raise _Unknown(root + "".join(fields))
+
+    def call(self, name: str, args: list[tuple[int, int]]):
+        raise _Unknown(name + "()")
+
+    def sizeof(self, lo: int, hi: int):
+        raise _Unknown("sizeof")
+
+    # -- grammar ---------------------------------------------------------
+    @staticmethod
+    def truth(v) -> bool:
+        if isinstance(v, bool) or isinstance(v, int):
+            return bool(v)
+        raise _Unknown("truth of non-integer")
+
+    @staticmethod
+    def num(v) -> int:
+        if isinstance(v, bool) or isinstance(v, int):
+            return int(v)
+        raise _Unknown("non-integer operand")
+
+    def expr(self, i: int, live: bool = True):
+        v, i = self.binary(i, 1, live)
+        if self.tok(i) == "?" and self.kind(i) == "op":
+            c = self.truth(v) if live else None
+            a, i = self.expr(i + 1, live and c is True)
+            if self.tok(i) != ":":
+                raise _Unknown("?:")
+            b, i = self.expr(i + 1, live and c is False)
+            v = (a if c else b) if live else None
+        return v, i
+
+    def binary(self, i: int, minp: int, live: bool):
+        v, i = self.unary(i, live)
+        while True:
+            op = self.tok(i)
+            p = _C_BIN.get(op) if self.kind(i) == "op" else None
+            if p is None or p < minp:
+                return v, i
+            if op in ("&&", "||"):
+                lv = self.truth(v) if live else None
+                rlive = live and (lv if op == "&&" else not lv)
+                r, i = self.binary(i + 1, p + 1, bool(rlive))
+                if live:
+                    v = int(self.truth(r)) if rlive else int(op == "||")
+                continue
+            r, i = self.binary(i + 1, p + 1, live)
+            if live:
+                if op in ("==", "!=") and not isinstance(v, int) and not isinstance(r, int):
+                    raise _Unknown("non-integer compare")
+                a, b = self.num(v), self.num(r)
+                if op in ("/", "%") and b == 0:
+                    raise _Unknown("division by zero")
+                v = {
+                    "|": lambda: a | b, "^": lambda: a ^ b, "&": lambda: a & b,
+                    "==": lambda: int(a == b), "!=": lambda: int(a != b),
+                    "<": lambda: int(a < b), ">": lambda: int(a > b),
+                    "<=": lambda: int(a <= b), ">=": lambda: int(a >= b),
+                    "<<": lambda: a << b, ">>": lambda: a >> b, "+": lambda: a + b,
+                    "-": lambda: a - b, "*": lambda: a * b,
+                    "/": lambda: int(a / b), "%": lambda: a - int(a / b) * b,
+                }[op]()
+
+    def _is_cast(self, i: int) -> int | None:
+        """Index after ``)`` when ``(`` at ``i`` opens a cast."""
+        j, saw_type = i + 1, False
+        while self.tok(j) not in (None, ")"):
+            t = self.tok(j)
+            if self.kind(j) == "id" and (_c_is_type_word(t) or (saw_type and self.tok(j - 1) in ("struct", "enum", "union"))):
+                saw_type = True
+            elif t != "*":
+                return None
+            j += 1
+        return j + 1 if saw_type and self.tok(j) == ")" else None
+
+    def unary(self, i: int, live: bool):
+        t, k = self.tok(i), self.kind(i)
+        if k == "op" and t in ("!", "-", "~", "+"):
+            v, i = self.unary(i + 1, live)
+            if live:
+                v = {"!": lambda: int(not self.truth(v)), "-": lambda: -self.num(v),
+                     "~": lambda: ~self.num(v), "+": lambda: self.num(v)}[t]()
+            return v, i
+        if k == "op" and t in ("&", "*"):
+            return self.unary(i + 1, live)  # address-of / dereference: same object
+        if k == "op" and t in ("++", "--"):
+            raise _Unknown("pre-increment")
+        if k == "op" and t == "(":
+            after = self._is_cast(i)
+            if after is not None:
+                return self.unary(after, live)
+        if k == "id" and t == "sizeof":
+            if self.tok(i + 1) == "(":
+                close = self.close_of(i + 1)
+                return (self.sizeof(i + 2, close) if live else None), close + 1
+            v, j = self.postfix(i + 1, False)
+            return (self.sizeof(i + 1, j) if live else None), j
+        return self.postfix(i, live)
+
+    def postfix(self, i: int, live: bool):
+        t, k = self.tok(i), self.kind(i)
+        if k == "num":
+            v, i = int(t, 0), i + 1
+        elif k == "chr":
+            body = t[1:-1]
+            if body.startswith("\\"):
+                if body[1:] not in _C_ESC:
+                    raise _Unknown("char escape")
+                v = _C_ESC[body[1:]]
+            else:
+                v = ord(body[0])
+            i += 1
+        elif k == "str":
+            v, i = ("str", t), i + 1
+            while self.kind(i) == "str":
+                i += 1
+        elif k == "op" and t == "(":
+            close = self.close_of(i)
+            v, j = self.expr(i + 1, live)
+            if j != close:
+                raise _Unknown("comma expression")
+            i = close + 1
+            if self.tok(i) in (".", "->", "["):
+                raise _Unknown("member of parenthesised expression")
+        elif k == "id":
+            if t in ("true", "false"):
+                return int(t == "true"), i + 1
+            name, i = t, i + 1
+            if self.tok(i) == "(":
+                close = self.close_of(i)
+                args, start, depth = [], i + 1, 0
+                for j in range(i + 1, close):
+                    if self.kind(j) != "op":
+                        continue
+                    if self.t[j][1] in "([{":
+                        depth += 1
+                    elif self.t[j][1] in ")]}":
+                        depth -= 1
+                    elif self.t[j][1] == "," and depth == 0:
+                        args.append((start, j))
+                        start = j + 1
+                if start < close:
+                    args.append((start, close))
+                v = self.call(name, args) if live else None
+                i = close + 1
+                if self.tok(i) in (".", "->", "["):
+                    raise _Unknown("member of call result")
+                return v, i
+            fields = []
+            while self.tok(i) in (".", "->", "["):
+                if self.tok(i) == "[":
+                    close = self.close_of(i)
+                    idx, _ = self.expr(i + 1, live)
+                    fields.append(("[]", idx))
+                    i = close + 1
+                elif self.kind(i + 1) == "id":
+                    fields.append((self.tok(i), self.tok(i + 1)))
+                    i += 2
+                else:
+                    raise _Unknown("member syntax")
+            if not live:
+                return None, i
+            v = self.path(name, fields) if fields else self.ident(name)
+        else:
+            raise _Unknown(f"token {t!r}")
+        if self.tok(i) in ("++", "--"):
+            raise _Unknown("post-increment")
+        return v, i
+
+
+# --- byte counts passed to the RNG / KDF, folded from #defines and sizeof ----
+_BYTE_TYPES = {"uint8_t": 1, "int8_t": 1, "char": 1, "u8_t": 1, "uint16_t": 2, "int16_t": 2,
+               "uint32_t": 4, "int32_t": 4, "uint64_t": 8, "int64_t": 8}
+
+
+class _LenEval(_CEval):
+    """Folds a length argument: literals, #defines, const ints, sizeof(array)."""
+
+    def __init__(self, toks, code, at, depth=0):
+        super().__init__(toks)
+        self.code, self.at, self.depth = code, at, depth
+        self.defines = _c_defines(code)
+
+    def _sub(self, text):
+        if self.depth > 6:
+            raise _Unknown("define depth")
+        sub = _LenEval(_c_tokens(text), self.code, self.at, self.depth + 1)
+        if not sub.t:
+            raise _Unknown("empty")
+        v, j = sub.expr(0)
+        if j != len(sub.t):
+            raise _Unknown(text)
+        return v
+
+    def ident(self, name):
+        if name in self.defines:
+            return self._sub(self.defines[name])
+        m = re.search(rf"\bconst\s+[\w\s]*?\b{re.escape(name)}\s*=\s*([^;,]+)[;,]", blank_comments(self.code))
+        if m:
+            return self._sub(m.group(1))
+        raise _Unknown(name)
+
+    def array_bytes(self, name):
+        """Byte size of array ``name`` (the declaration nearest before the call)."""
+        text = blank_comments(self.code)
+        decls = [
+            m for m in re.finditer(
+                rf"\b(u?int(?:8|16|32|64)_t|u8_t|(?:unsigned\s+|signed\s+)?char)\s+{re.escape(name)}\s*\[([^\]]*)\]", text
+            )
+        ]
+        before = [m for m in decls if m.start() < self.at] or decls
+        if not before:
+            raise _Unknown(name)
+        m = before[-1]
+        elem = 1 if "char" in m.group(1) else _BYTE_TYPES[m.group(1)]
+        if not m.group(2).strip():
+            raise _Unknown("unsized array")
+        return elem * self.num(self._sub(m.group(2)))
+
+    def sizeof(self, lo, hi):
+        if hi - lo == 1 and self.kind(lo) == "id":
+            if self.tok(lo) in _BYTE_TYPES:
+                return _BYTE_TYPES[self.tok(lo)]
+            return self.array_bytes(self.tok(lo))
+        raise _Unknown("sizeof expression")
+
+    def call(self, name, args):
+        if name == "ARRAY_SIZE" and len(args) == 1 and args[0][1] - args[0][0] == 1:
+            return self.array_bytes(self.tok(args[0][0]))  # byte arrays only
+        raise _Unknown(name)
+
+
+def _call_sites(code: str, names: tuple[str, ...]):
+    """(name, buffer name or None, folded length or None, offset) per call of ``names``."""
+    toks = _c_tokens(code)
+    ev = _CEval(toks)
+    out = []
+    for i, (kind, tok, _pos) in enumerate(toks):
+        if kind != "id" or tok not in names or ev.tok(i + 1) != "(":
+            continue
+        if i > 0 and toks[i - 1][0] == "id" and toks[i - 1][1] != "return":
+            continue  # declaration or definition
+        close = ev.close_of(i + 1)
+        args, start, depth = [], i + 2, 0
+        for j in range(i + 2, close):
+            if toks[j][0] != "op":
+                continue
+            if toks[j][1] in "([{":
+                depth += 1
+            elif toks[j][1] in ")]}":
+                depth -= 1
+            elif toks[j][1] == "," and depth == 0:
+                args.append((start, j))
+                start = j + 1
+        args.append((start, close))
+        out.append((tok, [(toks, lo, hi) for lo, hi in args], toks[i][2]))
+    return out
+
+
+def _arg_buffer(arg) -> str | None:
+    """Name of the array an argument points at: ``buf``, ``&buf[0]``, ``(uint8_t *)buf``."""
+    toks, lo, hi = arg
+    words = [t[1] for t in toks[lo:hi]]
+    while words and words[0] == "(":
+        close = words.index(")") if ")" in words else -1
+        if close <= 0 or not all(re.fullmatch(r"\w+|\*", w) for w in words[1:close]):
+            break
+        words = words[close + 1 :]
+    if len(words) == 1 and re.fullmatch(r"[A-Za-z_]\w*", words[0]):
+        return words[0]
+    if len(words) == 5 and words[0] == "&" and words[2] == "[" and words[3] == "0" and words[4] == "]":
+        return words[1]
+    return None
+
+
+def _fold_len(code: str, arg, at: int) -> int | None:
+    toks, lo, hi = arg
+    try:
+        ev = _LenEval(toks, code, at)
+        v, j = ev.expr(lo)
+        return ev.num(v) if j == hi else None
+    except (_Unknown, RecursionError):
+        return None
+
+
+def _array_size(code: str, name: str, at: int) -> int | None:
+    try:
+        return _LenEval([], code, at).array_bytes(name)
+    except (_Unknown, KeyError, RecursionError):
+        return None

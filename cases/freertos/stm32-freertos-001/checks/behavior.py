@@ -2,9 +2,84 @@
 
 import re
 
+from embedeval.check_utils import eval_int_expr
 from embedeval.models import CheckDetail
-from embedeval.check_utils import check_no_cross_platform_apis, extract_numeric, resolve_define
+from embedeval.check_utils import check_no_cross_platform_apis, resolve_define
+from embedeval.check_utils import blank_comments
 from embedeval.check_utils import find_in_code
+
+
+# --- task stack floor (hardening round 2, 2026-12-09) ---------------------
+# "Use appropriate stack sizes for each task": no task may get less than
+# FreeRTOS's configMINIMAL_STACK_SIZE (128 words in the STM32Cube ports),
+# the floor the kernel itself uses for the idle task; on a Cortex-M4F the
+# FPU exception frame alone is ~50 words. Native xTaskCreate(Static) and
+# CMSIS-RTOS v1 osThreadDef count words; CMSIS-RTOS v2 .stack_size counts
+# bytes. Values that cannot be resolved are not judged.
+_MIN_STACK_WORDS = 128
+
+
+def _stack_int(code: str, expr: str) -> int | None:
+    defs = {
+        m.group(1): m.group(2).strip()
+        for m in re.finditer(r"^[ \t]*#[ \t]*define[ \t]+(\w+)[ \t]+([^\n]+)", code, re.MULTILINE)
+    }
+    defs.pop("configMINIMAL_STACK_SIZE", None)
+    for _ in range(6):
+        new = re.sub(r"\b[A-Za-z_]\w*\b", lambda m: f"({defs[m.group(0)]})" if m.group(0) in defs else m.group(0), expr)
+        if new == expr:
+            break
+        expr = new
+    expr = re.sub(r"\bconfigMINIMAL_STACK_SIZE\b", str(_MIN_STACK_WORDS), expr)
+    expr = re.sub(r"\bsizeof\s*\(\s*(?:StackType_t|uint32_t|int32_t|portSTACK_TYPE|int|unsigned(?:\s+int)?)\s*\)", "4", expr)
+    expr = re.sub(r"\(\s*(?:u?int(?:16|32)_t|uint16_t|size_t|unsigned(?:\s+int)?|int|configSTACK_DEPTH_TYPE)\s*\)", "", expr)
+    expr = re.sub(r"\b(0[xX][0-9a-fA-F]+|\d+)[uUlL]*\b", lambda m: str(int(m.group(1), 0)), expr)
+    if not re.fullmatch(r"[\d\s+\-*/()]+", expr):
+        return None
+    try:
+        return eval_int_expr(expr)
+    except Exception:
+        return None
+
+
+def _args_at(b: str, open_paren: int) -> list[str]:
+    depth, args, cur = 0, [], ""
+    for ch in b[open_paren:]:
+        if ch == "(":
+            depth += 1
+            if depth == 1:
+                continue
+        elif ch == ")":
+            depth -= 1
+            if depth == 0:
+                args.append(cur.strip())
+                break
+        if ch == "," and depth == 1:
+            args.append(cur.strip())
+            cur = ""
+        else:
+            cur += ch
+    return args
+
+
+def undersized_task_stacks(code: str) -> list[str]:
+    """Task stacks below configMINIMAL_STACK_SIZE (words)."""
+    b = re.sub(r'"(?:[^"\\\n]|\\.)*"', '""', blank_comments(code))
+    bad = []
+    for m in re.finditer(r"\b(xTaskCreate(?:Static)?|osThreadDef)\s*\(", b):
+        args = _args_at(b, m.end() - 1)
+        idx = 4 if m.group(1) == "osThreadDef" else 2
+        if len(args) <= idx:
+            continue
+        words = _stack_int(b, args[idx])
+        if words is not None and words < _MIN_STACK_WORDS:
+            bad.append(f"{args[idx]} = {words} words")
+    for m in re.finditer(r"\.\s*stack_size\s*=\s*([^,;}\n]+)", b):
+        size = _stack_int(b, m.group(1))
+        if size is not None and size < _MIN_STACK_WORDS * 4:
+            bad.append(f"stack_size {m.group(1).strip()} = {size} bytes")
+    return bad
+# --------------------------------------------------------------------------
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
@@ -140,5 +215,17 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         actual="clean" if not cross_plat else f"found: {[a for a, _ in cross_plat]}",
         check_type="constraint",
     ))
+
+    # Check: every task stack is at least configMINIMAL_STACK_SIZE.
+    small = undersized_task_stacks(generated_code)
+    details.append(
+        CheckDetail(
+            check_name="task_stacks_at_least_minimal",
+            passed=not small,
+            expected="each task stack >= configMINIMAL_STACK_SIZE (128 words / 512 bytes)",
+            actual="adequate" if not small else f"stack too small: {small}",
+            check_type="constraint",
+        )
+    )
 
     return details

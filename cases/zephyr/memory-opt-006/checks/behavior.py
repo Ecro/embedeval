@@ -179,4 +179,21 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     _add("warns_when_headroom_below_threshold", _warns_below_threshold(generated_code),
          "warning branch is taken when unused stack < warn threshold (not >)")
 
+    # Round 2: "runtime overflow detection" needs a mechanism that actually
+    # traps an overflow while the program runs. INIT_STACKS/THREAD_STACK_INFO
+    # only let the code *measure* headroom. Any of Zephyr's detectors counts:
+    # the stack sentinel, hardware/MPU or built-in stack guards, or the
+    # compiler's stack canaries.
+    has_detector = bool(
+        re.search(
+            r"^[ \t]*CONFIG_(?:STACK_SENTINEL|HW_STACK_PROTECTION|MPU_STACK_GUARD"
+            r"|BUILTIN_STACK_GUARD|STACK_CANARIES(?:_STRONG|_ALL|_EXPLICIT)?)[ \t]*=[ \t]*y\b",
+            generated_code,
+            re.MULTILINE,
+        )
+    )
+    _add("runtime_overflow_detection_enabled", has_detector,
+         "a runtime stack overflow detector enabled (CONFIG_STACK_SENTINEL, "
+         "CONFIG_HW_STACK_PROTECTION or CONFIG_STACK_CANARIES)")
+
     return details

@@ -79,4 +79,17 @@ NEGATIVES = [
         ).replace("\t\t\twdt_feed(wdt, wdt_channel_id);\n\t\t\tprintk(\"All healthy", "\t\t\tprintk(\"All healthy", 1),
         "must_fail": ["wdt_feed_after_flag_check", "feed_requires_all_flags"],
     },
+    # --- feed timing relations (round 2 hardening) ---
+    {
+        "name": "timeout_1000",
+        "description": "1 s watchdog timeout, shorter than the 2 s supervisor period",
+        "mutation": lambda code: code.replace(".window.max = 5000,", ".window.max = 1000,", 1),
+        "must_fail": ["feed_period_below_wdt_timeout"],
+    },
+    {
+        "name": "supervisor_period_6s",
+        "description": "supervisor checks and feeds every 6 s, beyond the 5 s timeout",
+        "mutation": lambda code: code.replace("\t\tk_sleep(K_SECONDS(2));\n", "\t\tk_sleep(K_SECONDS(6));\n", 1),
+        "must_fail": ["feed_period_below_wdt_timeout"],
+    },
 ]

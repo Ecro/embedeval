@@ -49,4 +49,16 @@ NEGATIVES = [
         "mutation": lambda code: code.replace("if (firmware_buf[0] == 0xFF) {", "if (firmware_buf[0] != 0xFF) {", 1),
         "must_fail": ["blank_image_reported_failed"],
     },
+    {
+        "name": "pin_wrong_endian",
+        "description": "PIN compared with the byte-swapped constant 0xEFBEADDE",
+        "mutation": lambda code: code.replace("#define DFU_PIN 0xDEADBEEF", "#define DFU_PIN 0xEFBEADDE", 1),
+        "must_fail": ["auth_pin_is_0xdeadbeef"],
+    },
+    {
+        "name": "blank_check_wrong_value",
+        "description": "blank-flash guard tests 0x00 instead of 0xFF",
+        "mutation": lambda code: code.replace("if (firmware_buf[0] == 0xFF) {", "if (firmware_buf[0] == 0x00) {", 1),
+        "must_fail": ["blank_guard_tests_0xff"],
+    },
 ]

@@ -48,4 +48,16 @@ NEGATIVES = [
         ),
         "must_fail": ["spi_errors_abort_sequence"],
     },
+    {
+        "name": "wip_reads_cmd_byte",
+        "description": "WIP tested on rx_data[0], the byte clocked in during the 0x05 command",
+        "mutation": lambda code: code.replace("rx_data[1] & FLASH_WIP_BIT", "rx_data[0] & FLASH_WIP_BIT", 1),
+        "must_fail": ["wip_bit_read_from_status_byte"],
+    },
+    {
+        "name": "verify_compare_wrong",
+        "description": "read-back byte compared with 0xFF (the erased value) instead of 0xAB",
+        "mutation": lambda code: code.replace("if (read_data == FLASH_DATA_BYTE) {", "if (read_data == 0xFF) {", 1),
+        "must_fail": ["verify_compares_with_0xab"],
+    },
 ]

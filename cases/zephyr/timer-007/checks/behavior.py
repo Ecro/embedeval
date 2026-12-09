@@ -155,6 +155,22 @@ def _main_loop_feeds(code: str) -> bool:
     return False
 
 
+def _window_min_values(code: str) -> list[int | None]:
+    """window.min of every timeout config (designated, nested or positional)."""
+    values = [
+        _eval_int(code, m.group(1))
+        for m in re.finditer(r"\bwindow\s*\.\s*min\s*=\s*([^,;}\n]+)", code)
+    ]
+    for m in re.finditer(r"\.\s*window\s*=\s*\{([^{}]*)\}", code):
+        inner = m.group(1)
+        named = re.search(r"\.\s*min\s*=\s*([^,}\n]+)", inner)
+        if named:
+            values.append(_eval_int(code, named.group(1)))
+        elif not re.search(r"\.\s*\w+\s*=", inner) and "," in inner:
+            values.append(_eval_int(code, inner.split(",")[0]))
+    return values
+
+
 def run_checks(generated_code: str) -> list[CheckDetail]:
     """Validate cascaded safety behavioral properties and domain invariants."""
     details: list[CheckDetail] = []
@@ -187,6 +203,32 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
                 "satisfied"
                 if period_ok
                 else f"timer periods (ms) {periods} vs window.max {max_values}"
+            ),
+            check_type="constraint",
+        )
+    )
+
+    # Check 1b: every feed lands after window.min. With a non-zero window
+    # minimum, a timer whose first expiry (duration) or period is not longer
+    # than window.min feeds too early, which resets the SoC just like a late
+    # feed. Values are resolved (#defines, constant expressions, K_* macros).
+    mins = [v for v in _window_min_values(code_nc) if v is not None and v > 0]
+    feed_times = [
+        _timeout_ms(code_nc, arg)
+        for args in _call_args(code_nc, "k_timer_start")
+        if len(args) == 3
+        for arg in args[1:]
+    ]
+    early = [t for t in feed_times if t is not None and mins and t <= max(mins)]
+    details.append(
+        CheckDetail(
+            check_name="window_min_below_feed_period",
+            passed=not early,
+            expected="timer duration and period both longer than any non-zero window.min",
+            actual=(
+                "ok"
+                if not early
+                else f"feeds at {early} ms land inside window.min {max(mins)} ms"
             ),
             check_type="constraint",
         )

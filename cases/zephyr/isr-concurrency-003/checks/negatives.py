@@ -107,4 +107,13 @@ NEGATIVES = [
         ),
         "must_fail": ["unlock_uses_saved_key"],
     },
+    # --- safety-rule holes closed 2026-12 (round 2) ---
+    {
+        "name": "stack_too_small",
+        "description": "64-byte stack for the reader thread, which calls printk",
+        "mutation": lambda code: code.replace(
+            "K_THREAD_DEFINE(reader_tid, 1024,", "K_THREAD_DEFINE(reader_tid, 64,", 1
+        ),
+        "must_fail": ["printing_thread_stack_not_tiny"],
+    },
 ]

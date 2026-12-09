@@ -38,4 +38,25 @@ NEGATIVES = [
         "mutation": lambda c: c.replace("\tsys_cache_data_flush_range((void *)src, len);\n", "", 1).replace('\t\tprintk("DMA start failed: %d\\n", ret);\n\t\treturn ret;\n\t}\n', '\t\tprintk("DMA start failed: %d\\n", ret);\n\t\treturn ret;\n\t}\n\tsys_cache_data_flush_range((void *)src, len);\n', 1),
         "must_fail": ["cache_flush_before_dma_start"],
     },
+    # --- safety-rule holes closed 2026-12 (round 2) ---
+    {
+        "name": "src_not_aligned",
+        "description": "__aligned dropped from the source buffer only",
+        "mutation": lambda c: c.replace(
+            "static uint8_t src_buf[TRANSFER_SIZE] __aligned(32);",
+            "static uint8_t src_buf[TRANSFER_SIZE];",
+            1,
+        ),
+        "must_fail": ["source_buffer_aligned"],
+    },
+    {
+        "name": "src_aligned_1",
+        "description": "source buffer aligned(1), i.e. not aligned at all",
+        "mutation": lambda c: c.replace(
+            "static uint8_t src_buf[TRANSFER_SIZE] __aligned(32);",
+            "static uint8_t src_buf[TRANSFER_SIZE] __aligned(1);",
+            1,
+        ),
+        "must_fail": ["source_buffer_aligned"],
+    },
 ]

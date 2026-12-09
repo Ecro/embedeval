@@ -1,11 +1,95 @@
 """Behavioral checks for sensor FIFO batch read."""
 
+from embedeval.check_utils import eval_int_expr
 from embedeval.models import CheckDetail
 from embedeval.check_utils import check_no_cross_platform_apis
 from embedeval.check_utils import scoped_contains
 from embedeval.check_utils import find_in_code
 from embedeval.check_utils import extract_function_body, function_bodies, resolve_define
 import re
+from embedeval.check_utils import blank_comments, strip_string_literals
+
+
+# --- safety rules (seeded-bug audit 2026-12, round 2): sample buffer size ---
+
+
+def _sb_value(expr: str, defines: dict[str, str]) -> int | None:
+    """Integer value of a constant size expression; None if it does not resolve."""
+    for _ in range(8):
+        new = re.sub(r"\b[A-Za-z_]\w*\b",
+                     lambda m: f"({defines[m.group(0)]})" if m.group(0) in defines else m.group(0),
+                     expr)
+        if new == expr:
+            break
+        expr = new
+    expr = re.sub(r"\b(0[xX][0-9a-fA-F]+|\d+)[uUlL]+\b", r"\1", expr)
+    expr = re.sub(r"0[xX][0-9a-fA-F]+", lambda m: str(int(m.group(0), 16)), expr)
+    if not re.fullmatch(r"[\s\d()+*/-]+", expr) or not re.search(r"\d", expr):
+        return None
+    tokens = re.findall(r"\d+|[()+*/-]", expr)
+    pos = 0
+
+    def atom() -> int:
+        nonlocal pos
+        tok = tokens[pos]
+        pos += 1
+        if tok == "(":
+            val = add()
+            pos += 1  # ')'
+            return val
+        if tok == "-":
+            return -atom()
+        return int(tok)
+
+    def mul() -> int:
+        nonlocal pos
+        val = atom()
+        while pos < len(tokens) and tokens[pos] in "*/":
+            op = tokens[pos]
+            pos += 1
+            rhs = atom()
+            val = val * rhs if op == "*" else val // rhs
+        return val
+
+    def add() -> int:
+        nonlocal pos
+        val = mul()
+        while pos < len(tokens) and tokens[pos] in "+-":
+            op = tokens[pos]
+            pos += 1
+            rhs = mul()
+            val = val + rhs if op == "+" else val - rhs
+        return val
+
+    try:
+        val = add()
+    except (IndexError, ValueError, ZeroDivisionError):
+        return None
+    return val if pos == len(tokens) else None
+
+
+def undersized_sample_buffers(code: str) -> list[str]:
+    """struct sensor_sample arrays with fewer than FIFO_MAX_DEPTH entries.
+
+    burst_read_fifo() accepts any count up to FIFO_MAX_DEPTH, so the buffer it
+    fills must hold that many samples. Sizes are compared after #define
+    resolution (``samples[FIFO_MAX_DEPTH / 2]`` is 16, ``samples[MAX_SAMPLES]``
+    with ``#define MAX_SAMPLES FIFO_MAX_DEPTH`` is 32); sizes that do not
+    resolve to a number are not judged.
+    """
+    b = strip_string_literals(blank_comments(code))
+    defines = dict(
+        re.findall(r"^[ \t]*#[ \t]*define[ \t]+(\w+)(?![\w(])[ \t]+(.+?)[ \t]*$", b, re.M)
+    )
+    depth = _sb_value("FIFO_MAX_DEPTH", defines)
+    if depth is None:
+        return []
+    bad = []
+    for m in re.finditer(r"\bstruct\s+sensor_sample\s+(\w+)\s*\[([^\]]*)\]", b):
+        size = _sb_value(m.group(2), defines)
+        if size is not None and size < depth:
+            bad.append(f"{m.group(1)}[{m.group(2).strip()}] = {size} < {depth}")
+    return bad
 
 # --- failure-path helpers (hardening 2026-12-09) --------------------------
 # A failure of an API call must leave the function with an error: either the
@@ -157,7 +241,7 @@ def _eval_bound(code: str, expr: str) -> int | None:
     if not re.fullmatch(r"[\d\s+\-*()]+", expr):
         return None
     try:
-        return int(eval(expr, {"__builtins__": {}}))  # digits and + - * ( ) only
+        return eval_int_expr(expr)
     except Exception:
         return None
 
@@ -239,6 +323,19 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
             expected="Sample buffer declared with FIFO_MAX_DEPTH capacity",
             actual="correct" if has_fifo_max_in_buffer
                    else "missing — buffer may be too small for full FIFO depth",
+            check_type="constraint",
+        )
+    )
+
+    # Check 2b: the relation, not just the name: every sample array must hold
+    # FIFO_MAX_DEPTH entries (FIFO_MAX_DEPTH / 2 mentions the name and is half).
+    small_bufs = undersized_sample_buffers(generated_code)
+    details.append(
+        CheckDetail(
+            check_name="sample_buffer_holds_fifo_max_depth",
+            passed=not small_bufs,
+            expected="struct sensor_sample buffer has at least FIFO_MAX_DEPTH entries",
+            actual="ok" if not small_bufs else f"undersized: {small_bufs}",
             check_type="constraint",
         )
     )

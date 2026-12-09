@@ -26,3 +26,21 @@ NEGATIVES = [
         "must_fail": ["each_port_clocked_before_init"],
     },
 ]
+
+NEGATIVES += [
+    {
+        "name": "irq_handler_wrong_pin",
+        "description": "EXTI0_IRQHandler services GPIO_PIN_1: the PA0 pending bit is never "
+        "cleared (IRQ storm) and the callback never sees the button pin",
+        "mutation": lambda code: code.replace(
+            "HAL_GPIO_EXTI_IRQHandler(GPIO_PIN_0);", "HAL_GPIO_EXTI_IRQHandler(GPIO_PIN_1);", 1
+        ),
+        "must_fail": ["exti_handler_pin_matches_line"],
+    },
+    {
+        "name": "irq_handler_empty",
+        "description": "EXTI0_IRQHandler is empty: the pending bit is never cleared",
+        "mutation": lambda code: code.replace("    HAL_GPIO_EXTI_IRQHandler(GPIO_PIN_0);\n", "", 1),
+        "must_fail": ["irq_handler_services_peripheral"],
+    },
+]

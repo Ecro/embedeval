@@ -79,4 +79,17 @@ NEGATIVES = [
         ),
         "must_fail": ["no_channel_without_reset"],
     },
+    # --- feed timing relations (round 2 hardening) ---
+    {
+        "name": "ch1_fed_too_late",
+        "description": "channel 1 fed every 12 x 500 ms = 6 s against its 5 s timeout",
+        "mutation": lambda code: code.replace("iteration % 8 == 0", "iteration % 12 == 0", 1),
+        "must_fail": ["each_channel_fed_within_timeout"],
+    },
+    {
+        "name": "ch0_fed_too_late",
+        "description": "loop period 1200 ms against channel 0's 1000 ms timeout",
+        "mutation": lambda code: code.replace("k_sleep(K_MSEC(500));", "k_sleep(K_MSEC(1200));", 1),
+        "must_fail": ["each_channel_fed_within_timeout"],
+    },
 ]

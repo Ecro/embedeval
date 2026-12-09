@@ -18,4 +18,17 @@ NEGATIVES = [
         ),
         "must_fail": ['warns_when_headroom_below_threshold'],
     },
+    # --- safety-rule holes closed 2026-12 (round 2) ---
+    {
+        "name": "no_overflow_detection",
+        "description": "CONFIG_STACK_SENTINEL dropped: headroom can be measured but an overflow is never caught",
+        "mutation": lambda code: code.replace("CONFIG_STACK_SENTINEL=y\n", "", 1),
+        "must_fail": ["runtime_overflow_detection_enabled"],
+    },
+    {
+        "name": "overflow_detection_disabled",
+        "description": "the sentinel is present but set to n",
+        "mutation": lambda code: code.replace("CONFIG_STACK_SENTINEL=y\n", "CONFIG_STACK_SENTINEL=n\n", 1),
+        "must_fail": ["runtime_overflow_detection_enabled"],
+    },
 ]

@@ -550,6 +550,27 @@ def _dfu_safety_checks(code: str) -> list[CheckDetail]:
                 verdict = "fail" if "fail" in tern.group(1).lower() else "pass" if "pass" in tern.group(1).lower() else None
         if verdict is not None and (verdict == "fail") != is_blank:
             direction_ok = False
+    # (h) the auth PIN constant is 0xDEADBEEF: as one integer (literal, #define,
+    # const, decimal) or as its four bytes in either byte order
+    out.append(CheckDetail(
+        check_name="auth_pin_is_0xdeadbeef",
+        passed=_names_deadbeef(code),
+        expected="PIN compared with 0xDEADBEEF",
+        actual="present" if _names_deadbeef(code) else "no 0xDEADBEEF constant (byte-swapped or other PIN)",
+        check_type="constraint",
+    ))
+
+    # (i) the blank-flash guard tests the first firmware byte against 0xFF
+    blank_vals = _first_byte_compare_values(code, src)
+    blank_ok = not blank_vals or 0xFF in blank_vals
+    out.append(CheckDetail(
+        check_name="blank_guard_tests_0xff",
+        passed=blank_ok,
+        expected="firmware_buf[0] compared with 0xFF (erased flash)",
+        actual="ok" if blank_ok else f"first byte compared with {sorted(hex(v) for v in blank_vals)}",
+        check_type="constraint",
+    ))
+
     out.append(CheckDetail(
         check_name="blank_image_reported_failed",
         passed=direction_ok,
@@ -558,3 +579,40 @@ def _dfu_safety_checks(code: str) -> list[CheckDetail]:
         check_type="constraint",
     ))
     return out
+
+
+def _names_deadbeef(code: str) -> bool:
+    src = _blank_noise(code)
+    for tok in re.findall(r"\b(?:0[xX][0-9a-fA-F]+|\d+)[uUlL]*\b", src):
+        if _const_value(code, tok) == _PIN:
+            return True
+    byte = r"0[xX]0*{}[uU]?\b"
+    fwd = r"\W+".join(byte.format(b) for b in ("[dD][eE]", "[aA][dD]", "[bB][eE]", "[eE][fF]"))
+    rev = r"\W+".join(byte.format(b) for b in ("[eE][fF]", "[bB][eE]", "[aA][dD]", "[dD][eE]"))
+    spaced = r"[\s\S]{1,160}?"  # a byte list, a && chain or one if per byte
+    return bool(
+        re.search(fwd.replace(r"\W+", spaced), src) or re.search(rev.replace(r"\W+", spaced), src)
+    )
+
+
+_FW_NAME = re.compile(r"fw|firm|image|img|dfu", re.IGNORECASE)
+
+
+def _first_byte_compare_values(code: str, src: str) -> set[int]:
+    """Values the first byte of the firmware buffer is compared with (== / !=)."""
+    vals: set[int] = set()
+    first = r"(?:(\w+)\s*\[\s*0\s*\]|\*\s*\(?\s*(?:\(\s*[\w\s]+\*\s*\)\s*)?(\w+)\s*\)?)"
+    other = r"(\(\s*\w+\s*\)\s*)?(0[xX][0-9a-fA-F]+[uU]?|\d+[uU]?|[A-Z_][A-Z0-9_]*)"
+    for m in re.finditer(rf"{first}\s*(?:==|!=)\s*{other}", src):
+        name, value = m.group(1) or m.group(2), m.group(4)
+        if name and _FW_NAME.search(name):
+            v = 0xFF if value == "UINT8_MAX" else _const_value(code, value)
+            if v is not None:
+                vals.add(v)
+    for m in re.finditer(rf"{other}\s*(?:==|!=)\s*{first}", src):
+        name, value = m.group(3) or m.group(4), m.group(2)
+        if name and _FW_NAME.search(name):
+            v = 0xFF if value == "UINT8_MAX" else _const_value(code, value)
+            if v is not None:
+                vals.add(v)
+    return vals

@@ -29,4 +29,12 @@ NEGATIVES = [
         ),
         "must_fail": ["rng_verdict_follows_nonzero_count"],
     },
+    {
+        "name": "partial_fill",
+        "description": "main() fills only half of the 32-byte buffer",
+        "mutation": lambda code: code.replace(
+            "if (fill_random(buf, sizeof(buf)) != 0) {", "if (fill_random(buf, sizeof(buf) / 2) != 0) {", 1
+        ),
+        "must_fail": ["main_fills_whole_buffer"],
+    },
 ]

@@ -87,4 +87,11 @@ NEGATIVES = [
         ),
         "must_fail": ["counter_cleared_after_stable_period"],
     },
+    # --- feed timing relations (round 2 hardening) ---
+    {
+        "name": "timeout_shorter_than_feed",
+        "description": "#define-d 500 ms timeout against the 1 s feed interval of both modes",
+        "mutation": lambda code: code.replace("#define WDT_TIMEOUT_MS      2000", "#define WDT_TIMEOUT_MS      500", 1),
+        "must_fail": ["feed_period_below_wdt_timeout"],
+    },
 ]

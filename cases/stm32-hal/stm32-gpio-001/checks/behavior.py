@@ -8,6 +8,9 @@ from embedeval.check_utils import ordered_in_call_flow
 from embedeval.check_utils import check_no_cross_platform_apis
 from embedeval.check_utils import scoped_contains
 from embedeval.check_utils import find_in_code
+import re as _irq_re
+from embedeval.check_utils import blank_comments as _irq_blank_comments
+from embedeval.check_utils import function_bodies as _irq_function_bodies
 
 
 _PORT_CLK = "embedeval_gpio_clk_on_"
@@ -61,6 +64,140 @@ def _ports_clocked_before_init(code: str) -> tuple[bool, list[str]]:
         if not ordered_in_call_flow(marked, [f"{_PORT_CLK}{port}"], [f"{_PORT_INIT}{port}"]):
             bad.append(f"GPIO{port}")
     return not bad, bad
+
+
+# --- IRQ-handler servicing (hardening round 2, 2026-12-09) ----------------
+# A vector handler (`<X>_IRQHandler`) that the code defines must service its
+# peripheral, or its flag stays set and the HAL callback never runs. Valid:
+# any HAL_*IRQHandler() dispatch, a __HAL_*_CLEAR_*() macro, an LL_*Clear*()
+# call, a register write (`DMA2->LIFCR = ...`, `TIM2->SR &= ~...`,
+# `EXTI->PR = ...`, WRITE_REG/CLEAR_BIT), each also through local helpers
+# (CubeMX-style `void TIM2_IRQHandler(void) { my_isr(); }`). A call to a
+# function this file does not define is opaque and accepted. A handler the
+# file does not define is not judged here.
+_IRQ_SERVICE = _irq_re.compile(
+    r"\bHAL_\w*IRQHandler\s*\("
+    r"|\b__HAL_\w*CLEAR\w*\s*\("
+    r"|\bLL_\w*Clear\w*\s*\("
+    r"|\b(?:CLEAR_BIT|SET_BIT|WRITE_REG|MODIFY_REG|CLEAR_REG)\s*\("
+    r"|\b(?!NVIC\b|SCB\b)\w+\s*->\s*[A-Z][A-Z0-9_]*\s*(?:\[[^\]]*\]\s*)?(?:[&|^]?=(?!=))"
+)
+_IRQ_LIBRARY_CALL = _irq_re.compile(
+    r"(?:HAL_|__|LL_|NVIC_|port|os[A-Z]|(?:x|v|ux|pv|ul)[A-Z]|UNUSED$|if$|while$|for$|switch$|"
+    r"return$|sizeof$|s?n?printf$|puts$|putchar$|mem\w+$|str\w+$)"
+)
+
+
+def _irq_blank(code: str) -> str:
+    return _irq_re.sub(
+        r'"(?:[^"\\\n]|\\.)*"', lambda m: " " * len(m.group(0)), _irq_blank_comments(code)
+    )
+
+
+def _irq_reach(bodies: dict[str, str], name: str, depth: int = 3) -> tuple[str, bool]:
+    """Text of `name`'s body plus the local helpers it calls, and whether it
+    calls a function the file does not define (opaque: not judged)."""
+    text, opaque, seen, todo = "", False, set(), [(name, depth)]
+    while todo:
+        fn, d = todo.pop()
+        if fn in seen:
+            continue
+        seen.add(fn)
+        body = bodies.get(fn, "")
+        text += "\n" + body
+        for call in _irq_re.findall(r"\b(\w+)\s*\(", body):
+            if call in bodies:
+                if d > 0:
+                    todo.append((call, d - 1))
+            elif not _IRQ_LIBRARY_CALL.match(call):
+                opaque = True
+    return text, opaque
+
+
+def irq_handlers_unserviced(
+    code: str, handler_re: str, extra_service: str | None = None, dispatch: str | None = None
+) -> list[str]:
+    """Defined handlers matching `handler_re` that never service the peripheral
+    (or, with `dispatch`, never reach the code the prompt puts behind the IRQ:
+    the HAL dispatcher, a callback, or the ISR work itself)."""
+    bodies = dict(_irq_function_bodies(_irq_blank(code)))
+    service = _IRQ_SERVICE if extra_service is None else _irq_re.compile(
+        _IRQ_SERVICE.pattern + "|" + extra_service
+    )
+    bad = []
+    for name in bodies:
+        if not _irq_re.fullmatch(handler_re, name):
+            continue
+        text, opaque = _irq_reach(bodies, name)
+        if opaque:
+            continue
+        if not service.search(text) or (dispatch is not None and not _irq_re.search(dispatch, text)):
+            bad.append(name)
+    return bad
+def _exti_lines(handler: str) -> set[int] | None:
+    m = _irq_re.fullmatch(r"EXTI(\d+)(?:_(\d+))?_IRQHandler", handler)
+    if not m:
+        return None
+    a = int(m.group(1))
+    b = int(m.group(2)) if m.group(2) else a
+    return set(range(min(a, b), max(a, b) + 1))
+
+
+def _pins_of(code: str, expr: str, depth: int = 6) -> set[int] | None:
+    """GPIO pin numbers named by a pin-mask expression (GPIO_PIN_n, 1U << n,
+    #define chains, `|` unions), or None when it is not a constant."""
+    defs = {
+        m.group(1): m.group(2).strip()
+        for m in _irq_re.finditer(r"^[ \t]*#[ \t]*define[ \t]+(\w+)[ \t]+([^\n]+)", code, _irq_re.MULTILINE)
+    }
+    for _ in range(depth):
+        new = _irq_re.sub(
+            r"\b(?!GPIO_PIN_\d+\b)[A-Za-z_]\w*\b",
+            lambda m: f"({defs[m.group(0)]})" if m.group(0) in defs else m.group(0),
+            expr,
+        )
+        if new == expr:
+            break
+        expr = new
+    pins = set(int(n) for n in _irq_re.findall(r"\bGPIO_PIN_(\d+)\b", expr))
+    pins |= set(int(n) for n in _irq_re.findall(r"\b0*1[uUlL]*\s*<<\s*(\d+)", expr))
+    rest = _irq_re.sub(r"\bGPIO_PIN_\d+\b|\b0*1[uUlL]*\s*<<\s*\d+|\(\s*u?int\d+_t\s*\)|[()|\s]", "", expr)
+    if rest or not pins:
+        return None
+    return pins
+
+
+def exti_handlers_wrong_pin(code: str) -> list[str]:
+    """EXTI handlers whose every constant-pin HAL dispatch/clear names a pin
+    the vector does not serve (EXTI0 -> pin 0, EXTI9_5 -> 5..9, ...)."""
+    b = _irq_blank(code)
+    bodies = dict(_irq_function_bodies(b))
+    bad = []
+    for name in bodies:
+        lines = _exti_lines(name)
+        if lines is None:
+            continue
+        text, _ = _irq_reach(bodies, name)
+        if _irq_re.search(r"\b(?!NVIC\b)\w+\s*->\s*[A-Z][A-Z0-9_]*\s*=|\bLL_EXTI_ClearFlag\w*\s*\(|"
+                          r"\b(?:WRITE_REG|SET_BIT|CLEAR_BIT)\s*\(", text):
+            continue
+        resolved, unresolved = [], False
+        for m in _irq_re.finditer(r"\b(?:HAL_GPIO_EXTI_IRQHandler|__HAL_GPIO_EXTI_CLEAR_(?:IT|FLAG))\s*\(", text):
+            depth, i = 1, m.end()
+            while i < len(text) and depth:
+                depth += {"(": 1, ")": -1}.get(text[i], 0)
+                i += 1
+            pins = _pins_of(b, text[m.end() : i - 1])
+            if pins is None:
+                unresolved = True
+            else:
+                resolved.append(pins)
+        if resolved and not unresolved and not any(p & lines for p in resolved):
+            bad.append(name)
+    return bad
+
+
+# --------------------------------------------------------------------------
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
@@ -184,5 +321,33 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         actual="clean" if not cross_plat else f"found: {[a for a, _ in cross_plat]}",
         check_type="constraint",
     ))
+
+    # Check: the EXTI IRQ handler services its peripheral (HAL dispatch,
+    # flag clear or register write, also through local helpers); an empty
+    # handler leaves the flag set (IRQ storm) and the HAL callback never runs.
+    unserviced = irq_handlers_unserviced(generated_code, r'EXTI\d+(?:_\d+)?_IRQHandler')
+    details.append(
+        CheckDetail(
+            check_name="irq_handler_services_peripheral",
+            passed=not unserviced,
+            expected="EXTI IRQ handler calls the HAL IRQ handler or clears the flag",
+            actual="serviced" if not unserviced else f"handler never services the peripheral: {unserviced}",
+            check_type="constraint",
+        )
+    )
+
+    # Check: an EXTI handler dispatches/clears a pin on its own line
+    # (EXTI0_IRQHandler -> GPIO_PIN_0). Naming another pin leaves the PA0
+    # pending bit set (IRQ storm) and the callback never sees the button.
+    wrong_pin = exti_handlers_wrong_pin(generated_code)
+    details.append(
+        CheckDetail(
+            check_name="exti_handler_pin_matches_line",
+            passed=not wrong_pin,
+            expected="HAL_GPIO_EXTI_IRQHandler / EXTI clear names a pin served by that EXTI vector",
+            actual="matches" if not wrong_pin else f"handler services a pin of another EXTI line: {wrong_pin}",
+            check_type="constraint",
+        )
+    )
 
     return details

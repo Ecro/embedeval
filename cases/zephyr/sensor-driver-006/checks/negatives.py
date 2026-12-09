@@ -21,4 +21,21 @@ NEGATIVES = [
         ),
         "must_fail": ["fetch_propagates_i2c_error"],
     },
+    # --- safety-rule holes closed 2026-12 (round 2) ---
+    {
+        "name": "no_config_pointer",
+        "description": "registration passes NULL config; init dereferences dev->config",
+        "mutation": lambda code: code.replace(
+            "\t\t\t      &my_sensor_cfg_0,\n", "\t\t\t      NULL,\n", 1
+        ),
+        "must_fail": ["registration_passes_config_pointer"],
+    },
+    {
+        "name": "no_data_pointer",
+        "description": "registration passes NULL data; sample_fetch writes dev->data",
+        "mutation": lambda code: code.replace(
+            "\t\t\t      &my_sensor_data_0,\n", "\t\t\t      NULL,\n", 1
+        ),
+        "must_fail": ["registration_passes_data_pointer"],
+    },
 ]

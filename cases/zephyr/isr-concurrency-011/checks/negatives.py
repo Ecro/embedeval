@@ -69,4 +69,13 @@ NEGATIVES = [
         ),
         "must_fail": ["thread_waits_on_isr_semaphore"],
     },
+    # --- safety-rule holes closed 2026-12 (round 2) ---
+    {
+        "name": "tiny_stack",
+        "description": "processing thread stack cut to 128 bytes while it calls printk",
+        "mutation": lambda code: code.replace(
+            "#define PROC_STACK_SIZE  1024", "#define PROC_STACK_SIZE  128", 1
+        ),
+        "must_fail": ["printing_thread_stack_not_tiny"],
+    },
 ]

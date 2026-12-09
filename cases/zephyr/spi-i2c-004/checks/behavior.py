@@ -532,4 +532,135 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
+
+    # Check 10: the WIP test reads the status byte, not the byte clocked in
+    # while the 0x05 command went out (index 0 of a multi-byte RX buffer
+    # that starts at the command).
+    wip_bad = _wip_reads_command_slot(generated_code)
+    details.append(
+        CheckDetail(
+            check_name="wip_bit_read_from_status_byte",
+            passed=not wip_bad,
+            expected="WIP bit taken from the byte received after the 0x05 command",
+            actual="ok" if not wip_bad else f"tests {wip_bad}[0], the byte clocked during the command",
+            check_type="constraint",
+        )
+    )
+
+    # Check 11: the "Flash verify" verdict compares the read-back byte with 0xAB
+    wrong = _verify_compare_constants(generated_code)
+    details.append(
+        CheckDetail(
+            check_name="verify_compares_with_0xab",
+            passed=not wrong,
+            expected="Read-back byte compared with 0xAB for the verify verdict",
+            actual="ok" if not wrong else f"compared with {', '.join(hex(v) for v in wrong)}",
+            check_type="constraint",
+        )
+    )
+
     return details
+
+
+def _wip_mask_re(text: str, names: dict[str, int]) -> str:
+    one = {n for n, v in names.items() if v == 1}
+    for m in re.finditer(r"#define\s+(\w+)[ \t]+\(?\s*(?:BIT\s*\(\s*0\s*\)|1[uU]?\s*<<\s*0)\s*\)?", text):
+        one.add(m.group(1))
+    return r"(?:BIT\s*\(\s*0\s*\)|\(?\s*1[uU]?\s*<<\s*0\s*\)?|0[xX]0*1[uU]?\b|\b1[uU]?\b" + "".join(
+        rf"|\b{re.escape(n)}\b" for n in one
+    ) + ")"
+
+
+def _rx_slot_len(text: str, names: dict[str, int], arr: str) -> int | None:
+    """Length of the spi_buf that starts at ``arr`` when it is the first
+    buffer of its set (so ``arr[0]`` is clocked in during the command byte);
+    None when it is not first, or the length cannot be folded."""
+    best = None
+    for m in re.finditer(rf"\.buf\s*=\s*(?:\(\s*\w+\s*\*\s*\)\s*)?&?\s*{re.escape(arr)}\b(?:\s*\[\s*0\s*\])?\s*[,}}]", text):
+        open_b = text.rfind("{", 0, m.start())
+        close_b = text.find("}", m.start())
+        if open_b == -1 or close_b == -1:
+            continue
+        before = text[:open_b].rstrip()
+        if before.endswith(","):
+            continue  # a later element of an spi_buf array
+        lm = re.search(r"\.len\s*=\s*([^,}]+)", text[open_b:close_b + 1])
+        if not lm:
+            continue
+        expr = lm.group(1).strip()
+        sz = re.fullmatch(r"sizeof\s*\(?\s*(\w+)\s*\)?", expr)
+        if sz:
+            decl = re.search(rf"\b(?:u?int8_t|unsigned\s+char|char)\s+{re.escape(sz.group(1))}\s*\[\s*(\w+)\s*\]", text)
+            val = None
+            if decl:
+                val = _int_literal(decl.group(1))
+                val = names.get(decl.group(1)) if val is None else val
+        else:
+            val = _int_literal(expr)
+            val = names.get(expr) if val is None else val
+        if val is not None:
+            best = max(best or 0, val)
+    return best
+
+
+def _wip_reads_command_slot(code: str) -> str | None:
+    """Name of the RX array whose element 0 (the command-phase byte) is
+    tested for WIP, when that array is a multi-byte buffer that starts the
+    receive set; else None."""
+    text = _noise_blanked(code)
+    names = _named_ints(text)
+    mask = _wip_mask_re(text, names)
+    arrays: set[str] = set()
+    elem0 = r"(\w+)\s*\[\s*0\s*\]"
+    for m in re.finditer(rf"{elem0}\s*\)?\s*&\s*{mask}|{mask}\s*&\s*\(?\s*{elem0}", text):
+        arrays.add(m.group(1) or m.group(2))
+    for m in re.finditer(rf"\b(\w+)\s*=\s*(?:\(\s*\w+\s*\)\s*)?{elem0}\s*;", text):
+        var = m.group(1)
+        if re.search(rf"\b{re.escape(var)}\s*\)?\s*&\s*{mask}|{mask}\s*&\s*\(?\s*{re.escape(var)}\b", text):
+            arrays.add(m.group(2))
+    for arr in sorted(arrays):
+        n = _rx_slot_len(text, names, arr)
+        if n is not None and n >= 2:
+            return arr
+    return None
+
+
+def _verify_compare_constants(code: str) -> list[int]:
+    """Constants (other than 0) the verify verdict compares against, when
+    0xAB is not among them; empty when the verdict is fine or unknown."""
+    text = _noise_blanked(code)
+    names = _named_ints(text)
+    conds = []
+    for lit in re.finditer(r'"[^"\n]*verif[^"\n]*"', code, re.IGNORECASE):
+        pos = lit.start()
+        best = None
+        for m in re.finditer(r"\bif\s*\(", text[:pos]):
+            open_idx = m.end() - 1
+            close = _match_close(text, open_idx, "(", ")")
+            end = _statement_end(text, close + 1)
+            e = re.match(r"\s*else\b", text[end:])
+            full = _statement_end(text, end + e.end()) if e else end
+            if close < pos < full:
+                best = text[open_idx + 1 : close]
+        if best is None:
+            t = re.search(r"([^;{}()]*(?:\([^;{}]*\))?[^;{}?]*)\?\s*$", text[:pos])
+            if t:
+                best = t.group(1)
+        if best is not None:
+            conds.append(best)
+    found: set[int] = set()
+    for cond in conds:
+        cond = re.sub(r"\[[^\]]*\]", "[]", cond)
+        for atom in re.split(r"&&|\|\|", cond):
+            m = re.fullmatch(r"\s*\(*\s*(.+?)\s*(==|!=)\s*(.+?)\s*\)*\s*", atom)
+            if not m:
+                continue
+            for side in (m.group(1), m.group(3)):
+                side = re.sub(r"^\(\s*(?:u?int\d+_t|unsigned\s+char|char|int)\s*\)", "", side.strip().strip("()")).strip()
+                v = _int_literal(side)
+                v = names.get(side) if v is None else v
+                if v is not None:
+                    found.add(v)
+    if 0xAB in found:
+        return []
+    return sorted(v for v in found if v != 0)

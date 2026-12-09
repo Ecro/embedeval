@@ -10,6 +10,29 @@ from embedeval.check_utils import blank_comments
 
 import re
 
+def _write_results_checked(code: str) -> bool:
+    """Every dfu_target_write() call has its result tested."""
+    c = _blank(code)
+    sites = list(re.finditer(r"\bdfu_target_write\s*\(", c))
+    if not sites:
+        return False
+    for m in sites:
+        stmt_start = max(c.rfind(ch, 0, m.start()) for ch in ";{}") + 1
+        prefix = c[stmt_start : m.start()]
+        if re.search(r"\b(?:if|while|return)\b|\?|&&|\|\|", prefix):
+            continue
+        assign = re.search(r"(\w+)\s*[|+]?=\s*$", prefix)
+        if not assign:
+            return False
+        var = re.escape(assign.group(1))
+        rest = c[m.end() :]
+        reassign = re.search(rf"\b{var}\s*=(?!=)", rest)
+        window = rest[: reassign.start()] if reassign else rest
+        if not re.search(rf"\b(?:if|while)\s*\([^;{{]*\b{var}\b", window):
+            return False
+    return True
+
+
 # ---- shared flow helpers (local copy; keep in sync across cases) ----
 def _blank(code: str) -> str:
     """Comments and string-literal contents blanked, offsets preserved."""
@@ -281,10 +304,11 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
 
     # Check 6: Error handling on dfu_target_write return value
     # (LLM failure: ignoring write errors — partial flash writes go undetected)
-    write_err_handled = (
-        scoped_contains(generated_code, 'dfu_target_write', scope='code_only')
-        and (scoped_contains(generated_code, '< 0', scope='code_only') or scoped_contains(generated_code, '!= 0', scope='code_only'))
-    )
+    # Every dfu_target_write() result must be tested: the call sits in an
+    # if/while/return/conditional expression, or its result variable is tested
+    # in an if/while before that variable is assigned again. A "< 0" anywhere
+    # in the file (e.g. on dfu_target_done(true)) is not enough.
+    write_err_handled = _write_results_checked(generated_code)
     details.append(
         CheckDetail(
             check_name="write_error_handling",
