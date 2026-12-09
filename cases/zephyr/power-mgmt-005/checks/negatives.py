@@ -139,7 +139,7 @@ NEGATIVES += [
             "\t{\n\t\tret = pm_device_action_run(dev_b, PM_DEVICE_ACTION_RESUME);",
             1,
         ),
-        "must_fail": ["each_resume_state_checked"],
+        "must_fail": ["each_resume_state_checked", "state_checked_before_resume"],
     },
     {
         "name": "suspend_failure_returns_0",
@@ -162,5 +162,13 @@ NEGATIVES += [
         "description": "unsupported PM actions report success",
         "mutation": lambda c: c.replace("\tdefault:\n\t\treturn -ENOTSUP;", "\tdefault:\n\t\treturn 0;", 1),
         "must_fail": ["unsupported_action_rejected"],
+    },
+    {
+        "name": "no_rollback_at_all",
+        "description": "a failed suspend returns without resuming the devices already suspended",
+        "mutation": lambda c: c.replace(
+            "\t\tpm_device_action_run(dev_c, PM_DEVICE_ACTION_RESUME);\n", ""
+        ).replace("\t\tpm_device_action_run(dev_b, PM_DEVICE_ACTION_RESUME);\n", ""),
+        "must_fail": ["rollback_on_failure", "rollback_resumes_suspended_in_reverse"],
     },
 ]

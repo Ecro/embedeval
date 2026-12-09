@@ -73,4 +73,16 @@ NEGATIVES = [
         "mutation": lambda code: code.replace('if (!boot_is_img_confirmed()) {', 'if (boot_is_img_confirmed()) {', 1),
         "must_fail": ["confirm_only_when_unconfirmed"],
     },
+    {
+        "name": "deadline_before_detection",
+        "description": "deadline recorded unconditionally before boot_is_img_confirmed()",
+        "mutation": lambda code: code.replace(
+            "\t\tint64_t deadline = k_uptime_get() + CONFIRM_TIMEOUT_MS;\n\n", "", 1
+        ).replace(
+            "\tif (!boot_is_img_confirmed()) {",
+            "\tint64_t deadline = k_uptime_get() + CONFIRM_TIMEOUT_MS;\n\n\tif (!boot_is_img_confirmed()) {",
+            1,
+        ),
+        "must_fail": ["timer_started_after_detection"],
+    },
 ]

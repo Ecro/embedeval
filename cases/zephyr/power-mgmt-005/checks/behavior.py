@@ -7,7 +7,6 @@ import re
 from embedeval.models import CheckDetail
 from embedeval.check_utils import blank_comments
 from embedeval.check_utils import check_no_cross_platform_apis
-from embedeval.check_utils import scoped_contains
 from embedeval.check_utils import extract_function_body, function_bodies
 
 
@@ -536,6 +535,7 @@ def _rollback_problems(body, code, bodies) -> list[str] | None:
                             return None
                         actual += got
                 gotos = re.findall(r"\bgoto\s+(\w+)\s*;", region_text)
+                label = None
                 if gotos:
                     label = re.search(rf"\b{gotos[0]}\s*:", body)
                     if not label:
@@ -547,8 +547,11 @@ def _rollback_problems(body, code, bodies) -> list[str] | None:
                                 return None
                             actual += got
                 if not actual and expected:
+                    tail = region_text
+                    if gotos and label:
+                        tail += body[label.end():]
                     helpers = [
-                        c for c in re.findall(r"\b(\w+)\s*\(", region_text)
+                        c for c in re.findall(r"\b(\w+)\s*\(", tail)
                         if c in bodies and c not in ("printk", "printf")
                     ]
                     if helpers:
@@ -562,12 +565,14 @@ def _rollback_problems(body, code, bodies) -> list[str] | None:
     return problems
 
 
-def _resume_guard_problems(body: str) -> list[str]:
-    """Main-path RESUME calls not gated by a per-device state condition."""
+def _resume_guard_problems(body: str, sites: list[int] | None = None) -> list[str]:
+    """Main-path RESUME calls (or the given call ``sites``) not gated by a
+    per-device state condition."""
     regions = _err_regions(body)
     ifs = list(_ifs(body))
-    sites = [p for p, _f in _action_sites(body, "PM_DEVICE_ACTION_RESUME")
-             if not any(t0 <= p < t1 for t0, t1 in regions)]
+    if sites is None:
+        sites = [p for p, _f in _action_sites(body, "PM_DEVICE_ACTION_RESUME")]
+    sites = [p for p in sites if not any(t0 <= p < t1 for t0, t1 in regions)]
     loops = list(_fors(body))
     problems = []
     for k, pos in enumerate(sites):
@@ -622,6 +627,74 @@ def _sets_suspended(code_outside: str, name: str) -> bool:
     return False
 
 
+def _resume_reachers(bodies: dict[str, str]) -> set[str]:
+    """Functions that run a RESUME action, directly or through helpers."""
+    out = {n for n, b in bodies.items() if _action_sites(b, "PM_DEVICE_ACTION_RESUME")}
+    for _ in range(3):
+        out |= {
+            n for n, b in bodies.items()
+            if any(f != n and re.search(rf"\b{f}\s*\(", b) for f in out)
+        }
+    return out
+
+
+def _reaches_resume(text: str, reachers: set[str]) -> bool:
+    return bool(_action_sites(text, "PM_DEVICE_ACTION_RESUME")) or any(
+        re.search(rf"\b{re.escape(n)}\s*\(", text) for n in reachers
+    )
+
+
+def _has_rollback(bodies: dict[str, str]) -> bool:
+    """Some failed suspend's error branch resumes a device: directly, via a
+    helper, or via ``goto`` to a cleanup label whose tail does."""
+    reach = _resume_reachers(bodies)
+    for _name, body in bodies.items():
+        sus = [p for p, _f in _action_sites(body, "PM_DEVICE_ACTION_SUSPEND")]
+        if not sus:
+            continue
+        for cond, c0, t0, t1, _e0, _e1 in _ifs(body):
+            if not _is_err_cond(cond) or t1 <= sus[0]:
+                continue
+            branch = body[t0:t1]
+            if _reaches_resume(branch, reach):
+                return True
+            for label in re.findall(r"\bgoto\s+(\w+)\s*;", branch):
+                m = re.search(rf"^\s*{label}\s*:(?!:)", body, re.MULTILINE)
+                if m and _reaches_resume(body[m.end():], reach):
+                    return True
+    return False
+
+
+def _resume_helper_calls(r_body: str, bodies: dict[str, str]) -> dict[str, list[int]]:
+    """RESUME-running helpers resume_all calls, with their call sites."""
+    calls: dict[str, list[int]] = {}
+    for name in _resume_reachers(bodies) - {"resume_all"}:
+        sites = [m.start() for m in re.finditer(rf"\b{re.escape(name)}\s*\(", r_body)]
+        if sites:
+            calls[name] = sites
+    return calls
+
+
+def _resume_state_checked(r_body: str | None, bodies: dict[str, str]) -> bool:
+    """Each resume resume_all runs is gated by a per-device state test, in
+    resume_all or inside the helper that resumes."""
+    if not r_body:
+        return False
+    direct = [p for p, _f in _action_sites(r_body, "PM_DEVICE_ACTION_RESUME")]
+    helpers = _resume_helper_calls(r_body, bodies)
+    if not direct and not helpers:
+        return False
+    if direct and _resume_guard_problems(r_body, direct):
+        return False
+    for name, sites in helpers.items():
+        hb = bodies[name]
+        if _action_sites(hb, "PM_DEVICE_ACTION_RESUME") and not _resume_guard_problems(hb):
+            continue
+        if _resume_guard_problems(r_body, sites):
+            return False
+    return True
+
+
 def run_checks(generated_code: str) -> list[CheckDetail]:
     """Validate multi-device PM ordering and rollback behavioral properties."""
     details: list[CheckDetail] = []
@@ -673,32 +746,37 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
 
     # Check 3: Resume called for all three devices (not just rollback path)
     # (LLM failure: resume_all only resumes one or two devices)
-    resume_call_count = generated_code.count("PM_DEVICE_ACTION_RESUME")
-    has_resume_all = resume_call_count >= 3
+    # RESUME tokens in code (callback case label, rollback, resume_all) or,
+    # when resuming goes through one helper (wake(dev, &flag)), three
+    # helper calls in resume_all.
+    bodies = dict(function_bodies(blanked))
+    r_body = extract_function_body(blanked, "resume_all")
+    resume_call_count = len(re.findall(r"\bPM_DEVICE_ACTION_RESUME\b", blanked))
+    helper_resumes = (
+        sum(len(v) for v in _resume_helper_calls(r_body, bodies).values())
+        + len(_action_sites(r_body, "PM_DEVICE_ACTION_RESUME"))
+        if r_body
+        else 0
+    )
+    has_resume_all = resume_call_count >= 3 or helper_resumes >= 3
     details.append(
         CheckDetail(
             check_name="all_three_devices_resumed",
             passed=has_resume_all,
-            expected="PM_DEVICE_ACTION_RESUME used >= 3 times (one per device + rollback)",
-            actual=f"resume_uses={resume_call_count}",
+            expected="PM_DEVICE_ACTION_RESUME used >= 3 times (one per device + rollback), or resume_all resumes 3 devices through a helper",
+            actual=f"resume_uses={resume_call_count}, resume_all_resumes={helper_resumes}",
             check_type="constraint",
         )
     )
 
     # Check 4: Error handling / rollback present (resume after failed suspend)
     # (LLM failure: no rollback — partial suspend leaves system in inconsistent state)
-    has_rollback = bool(
-        re.search(
-            r"(rollback|roll.back|failed.*resume|resume.*failed|"
-            r"if\s*\([^)]*ret[^)]*<\s*0[^)]*\)[^{]*\{[^}]*RESUME)",
-            generated_code,
-            re.IGNORECASE | re.DOTALL,
-        )
-    ) or (
-        scoped_contains(generated_code, '< 0', scope='code_only')
-        and scoped_contains(generated_code, 'PM_DEVICE_ACTION_RESUME', scope='code_only')
-        and scoped_contains(generated_code, 'PM_DEVICE_ACTION_SUSPEND', scope='code_only')
-    )
+    # Structural: an error branch after a suspend resumes something —
+    # directly, through a helper, or via goto to a cleanup label. The old
+    # regexes demanded `ret`/`< 0`/the word "rollback" and failed goto-style
+    # cleanup with `if (err)`, while passing any file that printed
+    # "failed ... resume".
+    has_rollback = _has_rollback(bodies)
     details.append(
         CheckDetail(
             check_name="rollback_on_failure",
@@ -711,19 +789,10 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
 
     # Check 5: State tracking per device checked before resume
     # (LLM failure: resuming devices that were never suspended — ignoring state)
-    has_state_check_before_resume = bool(
-        re.search(
-            r"if\s*\([^)]*suspended[^)]*\)",
-            generated_code,
-            re.IGNORECASE,
-        )
-    ) or bool(
-        re.search(
-            r"if\s*\([^)]*state[^)]*\)",
-            generated_code,
-            re.IGNORECASE,
-        )
-    )
+    # Every resume in resume_all (or in the helper it resumes through) sits
+    # under a non-error condition. Any flag name counts; the old check
+    # demanded the words "suspended"/"state" in an if.
+    has_state_check_before_resume = _resume_state_checked(r_body, bodies)
     details.append(
         CheckDetail(
             check_name="state_checked_before_resume",
@@ -737,9 +806,7 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     # Checks 6-11: order, rollback and state tracking, judged on the device
     # sequence each function actually runs (see _dev_letter); a sequence
     # that cannot be resolved statically passes.
-    bodies = dict(function_bodies(blanked))
     s_body = extract_function_body(blanked, "suspend_all")
-    r_body = extract_function_body(blanked, "resume_all")
 
     s_seq = _main_sequence(s_body, "PM_DEVICE_ACTION_SUSPEND", blanked, bodies) if s_body else None
     s_ok = s_seq is None or s_seq == ["c", "b", "a"]

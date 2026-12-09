@@ -2,94 +2,12 @@
 
 import re
 
-from embedeval.check_utils import blank_comments, function_bodies, strip_comments, strip_string_literals
+from embedeval.check_utils import blank_comments, function_bodies
 from embedeval.models import CheckDetail
-
-_CONFIRM_APIS = ("boot_write_img_confirmed", "boot_write_img_confirmed_multi")
 
 # Normalised self_test conditions (``X`` = the self_test() result).
 _SUCCESS_CONDS = {"X==0", "0==X", "!X", "X>=0", "0<=X"}
 _FAILURE_CONDS = {"X!=0", "0!=X", "X", "X<0", "0>X"}
-
-
-def _balanced(code: str, start: int, open_ch: str, close_ch: str) -> int:
-    """Index just past the bracket matching ``code[start]`` (== open_ch)."""
-    depth = 0
-    for i in range(start, len(code)):
-        if code[i] == open_ch:
-            depth += 1
-        elif code[i] == close_ch:
-            depth -= 1
-            if depth == 0:
-                return i + 1
-    return len(code)
-
-
-def _statement_end(code: str, start: int) -> int:
-    """End of the statement starting at ``start`` (a {block} or up to ``;``)."""
-    while start < len(code) and code[start].isspace():
-        start += 1
-    if start < len(code) and code[start] == "{":
-        return _balanced(code, start, "{", "}")
-    end = code.find(";", start)
-    return len(code) if end == -1 else end + 1
-
-
-def _confirm_guarded_by_self_test(code: str) -> bool:
-    """True when the confirm call runs only on the self_test() success path.
-
-    Accepts ``if (self_test() == 0) { confirm }``, ``rc = self_test();
-    if (rc == 0) ...``, ``if (!self_test())``, and the early-return shape
-    ``if (self_test() != 0) { ...; return; } confirm``. A confirm reached
-    through a helper (``confirm_image()``) counts as a confirm.
-    """
-    code = strip_string_literals(strip_comments(code))
-    confirm_names = set(_CONFIRM_APIS)
-    for name, body in function_bodies(code):
-        if name != "main" and any(re.search(rf"\b{a}\s*\(", body) for a in _CONFIRM_APIS):
-            confirm_names.add(name)
-    confirm_re = re.compile(rf"\b(?:{'|'.join(map(re.escape, confirm_names))})\s*\(")
-    result_vars = set(re.findall(r"\b(\w+)\s*=\s*self_test\s*\(", code))
-
-    for m in re.finditer(r"\bif\s*\(", code):
-        cond_end = _balanced(code, m.end() - 1, "(", ")")
-        cond = re.sub(r"\s+", "", code[m.end() : cond_end - 1])
-        cond = re.sub(r"self_test\(\)", "X", cond)
-        for var in result_vars:
-            cond = re.sub(rf"\b{re.escape(var)}\b", "X", cond)
-        cond = re.sub(r"\(\w+=X\)|\w+=X", "X", cond)
-        while cond.startswith("(") and cond.endswith(")") and "X" in cond:
-            cond = cond[1:-1]
-        if cond not in _SUCCESS_CONDS | _FAILURE_CONDS:
-            continue
-
-        then_end = _statement_end(code, cond_end)
-        then_block = code[cond_end:then_end]
-        else_m = re.match(r"\s*else\b", code[then_end:])
-        else_end = _statement_end(code, then_end + else_m.end()) if else_m else then_end
-        else_block = code[then_end:else_end] if else_m else ""
-
-        if cond in _SUCCESS_CONDS:
-            if confirm_re.search(then_block) and not confirm_re.search(else_block):
-                return True
-        else:
-            if confirm_re.search(then_block):
-                continue
-            if confirm_re.search(else_block):
-                return True
-            # Early-return failure branch, confirm afterwards in the same function.
-            if re.search(r"\breturn\b", then_block):
-                func_end = next(
-                    (
-                        _balanced(code, b.start(), "{", "}")
-                        for b in re.finditer(r"\{", code[:cond_end])
-                        if _balanced(code, b.start(), "{", "}") > then_end
-                    ),
-                    len(code),
-                )
-                if confirm_re.search(code[else_end:func_end]):
-                    return True
-    return False
 
 
 # --- control-flow helpers -------------------------------------------------
@@ -385,15 +303,44 @@ def _confirms_on_timeout(code: str) -> bool:
 
 
 
+def _detect_wrappers(code: str) -> dict[str, bool]:
+    """Helpers that just return boot_is_img_confirmed(): name -> negated."""
+    out = {}
+    for name, body in function_bodies(_clean(code)):
+        m = re.fullmatch(
+            r"\s*\{?\s*return\s*(!?)\s*\(?\s*boot_is_img_confirmed\s*\(\s*\)\s*\)?\s*;\s*\}?\s*",
+            body,
+        )
+        if m:
+            out[name] = bool(m.group(1))
+    return out
+
+
 def _confirm_only_when_unconfirmed(code: str) -> bool:
-    """boot_write_img_confirmed() sits on the not-yet-confirmed branch."""
+    """boot_write_img_confirmed() sits on the not-yet-confirmed branch.
+
+    A wrapper such as ``static bool image_pending(void) { return
+    !boot_is_img_confirmed(); }`` reads as the call it wraps.
+    """
+    wrappers = _detect_wrappers(code)
+    detect = re.compile(
+        r"\b(?:" + "|".join(["boot_is_img_confirmed", *map(re.escape, wrappers)]) + r")\s*\("
+    )
+
     def site_ok(body: str, q: int) -> bool:
-        calls = [m.start() for m in re.finditer(r"\bboot_is_img_confirmed\s*\(", body)]
+        calls = [m.start() for m in detect.finditer(body)]
         guard = _result_guard(body, calls)
         for kind, cs, ce, ts, te, end in _controls(body):
             if kind != "if" or ce >= q or not guard(body, cs, ce):
                 continue
             cond = re.sub(r"\s+", "", body[cs + 1:ce])
+            for w, negated in wrappers.items():
+                cond = re.sub(
+                    rf"\b{re.escape(w)}\(\)",
+                    "!boot_is_img_confirmed()" if negated else "boot_is_img_confirmed()",
+                    cond,
+                )
+            cond = cond.replace("!!", "")
             neg = bool(re.search(r"^!|==false|==0\b|!\w*boot_is_img_confirmed", cond))
             if ts <= q <= te:
                 return neg
@@ -406,13 +353,160 @@ def _confirm_only_when_unconfirmed(code: str) -> bool:
     return _roots_safe(code, _CONFIRM, site_ok)
 
 
+# --- self_test() polarity ---------------------------------------------------
+# A condition is normalised (self_test() and every variable last assigned
+# from it become X) and asked whether its being true/false proves the
+# self-test passed. Handles &&/||/!, result and bool variables
+# (``ok = (self_test() == 0)``), early exits (return/goto/break/reboot),
+# else branches, ternaries and helpers (all call sites must be gated).
+
+
+def _split_top(expr: str, op: str) -> list[str]:
+    parts, depth, cur, i = [], 0, "", 0
+    while i < len(expr):
+        ch = expr[i]
+        if ch in "([":
+            depth += 1
+        elif ch in ")]":
+            depth -= 1
+        if depth == 0 and expr.startswith(op, i):
+            parts.append(cur)
+            cur, i = "", i + len(op)
+            continue
+        cur += ch
+        i += 1
+    return parts + [cur]
+
+
+def _strip_outer(expr: str) -> str:
+    while expr.startswith("(") and _close(expr, 0, "(", ")") == len(expr) - 1:
+        expr = expr[1:-1]
+    return expr
+
+
+def _norm_st(expr: str, body: str, pos: int, depth: int = 0) -> str:
+    expr = re.sub(r"\s+", "", expr)
+    expr = re.sub(r"\bself_test\(\)", "X", expr)
+    if depth < 3:
+        for var in set(re.findall(r"\b([A-Za-z_]\w*)\b(?!\s*\()", expr)) - {"X"}:
+            last = None
+            for m in re.finditer(rf"\b{re.escape(var)}\s*=(?!=)\s*([^;]+);", body[:pos]):
+                last = m
+            if last:
+                rhs = _norm_st(last.group(1), body, last.start(), depth + 1)
+                if "X" in rhs:
+                    expr = re.sub(rf"\b{re.escape(var)}\b(?!\()", f"({rhs})", expr)
+    expr = re.sub(r"(?<![=!<>])\b\w+=(?!=)X\b", "X", expr)
+    prev = None
+    while prev != expr:
+        prev, expr = expr, re.sub(r"\(X\)", "X", expr)
+    return expr
+
+
+def _implies_pass(expr: str, truth: bool) -> bool:
+    """``expr`` evaluating to ``truth`` proves the self-test passed."""
+    expr = _strip_outer(expr)
+    ors = _split_top(expr, "||")
+    if len(ors) > 1:
+        if truth:
+            return all(_implies_pass(p, True) for p in ors)
+        return any(_implies_pass(p, False) for p in ors)
+    ands = _split_top(expr, "&&")
+    if len(ands) > 1:
+        if truth:
+            return any(_implies_pass(p, True) for p in ands)
+        return all(_implies_pass(p, False) for p in ands)
+    if expr.startswith("!") and not expr.startswith("!="):
+        return _implies_pass(expr[1:], not truth)
+    if expr in _SUCCESS_CONDS:
+        return truth
+    if expr in _FAILURE_CONDS:
+        return not truth
+    return False
+
+
+def _same_block(body: str, a: int, b: int) -> bool:
+    """No block that is open at ``a`` closes before ``b``."""
+    depth = 0
+    for ch in body[a:b]:
+        if ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth < 0:
+                return False
+    return True
+
+
+def _ternary_cond(body: str, q: int) -> str | None:
+    """Condition of a ``c ? <q> : ...`` whose true arm holds ``q``."""
+    st = max(body.rfind(c, 0, q) for c in ";{}") + 1
+    seg = body[st:q]
+    depth = 0
+    for i in range(len(seg) - 1, -1, -1):
+        ch = seg[i]
+        if ch in ")]":
+            depth += 1
+        elif ch in "([":
+            depth -= 1
+        elif ch == ":" and depth <= 0:
+            return None
+        elif ch == "?" and depth <= 0:
+            d, j = 0, i - 1
+            while j >= 0:
+                c = seg[j]
+                if c in ")]":
+                    d += 1
+                elif c in "([":
+                    if d == 0:
+                        break
+                    d -= 1
+                elif d == 0 and (c == "," or (c == "=" and seg[j - 1:j] not in ("=", "!", "<", ">")
+                                              and seg[j + 1:j + 2] != "=")):
+                    break
+                j -= 1
+            cond = re.sub(r"^\s*return\b", "", seg[j + 1:i])
+            return cond
+    return None
+
+
+def _confirm_requires_pass(code: str) -> bool:
+    """Every boot_write_img_confirmed() (followed through helpers) runs only
+    when self_test() has passed."""
+
+    def site_ok(body: str, q: int) -> bool:
+        tern = _ternary_cond(body, q)
+        if tern and _implies_pass(_norm_st(tern, body, q), True):
+            return True
+        for kind, cs, ce, ts, te, end in _controls(body):
+            if kind != "if" or cs >= q:
+                continue
+            cond = _norm_st(body[cs + 1:ce], body, cs)
+            if "X" not in cond:
+                continue
+            if ts <= q <= te and _implies_pass(cond, True):
+                return True
+            if te < q <= end and _implies_pass(cond, False):
+                return True
+            if q > end and _same_block(body, end + 1, q):
+                if _EXIT_RE.search(body[ts:te + 1]) and _implies_pass(cond, False):
+                    return True
+                if end > te and _EXIT_RE.search(body[te + 1:end + 1]) and _implies_pass(cond, True):
+                    return True
+        return False
+
+    return bool(_CONFIRM.search(_clean(code))) and _roots_safe(code, _CONFIRM, site_ok)
+
+
 def run_checks(generated_code: str) -> list[CheckDetail]:
     details: list[CheckDetail] = []
 
-    # The confirm call sits on the self_test() success path only: inside a
-    # success branch, in the else of a failure branch, or after a failure
-    # branch that returns. Any comparison spelling / result variable counts.
-    has_rollback_branch = _confirm_guarded_by_self_test(generated_code)
+    # Every confirm call sits on the self_test() success path only: inside a
+    # success branch, in the else of a failure branch, after a failure
+    # branch that returns/gotos away, or in the true arm of a ternary on the
+    # result. Any comparison spelling / result or bool variable counts, and a
+    # confirm inside a helper is judged at each of the helper's call sites.
+    has_rollback_branch = _confirm_requires_pass(generated_code)
     details.append(
         CheckDetail(
             check_name="self_test_failure_branch",

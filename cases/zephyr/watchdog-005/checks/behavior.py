@@ -363,6 +363,49 @@ def _health_flags(code: str) -> set[str]:
     return flags
 
 
+_ZERO = r"(?:0|false)"
+
+
+def _flag_cleared(code: str, flag: str) -> bool:
+    """``flag`` reset to 0 inside some function (plain store or atomic op)."""
+    f = re.escape(flag)
+    pat = (
+        rf"(?<![=!<>])\b{f}\s*=\s*{_ZERO}\s*;"
+        rf"|\batomic_(?:set|and)\s*\(\s*&\s*{f}\s*,\s*{_ZERO}\s*\)"
+        rf"|\batomic_clear\s*\(\s*&\s*{f}\s*\)"
+        rf"|\batomic_cas\s*\(\s*&\s*{f}\s*,[^,;]+,\s*{_ZERO}\s*\)"
+        rf"|\batomic_(?:test_and_)?clear_bit\s*\(\s*&\s*{f}\b"
+    )
+    return any(re.search(pat, body) for _name, body in function_bodies(code))
+
+
+def _runs_in_loop(code: str, pos: int, depth: int = 0) -> bool:
+    """pos sits in a loop body, directly or through a helper called in one."""
+    _guards, in_loop, func = _fg_guards(code, pos)
+    if in_loop:
+        return True
+    if not func or depth >= 2:
+        return False
+    for m in re.finditer(rf"\b{re.escape(func)}\s*\(", code):
+        before = code[: m.start()].rstrip()
+        if re.search(r"[\w*]$", before) and not re.search(r"\b(?:return|else)$", before):
+            continue  # the definition / a prototype
+        if _runs_in_loop(code, m.start(), depth + 1):
+            return True
+    return False
+
+
+def _flag_set_in_loop(code: str, flag: str) -> bool:
+    """``flag`` set to non-zero repeatedly (inside a loop, maybe via a helper)."""
+    f = re.escape(flag)
+    pat = (
+        rf"(?<![=!<>])\b{f}\s*=\s*(?!{_ZERO}\s*;)[^;=]+;"
+        rf"|\batomic_(?:set|or)\s*\(\s*&\s*{f}\s*,\s*(?!{_ZERO}\s*\))"
+        rf"|\batomic_(?:inc|set_bit)\s*\(\s*&\s*{f}\b"
+    )
+    return any(_runs_in_loop(code, m.start()) for m in re.finditer(pat, code))
+
+
 def run_checks(generated_code: str) -> list[CheckDetail]:
     """Validate watchdog thread health monitoring behavioral properties."""
     details: list[CheckDetail] = []
@@ -384,20 +427,15 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     # Check 2: (removed — superseded by more robust Check 7: health_flag_not_plain_int)
 
     # Check 3: wdt_feed is conditional on health flag (not unconditional)
-    # AI failure: always calling wdt_feed regardless of worker state
-    # Look for wdt_feed inside an if-block that checks the health flag
-    feed_is_conditional = bool(
-        re.search(
-            r"if\s*\([^)]*(?:alive|health|flag|worker)[^)]*\)[^{]*\{[^}]*wdt_feed",
-            generated_code,
-            re.DOTALL,
-        )
-        or re.search(
-            r"if\s*\([^)]*(?:alive|health|flag|worker)[^)]*\).*?wdt_feed",
-            generated_code,
-            re.DOTALL,
-        )
-    )
+    # AI failure: always calling wdt_feed regardless of worker state.
+    # Some repeated feed path (followed through helpers such as a
+    # feed_wdt() defined above main) must require a health flag to be set.
+    # A whole-file "if (...alive...) ... wdt_feed" regex failed a feed in a
+    # helper defined before the loop that tests the flag.
+    blanked = _fg_blank(generated_code)
+    paths = feed_paths(generated_code, _health_flags(generated_code))
+    guard_flags = set().union(*paths) if paths else set()
+    feed_is_conditional = any(paths)
     details.append(
         CheckDetail(
             check_name="wdt_feed_is_conditional",
@@ -411,7 +449,6 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     # Check 3b: every feed the monitor loop can reach requires the health
     # flag to be set (requirement 5: flag 0 -> do NOT feed). Catches an
     # extra unconditional feed, an inverted test and a feeding else-branch.
-    paths = feed_paths(generated_code, _health_flags(generated_code))
     guarded = bool(paths) and all(paths)
     details.append(
         CheckDetail(
@@ -446,12 +483,13 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
 
     # Check 4: Worker flag reset after checking (prevents stale value)
     # AI failure: checking flag but never resetting it (always appears alive)
-    flag_reset = bool(
-        re.search(
-            r"(?:worker_alive|alive|health_flag)\s*=\s*0",
-            generated_code,
-        )
-    )
+    # The flag that guards the feed is reset to 0 inside a function: a plain
+    # store, atomic_set(&f, 0), atomic_clear(&f) or atomic_cas(&f, 1, 0).
+    # A file-scope "= 0" initialiser does not count.
+    candidates = guard_flags or {
+        f for f in _health_flags(generated_code) if re.search(r"alive|health|flag", f)
+    }
+    flag_reset = any(_flag_cleared(blanked, f) for f in candidates)
     details.append(
         CheckDetail(
             check_name="flag_reset_after_check",
@@ -463,16 +501,9 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     )
 
     # Check 5: Worker thread sets flag in a loop (periodically signals liveness)
-    has_flag_set_in_loop = bool(
-        re.search(
-            r"(?:worker_alive|alive|health_flag)\s*=\s*1",
-            generated_code,
-        )
-        and re.search(
-            r"while\s*\(\s*1\s*\)|while\s*\(\s*true\s*\)|for\s*\(\s*;\s*;\s*\)",
-            generated_code,
-        )
-    )
+    # The guarding flag is set non-zero (store, atomic_set/atomic_inc) inside
+    # a loop body, directly or through a helper the loop calls.
+    has_flag_set_in_loop = any(_flag_set_in_loop(blanked, f) for f in candidates)
     details.append(
         CheckDetail(
             check_name="worker_sets_flag_in_loop",

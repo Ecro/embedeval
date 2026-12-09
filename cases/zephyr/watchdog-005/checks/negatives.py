@@ -8,17 +8,14 @@ The reference:
   - Worker sets worker_alive = 1 in a while(1) loop.
   - Monitor checks 'if (worker_alive)' then resets it to 0 and calls wdt_feed().
 
-The behavior check (wdt_feed_is_conditional) uses a regex that looks for:
-    if (<pattern matching alive/health/flag/worker>) ... wdt_feed
-If wdt_feed appears unconditionally (not guarded by such an if), the check fails.
+wdt_feed_is_conditional follows every repeated wdt_feed() (through helper
+calls) back to the conditions guarding it and passes when at least one feed
+path requires the health flag to be set.
 
 Mutation strategy
 -----------------
-* unconditional_feed : replaces the conditional guard with an always-true condition.
-  The regex in wdt_feed_is_conditional requires the if-expression to contain
-  words like 'alive', 'health', 'flag', or 'worker'.  Replacing 'worker_alive'
-  with a literal '1' in the condition means none of those keywords appear in the
-  if-expression → wdt_feed_is_conditional fails.
+* unconditional_feed : replaces the 'if (worker_alive)' guard with 'if (1)',
+  so no feed path depends on the flag -> wdt_feed_is_conditional fails.
 """
 
 NEGATIVES = [
@@ -88,5 +85,25 @@ NEGATIVES = [
             ".flags = WDT_FLAG_RESET_SOC", ".flags = WDT_FLAG_RESET_NONE", 1
         ),
         "must_fail": ["timeout_resets_soc"],
+    },
+    {
+        "name": "flag_never_reset",
+        "description": "the monitor feeds on the flag but never clears it, so a hung worker still reads alive",
+        "mutation": lambda code: code.replace("\t\t\tworker_alive = 0;\n", "", 1),
+        "must_fail": ["flag_reset_after_check"],
+    },
+    {
+        "name": "worker_never_sets_flag",
+        "description": "the worker loop never sets the alive flag",
+        "mutation": lambda code: code.replace("\t\tworker_alive = 1;\n", "", 1),
+        "must_fail": ["worker_sets_flag_in_loop"],
+    },
+    {
+        "name": "plain_int_flag",
+        "description": "the shared flag is a plain int (neither volatile nor atomic_t)",
+        "mutation": lambda code: code.replace(
+            "static volatile int worker_alive;", "static int worker_alive;", 1
+        ),
+        "must_fail": ["health_flag_is_volatile", "health_flag_not_plain_int"],
     },
 ]

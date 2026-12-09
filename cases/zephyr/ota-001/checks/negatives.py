@@ -89,4 +89,14 @@ NEGATIVES = [
         ),
         "must_fail": ["confirm_result_tested"],
     },
+    {
+        "name": "confirm_before_check_and_self_test",
+        "description": "the image is confirmed at the top of main(), before the confirmed-state check and the self-test",
+        "mutation": lambda code: code.replace(
+            "\tint ret;\n\n\tif (!boot_is_img_confirmed()) {",
+            "\tint ret;\n\n\tret = boot_write_img_confirmed();\n\tif (!boot_is_img_confirmed()) {",
+            1,
+        ),
+        "must_fail": ["check_before_confirm", "self_test_before_confirm"],
+    },
 ]

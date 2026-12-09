@@ -3,7 +3,7 @@
 from embedeval.models import CheckDetail
 from embedeval.check_utils import check_no_cross_platform_apis
 from embedeval.check_utils import scoped_contains
-from embedeval.check_utils import find_in_code
+from embedeval.check_utils import ordered_in_call_flow
 from embedeval.check_utils import blank_comments
 from embedeval.check_utils import function_bodies
 
@@ -243,33 +243,28 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
 
     # Check 1: Check confirmed BEFORE writing confirm
     # (LLM failure: unconditionally confirming without checking)
-    check_pos = find_in_code(generated_code, "boot_is_img_confirmed")
-    write_pos = find_in_code(generated_code, "boot_write_img_confirmed")
+    # Followed through helper calls: whole-file offsets failed a correct
+    # confirm_image() helper defined above main().
+    check_first = ordered_in_call_flow(
+        generated_code, ["boot_is_img_confirmed"], ["boot_write_img_confirmed"]
+    )
     details.append(
         CheckDetail(
             check_name="check_before_confirm",
-            passed=check_pos != -1 and write_pos != -1 and check_pos < write_pos,
+            passed=check_first,
             expected="boot_is_img_confirmed() before boot_write_img_confirmed()",
-            actual="correct order" if (check_pos != -1 and write_pos != -1 and check_pos < write_pos) else "wrong order",
+            actual="correct order" if check_first else "wrong order",
             check_type="constraint",
         )
     )
 
     # Check 2: Self-test BEFORE boot_write_img_confirmed (ordering enforced)
     # (LLM failure: confirming image without any self-test, or self-test after confirm)
-    # Look for explicit self_test function definition/call, or validate/check call before confirm
-    self_test_patterns = ["self_test()", "selftest()", "run_self_test", "app_validate", "validate_firmware"]
-    self_test_pos = -1
-    for p in self_test_patterns:
-        pos = find_in_code(generated_code, p)
-        if pos != -1:
-            self_test_pos = pos
-            break
-    confirm_pos = find_in_code(generated_code, "boot_write_img_confirmed")
-    test_before_confirm = (
-        self_test_pos != -1
-        and confirm_pos != -1
-        and self_test_pos < confirm_pos
+    # Look for explicit self_test function call, or validate/check call before
+    # confirm, following helper calls.
+    self_test_names = ["self_test", "selftest", "run_self_test", "app_validate", "validate_firmware"]
+    test_before_confirm = ordered_in_call_flow(
+        generated_code, self_test_names, ["boot_write_img_confirmed"]
     )
     details.append(
         CheckDetail(

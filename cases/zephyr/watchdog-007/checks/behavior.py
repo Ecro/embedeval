@@ -6,7 +6,7 @@ from embedeval.models import CheckDetail
 from embedeval.check_utils import strip_comments, strip_string_literals
 from embedeval.check_utils import check_no_cross_platform_apis
 from embedeval.check_utils import scoped_contains
-from embedeval.check_utils import find_in_code
+from embedeval.check_utils import ordered_in_call_flow
 from embedeval.check_utils import blank_comments, function_bodies
 
 
@@ -371,6 +371,16 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     write_ops = r"atomic_(?:set|inc|add|or|cas|set_bit)"
     read_only_ops = {"atomic_get", "atomic_clear", "atomic_test_bit", "atomic_ptr_get"}
     flags = set(re.findall(r"\batomic_t\s+(\w+)", stripped_code))
+    # every non-pointer atomic_t, incl. "atomic_t a, b, c;" — one declaration
+    # line for all three flags is as valid as three lines
+    declared = set()
+    for decl in re.findall(r"\batomic_t\s+([^;()]+);", stripped_code):
+        decl = re.sub(r"=\s*(?:\{[^}]*\}|[^,]*)", "", decl)
+        for item in decl.split(","):
+            name = re.match(r"\s*(\w+)", item)
+            if name:
+                declared.add(name.group(1))
+    flags |= {d for d in declared if not re.search(rf"\b{d}\s*\[", stripped_code)}
     writes_through_pointer = bool(
         re.search(rf"\b{write_ops}\s*\(\s*(?!&)\w+\s*[,)]", stripped_code)
     )
@@ -407,13 +417,15 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     )
 
     # Check 2: wdt_feed called only after checking all flags (supervisor feeds)
-    # Heuristic: wdt_feed appears after atomic_get/atomic_clear in code
-    wdt_feed_pos = find_in_code(generated_code, "wdt_feed")
-    atomic_check_pos = max(
-        find_in_code(generated_code, "atomic_get"),
-        find_in_code(generated_code, "atomic_clear"),
+    # Some function reaches a flag read/clear before it reaches wdt_feed(),
+    # following helper calls. Whole-file offsets failed a feed()/all_healthy()
+    # helper defined above the supervisor.
+    feed_after_check = ordered_in_call_flow(
+        generated_code,
+        ["atomic_get", "atomic_clear", "atomic_cas", "atomic_test_bit",
+         "atomic_test_and_clear_bit"],
+        ["wdt_feed"],
     )
-    feed_after_check = wdt_feed_pos != -1 and atomic_check_pos != -1 and atomic_check_pos < wdt_feed_pos
     details.append(
         CheckDetail(
             check_name="wdt_feed_after_flag_check",
@@ -428,13 +440,6 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     # (5b/5c). Every repeated feed path must prove at least three distinct
     # flags set (or the flag array/bitmap), so "any flag" (||) and a feeding
     # else-branch fail.
-    declared = set()  # every non-pointer atomic_t, incl. "atomic_t a, b, c;"
-    for decl in re.findall(r"\batomic_t\s+([^;()]+);", stripped_code):
-        decl = re.sub(r"=\s*(?:\{[^}]*\}|[^,]*)", "", decl)
-        for item in decl.split(","):
-            name = re.match(r"\s*(\w+)", item)
-            if name:
-                declared.add(name.group(1))
     health = flags | declared | flag_sets
     paths = feed_paths(generated_code, health)
     all_required = bool(paths) and all(

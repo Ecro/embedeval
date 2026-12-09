@@ -55,10 +55,37 @@ def _confirm_timeout_ms(code: str) -> int | None:
 # --- control-flow helpers -------------------------------------------------
 # Comments and string-literal contents are blanked with offsets preserved, so
 # positions found in _clean(code) are valid in blank_comments(code) as well.
-_EXIT_RE = re.compile(
+_EXIT_BASE = (
     r"\b(?:return|goto|break|continue)\b|\bsys_reboot\s*\(|\bk_sleep\s*\(\s*K_FOREVER"
     r"|\bk_(?:panic|oops)\s*\("
 )
+_EXIT_RE = re.compile(_EXIT_BASE)
+_NORETURN_RE = re.compile(r"\bsys_reboot\s*\(|\bk_(?:panic|oops)\s*\(")
+
+
+def _set_noreturn_helpers(code: str) -> None:
+    """Extend _EXIT_RE with helpers that always reset (``fail(msg)`` whose
+    body calls sys_reboot() outside any if/loop/switch), so an
+    ``if (bad) { reset_for_rollback(); }`` branch counts as leaving."""
+    global _EXIT_RE
+    bodies = dict(function_bodies(_clean(code)))
+    found: set[str] = set()
+    for _ in range(3):
+        alt = "|".join(re.escape(n) + r"\s*\(" for n in sorted(found))
+        stop = re.compile(_NORETURN_RE.pattern + (r"|\b(?:" + alt + ")" if alt else ""))
+        for name, body in bodies.items():
+            flat = list(body)
+            spans = [(cs, end) for _k, cs, _ce, _ts, _te, end in _controls(body)]
+            for m in re.finditer(r"\bswitch\s*\(", body):
+                ob = body.find("{", m.end())
+                if ob != -1:
+                    spans.append((m.start(), _close(body, ob, "{", "}")))
+            for a, b in spans:
+                flat[a:b + 1] = " " * (b + 1 - a)
+            if stop.search("".join(flat)):
+                found.add(name)
+    alt = "|".join(re.escape(n) + r"\s*\(" for n in sorted(found))
+    _EXIT_RE = re.compile(_EXIT_BASE + (r"|\b(?:" + alt + ")" if alt else ""))
 
 
 def _clean(code: str) -> str:
@@ -345,15 +372,44 @@ def _confirms_on_timeout(code: str) -> bool:
 
 
 
+def _detect_wrappers(code: str) -> dict[str, bool]:
+    """Helpers that just return boot_is_img_confirmed(): name -> negated."""
+    out = {}
+    for name, body in function_bodies(_clean(code)):
+        m = re.fullmatch(
+            r"\s*\{?\s*return\s*(!?)\s*\(?\s*boot_is_img_confirmed\s*\(\s*\)\s*\)?\s*;\s*\}?\s*",
+            body,
+        )
+        if m:
+            out[name] = bool(m.group(1))
+    return out
+
+
 def _confirm_only_when_unconfirmed(code: str) -> bool:
-    """boot_write_img_confirmed() sits on the not-yet-confirmed branch."""
+    """boot_write_img_confirmed() sits on the not-yet-confirmed branch.
+
+    A wrapper such as ``static bool image_pending(void) { return
+    !boot_is_img_confirmed(); }`` reads as the call it wraps.
+    """
+    wrappers = _detect_wrappers(code)
+    detect = re.compile(
+        r"\b(?:" + "|".join(["boot_is_img_confirmed", *map(re.escape, wrappers)]) + r")\s*\("
+    )
+
     def site_ok(body: str, q: int) -> bool:
-        calls = [m.start() for m in re.finditer(r"\bboot_is_img_confirmed\s*\(", body)]
+        calls = [m.start() for m in detect.finditer(body)]
         guard = _result_guard(body, calls)
         for kind, cs, ce, ts, te, end in _controls(body):
             if kind != "if" or ce >= q or not guard(body, cs, ce):
                 continue
             cond = re.sub(r"\s+", "", body[cs + 1:ce])
+            for w, negated in wrappers.items():
+                cond = re.sub(
+                    rf"\b{re.escape(w)}\(\)",
+                    "!boot_is_img_confirmed()" if negated else "boot_is_img_confirmed()",
+                    cond,
+                )
+            cond = cond.replace("!!", "")
             neg = bool(re.search(r"^!|==false|==0\b|!\w*boot_is_img_confirmed", cond))
             if ts <= q <= te:
                 return neg
@@ -383,6 +439,36 @@ def _deadline_before_self_test(code: str) -> bool:
         if ps and ts and min(ts) > ps[0]:
             return False
     return True
+
+
+_DETECT = re.compile(r"\bboot_is_img_confirmed\s*\(")
+_WINDOW_START = re.compile(_TIMER_START.pattern + r"|\bsys_timepoint_calc\s*\(")
+
+
+def _timer_started_after_detection(code: str) -> bool:
+    """The confirm window (deadline from k_uptime_get(), k_timer_start(),
+    k_work_schedule(), sys_timepoint_calc()) starts only after
+    boot_is_img_confirmed() has run, following helper calls.
+
+    A function that starts the window before it checks the image fails; a
+    call to one helper that does both is left to that helper's body. Some
+    function must start the window after the check.
+    """
+    text = _clean(code)
+    bodies = dict(function_bodies(text))
+    d_f = _reaching(bodies, _DETECT)
+    t_f = _reaching(bodies, _WINDOW_START)
+    started_after = False
+    for name, body in bodies.items():
+        ds = _sites(body, _DETECT, d_f, name)
+        ts = _sites(body, _WINDOW_START, t_f, name)
+        if not ds or not ts:
+            continue
+        if ts[0] < ds[0]:
+            return False
+        if any(t > ds[0] for t in ts):
+            started_after = True
+    return started_after
 
 
 def _timeout_branch_reboots(code: str) -> bool:
@@ -434,20 +520,19 @@ def _confirm_failure_reboots(code: str) -> bool:
 def run_checks(generated_code: str) -> list[CheckDetail]:
     """Validate OTA rollback timeout behavioral properties."""
     details: list[CheckDetail] = []
+    _set_noreturn_helpers(generated_code)
 
     # Check 1: Timer/deadline started AFTER detecting unconfirmed image
     # (LLM failure: no deadline set, or set unconditionally before the check)
-    confirmed_pos = find_in_code(generated_code, "boot_is_img_confirmed")
-    deadline_pos = find_in_code(generated_code, "deadline")
-    if deadline_pos == -1:
-        deadline_pos = find_in_code(generated_code, "k_uptime_get")
+    # Helper-aware: whole-file offsets of the token "deadline" failed a
+    # global `static int64_t deadline;` and k_timer-based windows.
+    started_after = _timer_started_after_detection(generated_code)
     details.append(
         CheckDetail(
             check_name="timer_started_after_detection",
-            passed=confirmed_pos != -1 and deadline_pos != -1 and confirmed_pos < deadline_pos,
+            passed=started_after,
             expected="Deadline/timer set AFTER boot_is_img_confirmed() detects unconfirmed image",
-            actual="correct" if (confirmed_pos != -1 and deadline_pos != -1 and confirmed_pos < deadline_pos)
-                   else "missing deadline or wrong order",
+            actual="correct" if started_after else "missing deadline or wrong order",
             check_type="constraint",
         )
     )

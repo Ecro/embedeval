@@ -69,4 +69,14 @@ NEGATIVES = [
         ),
         "must_fail": ["timeout_resets_soc"],
     },
+    {
+        "name": "feed_before_flag_check",
+        "description": "Supervisor feeds at the top of every pass, before reading any flag",
+        "mutation": lambda code: code.replace(
+            "\t\tk_sleep(K_SECONDS(2));\n",
+            "\t\tk_sleep(K_SECONDS(2));\n\t\twdt_feed(wdt, wdt_channel_id);\n",
+            1,
+        ).replace("\t\t\twdt_feed(wdt, wdt_channel_id);\n\t\t\tprintk(\"All healthy", "\t\t\tprintk(\"All healthy", 1),
+        "must_fail": ["wdt_feed_after_flag_check", "feed_requires_all_flags"],
+    },
 ]

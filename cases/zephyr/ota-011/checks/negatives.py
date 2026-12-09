@@ -49,4 +49,14 @@ NEGATIVES = [
         "mutation": lambda code: code.replace('if (boot_is_img_confirmed()) {', 'if (!boot_is_img_confirmed()) {', 1),
         "must_fail": ["confirm_only_when_unconfirmed"],
     },
+    {
+        "name": "extra_confirm_before_self_test",
+        "description": "the image is also confirmed before self_test() runs, so a failing image is kept",
+        "mutation": lambda code: code.replace(
+            "\tif (self_test() != 0) {",
+            "\t(void)boot_write_img_confirmed();\n\n\tif (self_test() != 0) {",
+            1,
+        ),
+        "must_fail": ["self_test_failure_branch"],
+    },
 ]

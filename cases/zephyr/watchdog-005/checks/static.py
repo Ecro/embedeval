@@ -1,7 +1,9 @@
 """Static analysis checks for watchdog with thread health monitoring application."""
 
+import re
+
 from embedeval.models import CheckDetail
-from embedeval.check_utils import scoped_contains
+from embedeval.check_utils import scoped_contains, strip_comments, strip_string_literals
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
@@ -33,14 +35,21 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     )
 
     # Check 3: worker_alive flag is declared volatile (AI failure: non-volatile shared flag)
+    # An atomic_t flag accessed through the atomic API (atomic_set /
+    # atomic_get / atomic_cas) gives the same cross-thread visibility and is
+    # the better choice, so it passes too.
     has_volatile_flag = scoped_contains(generated_code, 'volatile', scope='code_only') and (
         scoped_contains(generated_code, 'worker_alive', scope='code_only') or "alive" in generated_code.lower()
     )
+    code_only = strip_string_literals(strip_comments(generated_code))
+    for flag in re.findall(r"\batomic_t\s+(\w+)\s*[;=]", code_only):
+        if re.search(rf"\batomic_\w+\s*\(\s*&\s*{flag}\b", code_only):
+            has_volatile_flag = True
     details.append(
         CheckDetail(
             check_name="health_flag_is_volatile",
             passed=has_volatile_flag,
-            expected="Worker alive flag declared volatile for cross-thread visibility",
+            expected="Worker alive flag declared volatile (or atomic_t used via the atomic API) for cross-thread visibility",
             actual="present" if has_volatile_flag else "missing - flag may not be volatile",
             check_type="constraint",
         )
