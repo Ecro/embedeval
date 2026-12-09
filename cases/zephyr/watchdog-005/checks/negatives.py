@@ -55,4 +55,38 @@ NEGATIVES = [
         "should_fail": ["wdt_feed_is_conditional"],
         "bug_description": "Worker never sets alive flag — monitor's health check is present but worker never signals, so WDT starves even when worker is running",
     },
+    {
+        "name": "feed_before_health_check",
+        "description": "the monitor feeds every iteration before testing the flag",
+        "mutation": lambda code: code.replace(
+            "\t\tk_sleep(K_SECONDS(1));\n\n\t\tif (worker_alive) {",
+            "\t\tk_sleep(K_SECONDS(1));\n\t\twdt_feed(wdt, wdt_channel_id);\n\n\t\tif (worker_alive) {",
+            1,
+        ),
+        "must_fail": ["feed_only_when_worker_alive"],
+    },
+    {
+        "name": "inverted_health_check",
+        "description": "the monitor feeds when the alive flag is 0",
+        "mutation": lambda code: code.replace("if (worker_alive) {", "if (!worker_alive) {", 1),
+        "must_fail": ["feed_only_when_worker_alive"],
+    },
+    {
+        "name": "stalled_branch_feeds",
+        "description": "the 'Worker stalled' branch feeds the watchdog too",
+        "mutation": lambda code: code.replace(
+            'printk("Worker stalled! Not feeding WDT\\n");',
+            'printk("Worker stalled! Not feeding WDT\\n");\n\t\t\twdt_feed(wdt, wdt_channel_id);',
+            1,
+        ),
+        "must_fail": ["feed_only_when_worker_alive"],
+    },
+    {
+        "name": "timeout_without_reset",
+        "description": "the timeout is installed with WDT_FLAG_RESET_NONE",
+        "mutation": lambda code: code.replace(
+            ".flags = WDT_FLAG_RESET_SOC", ".flags = WDT_FLAG_RESET_NONE", 1
+        ),
+        "must_fail": ["timeout_resets_soc"],
+    },
 ]

@@ -7,8 +7,226 @@ from embedeval.check_utils import (
     scoped_contains,
     strip_comments,
 )
+from embedeval.check_utils import blank_comments, resolve_define
 from embedeval.models import CheckDetail
 from embedeval.check_utils import ordered_in_call_flow
+
+
+
+# --- result / verdict analysis (comments and strings blanked, offsets kept) ---
+
+
+_PRINT_CALL = re.compile(
+    r"(?:printk|printf|puts|snprintf|sprintf|fprintf|LOG_\w+|shell_\w+)$"
+)
+
+
+def _code_text(code: str) -> str:
+    """Comments and string contents blanked; every offset preserved."""
+    text = blank_comments(code)
+
+    def _blank(m: "re.Match[str]") -> str:
+        s = m.group(0)
+        return s[0] + " " * (len(s) - 2) + s[-1]
+
+    text = re.sub(r'"(?:[^"\\\n]|\\.)*"', _blank, text)
+    return re.sub(r"'(?:[^'\\\n]|\\.)*'", _blank, text)
+
+
+def _stmt_span(text: str, pos: int) -> tuple[int, int]:
+    start = max(text.rfind(c, 0, pos) for c in ";{}") + 1
+    ends = [i for i in (text.find(";", pos), text.find("{", pos)) if i != -1]
+    return start, (min(ends) if ends else len(text))
+
+
+def _paren_end(text: str, open_idx: int) -> int:
+    depth = 0
+    for i in range(open_idx, len(text)):
+        if text[i] == "(":
+            depth += 1
+        elif text[i] == ")":
+            depth -= 1
+            if depth == 0:
+                return i + 1
+    return len(text)
+
+
+def _scope_end(text: str, pos: int) -> int:
+    depth = 0
+    for i in range(pos, len(text)):
+        if text[i] == "{":
+            depth += 1
+        elif text[i] == "}":
+            depth -= 1
+            if depth < 0:
+                return i
+    return len(text)
+
+
+def _used_as_check(text: str, pos: int, end: int) -> bool:
+    """Is the expression text[pos:end] tested, returned or handed to a checker?"""
+    s, e = _stmt_span(text, pos)
+    raw = text[s:e]
+    off = s + len(raw) - len(raw.lstrip())  # offset of stmt in text
+    stmt = raw.strip()
+    if re.match(r"(?:else\s+)?(?:if|while|switch|return|for)\b", stmt):
+        return True
+    before = text[s:pos].rstrip()
+    after = text[end:e].lstrip()
+    if re.search(r"(?:[!=<>]=|[<>]|&&|\|\||!|\?|:)$", before):
+        return True
+    if re.match(r"(?:[!=<>]=|<(?!<)|>(?!>)|&&|\|\||\?)", after):
+        return True
+    call = re.match(r"(?:[\w.\->\[\]]+\s*=\s*)?(\w+)\s*\(", stmt)
+    if call and not _PRINT_CALL.match(call.group(1)) and call.group(1) != "void":
+        # handed to a helper/macro (CHECK(status), handle_err(...)), or
+        # copied into another result variable
+        if off + call.start(1) < pos:
+            return True
+    if re.match(r"[\w.\->]+\s*=(?!=)", stmt) and off + stmt.find("=") < pos:
+        return True  # copied into another variable that carries the result
+    return False
+
+
+def api_result_checked(code: str, api: str) -> bool:
+    """Every call of ``api`` has its result tested (directly or via the variable
+    it is assigned to, before that variable is overwritten)."""
+    text = _code_text(code)
+    sites = [m for m in re.finditer(rf"\b{re.escape(api)}\s*\(", text)]
+    if not sites:
+        return True  # absence is graded by other checks
+    for m in sites:
+        call_end = _paren_end(text, m.end() - 1)
+        s, _ = _stmt_span(text, m.start())
+        prefix = text[s : m.start()].rstrip()
+        assign = re.search(r"([A-Za-z_]\w*(?:(?:\.|->)\w+)*)\s*(?<![=!<>])=$", prefix)
+        if assign and not re.match(r"(?:else\s+)?(?:if|while|return)\b", text[s:].strip()):
+            var = assign.group(1)
+            limit = _scope_end(text, call_end)
+            ok = False
+            for u in re.finditer(rf"(?<![\w.>]){re.escape(var)}\b", text[call_end:limit]):
+                upos = call_end + u.start()
+                uend = call_end + u.end()
+                if re.match(r"\s*=(?!=)", text[uend:]):
+                    break  # overwritten before any check
+                if _used_as_check(text, upos, uend):
+                    ok = True
+                    break
+            if not ok:
+                return False
+        elif not _used_as_check(text, m.start(), call_end):
+            return False
+    return True
+
+
+def _branch_span(text: str, cond_end: int) -> tuple[int, int]:
+    """Span of the statement/block that follows an if-condition."""
+    i = cond_end
+    while i < len(text) and text[i].isspace():
+        i += 1
+    if i < len(text) and text[i] == "{":
+        depth = 0
+        for j in range(i, len(text)):
+            if text[j] == "{":
+                depth += 1
+            elif text[j] == "}":
+                depth -= 1
+                if depth == 0:
+                    return i, j
+    semi = text.find(";", i)
+    return i, (semi if semi != -1 else len(text))
+
+
+def _verdicts(code: str, start: int, end: int) -> tuple[bool, bool]:
+    """(prints success, prints failure) in code[start:end], by its string literals."""
+    lits = re.findall(r'"((?:[^"\\\n]|\\.)*)"', code[start:end])
+    fail = any(re.search(r"FAIL|MISMATCH|mismatch|[Ff]ailed|ERROR", s) for s in lits)
+    ok = any(
+        re.search(r"\bOK\b|[Ss]uccess|PASS|\bmatch", s)
+        and not re.search(r"FAIL|MISMATCH|mismatch|[Ff]ailed|ERROR", s)
+        for s in lits
+    )
+    return ok, fail
+
+
+def _enclosing_if(text: str, pos: int) -> tuple[int, int] | None:
+    """(start of condition '(' , end after ')') of the if whose condition holds pos."""
+    for m in re.finditer(r"\bif\s*\(", text[:pos]):
+        open_idx = m.end() - 1
+        close = _paren_end(text, open_idx)
+        if open_idx < pos < close:
+            best = (open_idx, close)
+    return locals().get("best")
+
+
+def inverted_verdicts(code: str, term_re: str, true_means) -> list[str]:
+    """For each if-condition containing ``term_re``, decide from the term's
+    polarity whether the then-branch runs on the good outcome; flag branches
+    that print the opposite verdict. ``true_means(text, m)`` returns True
+    (term true == good), False (term true == bad) or None (unknown)."""
+    text = _code_text(code)
+    problems = []
+    for m in re.finditer(term_re, text):
+        span = _enclosing_if(text, m.start())
+        if not span:
+            continue
+        good_when_true = true_means(text, m)
+        if good_when_true is None:
+            continue
+        b0, b1 = _branch_span(text, span[1])
+        ok, fail = _verdicts(code, b0, b1)
+        if good_when_true and fail and not ok:
+            problems.append(code[span[0] : span[1]].strip())
+        if good_when_true is False and ok and not fail:
+            problems.append(code[span[0] : span[1]].strip())
+    return problems
+
+
+def memcmp_polarity(text: str, m: "re.Match[str]"):
+    """True when the memcmp term is true on equal buffers, False when on differing."""
+    end = _paren_end(text, m.end() - 1)
+    before = text[: m.start()].rstrip()
+    after = text[end:].lstrip()
+    neg = before.endswith("!") and not before.endswith("!=")
+    if re.match(r"==\s*0\b", after) or re.search(r"\b0\s*==$", before):
+        return not neg
+    if re.match(r"!=\s*0\b", after) or re.search(r"\b0\s*!=$", before):
+        return neg
+    if re.match(r"(?:\)|&&|\|\|)", after) and re.search(r"(?:\(|&&|\|\||!)$", before):
+        return neg  # bare memcmp(...) is true when the buffers differ
+    return None
+
+
+def memcmp_lengths_short(code: str, operand: str, full: int) -> list[str]:
+    """memcmp calls on ``operand`` whose length resolves to fewer than ``full`` bytes."""
+    text = _code_text(code)
+    short = []
+    for m in re.finditer(r"\bmemcmp\s*\(", text):
+        end = _paren_end(text, m.end() - 1)
+        args = text[m.end() : end - 1]
+        if not re.search(rf"\b{re.escape(operand)}\b", args):
+            continue
+        parts, depth, cur = [], 0, ""
+        for ch in args:
+            if ch == "," and depth == 0:
+                parts.append(cur)
+                cur = ""
+                continue
+            depth += ch in "(["
+            depth -= ch in ")]"
+            cur += ch
+        parts.append(cur)
+        if len(parts) != 3:
+            continue
+        n = parts[2].strip()
+        val = None
+        if re.fullmatch(r"\d+[uU]?[lL]*", n):
+            val = int(re.match(r"\d+", n).group(0))
+        elif re.fullmatch(r"[A-Za-z_]\w*", n):
+            val = resolve_define(code, n)
+        if val is not None and val < full:
+            short.append(code[m.start() : end])
+    return short
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
@@ -138,5 +356,46 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         actual="clean" if not cross_plat else f"found: {[a for a, _ in cross_plat]}",
         check_type="constraint",
     ))
+
+    # Check 10: psa_crypto_init() and psa_hash_compute() results tested
+    # (prompt reqs 2, 5, 9). Hash failures cannot be provoked at runtime.
+    for api, name in (
+        ("psa_crypto_init", "psa_init_result_checked"),
+        ("psa_hash_compute", "hash_compute_status_checked"),
+    ):
+        ok = api_result_checked(generated_code, api)
+        details.append(
+            CheckDetail(
+                check_name=name,
+                passed=ok,
+                expected=f"{api}() result tested (against PSA_SUCCESS)",
+                actual="checked" if ok else "result ignored",
+                check_type="constraint",
+            )
+        )
+
+    # Check 11: the digest comparison covers all 32 bytes
+    short = memcmp_lengths_short(generated_code, "expected_hash", 32)
+    details.append(
+        CheckDetail(
+            check_name="digest_compared_in_full",
+            passed=not short,
+            expected="memcmp against expected_hash over all 32 digest bytes",
+            actual="full" if not short else f"short compare: {short[0]}",
+            check_type="constraint",
+        )
+    )
+
+    # Check 12: the verdict follows the comparison (OK only on a match)
+    inverted = inverted_verdicts(generated_code, r"\bmemcmp\s*\(", memcmp_polarity)
+    details.append(
+        CheckDetail(
+            check_name="verdict_matches_comparison",
+            passed=not inverted,
+            expected="success printed when memcmp reports equal digests, failure otherwise",
+            actual="consistent" if not inverted else f"inverted: if {inverted[0]}",
+            check_type="constraint",
+        )
+    )
 
     return details

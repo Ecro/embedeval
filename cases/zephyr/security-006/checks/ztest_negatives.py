@@ -37,4 +37,14 @@ NEGATIVES = [
             "psa_set_key_usage_flags(&attrs, 0);",
         ),
     },
+    {
+        "name": "import_unchecked",
+        "description": "psa_import_key() failure is reported as success",
+        "mutation": lambda code: code.replace(
+            "\tif (status != PSA_SUCCESS) {\n\t\tprintk(\"psa_import_key failed: %d\\n\", status);"
+            "\n\t\treturn -1;\n\t}",
+            "\t(void)status;",
+            1,
+        ),
+    },
 ]

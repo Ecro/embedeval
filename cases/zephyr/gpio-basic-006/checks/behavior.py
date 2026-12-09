@@ -2,6 +2,40 @@
 
 from embedeval.models import CheckDetail
 from embedeval.check_utils import check_no_cross_platform_apis, strip_comments
+from embedeval.check_utils import blank_comments, function_bodies, strip_string_literals
+
+import re
+
+# GPIO reads and LED writes the prompt forbids inside the interrupt callback.
+_ISR_FORBIDDEN_GPIO = re.compile(
+    r"\b(?:gpio_pin_get\w*|gpio_port_get\w*|gpio_pin_toggle\w*|gpio_pin_set\w*"
+    r"|gpio_port_set\w*|gpio_port_clear\w*|gpio_port_toggle\w*)\s*\("
+)
+
+
+def isr_gpio_accesses(code: str) -> list[str]:
+    """GPIO read/write calls reached from the gpio_init_callback() handler.
+
+    The handler is whatever function gpio_init_callback() registers; calls
+    into the file's own helpers are followed (two levels). Functions only
+    referenced by pointer, such as the k_timer expiry function, are not
+    entered: they do not run in the ISR.
+    """
+    text = strip_string_literals(blank_comments(code))
+    bodies = dict(function_bodies(text))
+    found: list[str] = []
+
+    def walk(name: str, budget: int, seen: frozenset[str]) -> None:
+        body = bodies.get(name, "")
+        found.extend(m.group(0).rstrip("( ") for m in _ISR_FORBIDDEN_GPIO.finditer(body))
+        if budget > 0:
+            for callee in re.findall(r"\b(\w+)\s*\(", body):
+                if callee in bodies and callee not in seen:
+                    walk(callee, budget - 1, seen | {callee})
+
+    for m in re.finditer(r"\bgpio_init_callback\s*\(\s*[^,]+,\s*&?\s*(\w+)", text):
+        walk(m.group(1), 2, frozenset({m.group(1)}))
+    return sorted(set(found))
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
@@ -19,6 +53,19 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
             expected="k_timer_start called (from ISR to defer GPIO read)",
             actual="present" if has_timer_start else "missing",
             check_type="exact_match",
+        )
+    )
+
+    # Check 1b: "do NOT read GPIO state or toggle LED inside the ISR" -- the
+    # registered GPIO callback (and helpers it calls) must not touch the pins.
+    isr_gpio = isr_gpio_accesses(generated_code)
+    details.append(
+        CheckDetail(
+            check_name="isr_does_not_access_gpio",
+            passed=not isr_gpio,
+            expected="GPIO interrupt callback only (re)starts the timer; no pin reads or writes",
+            actual="clean" if not isr_gpio else f"ISR calls {isr_gpio}",
+            check_type="constraint",
         )
     )
 

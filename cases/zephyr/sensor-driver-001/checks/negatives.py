@@ -55,6 +55,26 @@ NEGATIVES = [
         "mutation": lambda code: _remove_lines(code, "if (ret < 0)"),
         "must_fail": ["sensor_error_handling"],
     },
+    {
+        "name": "fetch_unchecked",
+        "description": "sensor_sample_fetch() result ignored; a failed fetch prints a stale reading",
+        "mutation": lambda code: code.replace(
+            "\t\tret = sensor_sample_fetch(dev);\n\t\tif (ret < 0) {\n\t\t\tprintk(\"Sensor fetch failed: %d\\n\", ret);\n\t\t\tk_sleep(K_SECONDS(2));\n\t\t\tcontinue;\n\t\t}",
+            "\t\t(void)sensor_sample_fetch(dev);",
+            1,
+        ),
+        "must_fail": ["fetch_result_checked"],
+    },
+    {
+        "name": "channel_get_unchecked",
+        "description": "sensor_channel_get() result ignored; prints an uninitialised value on failure",
+        "mutation": lambda code: code.replace(
+            "\t\tret = sensor_channel_get(dev, SENSOR_CHAN_AMBIENT_TEMP, &temp);\n\t\tif (ret < 0) {\n\t\t\tprintk(\"Channel get failed: %d\\n\", ret);\n\t\t\tk_sleep(K_SECONDS(2));\n\t\t\tcontinue;\n\t\t}",
+            "\t\t(void)sensor_channel_get(dev, SENSOR_CHAN_AMBIENT_TEMP, &temp);",
+            1,
+        ),
+        "must_fail": ["channel_get_result_checked"],
+    },
     # --- Subtle ---
     {
         "name": "missing_device_ready",

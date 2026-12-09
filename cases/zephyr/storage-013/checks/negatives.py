@@ -7,4 +7,14 @@ NEGATIVES = [
         "mutation": lambda code: code.replace("\t(void)settings_register(&counter_handler);\n", ""),
         "must_fail": ["handler_registered"],
     },
+    {
+        "name": "load_before_register",
+        "description": "settings_load() runs before the handler is registered, so nothing is restored",
+        "mutation": lambda code: code.replace(
+            "\t(void)settings_register(&counter_handler);\n\t(void)settings_load();\n",
+            "\t(void)settings_load();\n\t(void)settings_register(&counter_handler);\n",
+            1,
+        ),
+        "must_fail": ["handler_registered_before_load"],
+    },
 ]

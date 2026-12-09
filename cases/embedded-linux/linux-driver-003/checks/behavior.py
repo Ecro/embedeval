@@ -3,8 +3,11 @@
 import re
 
 from embedeval.check_utils import (
+    _blank_code_noise,
     check_no_cross_platform_apis,
     extract_error_blocks,
+    extract_function_body,
+    has_api_call,
     scoped_contains,
     strip_comments,
 )
@@ -131,6 +134,37 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         passed=len(cross_plat) == 0,
         expected="No FreeRTOS/Arduino/STM32_HAL APIs (Linux/POSIX is expected)",
         actual="clean" if not cross_plat else f"found: {[a for a, _ in cross_plat]}",
+        check_type="constraint",
+    ))
+
+    # Check: read_raw rejects unsupported attribute masks with a negative errno
+    # (a default that returns IIO_VAL_* hands userspace garbage as a reading).
+    clean = _blank_code_noise(generated_code)
+    rr = re.search(r"\.read_raw\s*=\s*&?\s*(\w+)", clean)
+    rr_body = extract_function_body(clean, rr.group(1)) if rr else None
+    default_ok = True
+    if rr_body:
+        dm = re.search(r"\bdefault\s*:(.*?)(?=\bcase\b|$)", rr_body, re.S)
+        if dm and re.search(r"\breturn\s+IIO_VAL_\w+", dm.group(1)):
+            default_ok = False
+    rejects = bool(rr_body) and bool(re.search(r"-\s*E[A-Z]{2,}\b", rr_body)) and default_ok
+    details.append(CheckDetail(
+        check_name="read_raw_rejects_unsupported_mask",
+        passed=rejects,
+        expected="read_raw returns a negative errno for unsupported masks",
+        actual="negative errno path present" if rejects else "no error return for unsupported masks",
+        check_type="constraint",
+    ))
+
+    # Check: the IIO device registration is device-managed, or explicitly
+    # unregistered on remove (otherwise sysfs outlives the driver: use-after-free).
+    managed = has_api_call(clean, "devm_iio_device_register")
+    manual_paired = has_api_call(clean, "iio_device_register") and has_api_call(clean, "iio_device_unregister")
+    details.append(CheckDetail(
+        check_name="iio_register_released",
+        passed=managed or manual_paired,
+        expected="devm_iio_device_register (or iio_device_register + iio_device_unregister)",
+        actual="managed" if managed else ("manual + unregister" if manual_paired else "registered, never unregistered"),
         check_type="constraint",
     ))
 

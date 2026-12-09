@@ -31,4 +31,13 @@ NEGATIVES = [
             "uint32_t val_c = 0x33333333U;", "uint32_t val_c = 0x22222222U;"
         ),
     },
+    {
+        "name": "enospc_aborts",
+        "description": "a full store (-ENOSPC) makes main() return an error",
+        "mutation": lambda code: code.replace(
+            "\t\t\tprintk(\"NVS full (ENOSPC) at id=%u, handled gracefully\\n\", id);\n"
+            "\t\t\tbreak;",
+            "\t\t\tprintk(\"NVS full (ENOSPC) at id=%u\\n\", id);\n\t\t\treturn ret;",
+        ),
+    },
 ]

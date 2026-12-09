@@ -44,4 +44,11 @@ NEGATIVES = [
             "\treturn nvs_mount(&fs);", "\treturn 0;"
         ),
     },
+    {
+        "name": "short_item_read_ok",
+        "description": "a stored item shorter than 4 bytes is reported as success",
+        "mutation": lambda code: code.replace(
+            "\tif (ret != sizeof(*value)) {\n\t\treturn -EIO;\n\t}\n", ""
+        ),
+    },
 ]

@@ -207,6 +207,25 @@ class TestBlankComments:
         code = "a;\n/* two\n   lines */\nb;\n"
         assert blank_comments(code).count("\n") == code.count("\n")
 
+    def test_url_in_string_is_not_a_comment(self) -> None:
+        code = 'const char *u = "https://host/x"; foo();\n'
+        assert blank_comments(code) == code
+
+    def test_block_comment_opener_in_string_kept(self) -> None:
+        code = 'printk("/* not a comment */"); bar(); /* real */\n'
+        blanked = blank_comments(code)
+        assert "bar();" in blanked and "not a comment" in blanked
+        assert "real" not in blanked and len(blanked) == len(code)
+
+    def test_escaped_quote_and_char_literal(self) -> None:
+        code = "char q = '\"'; const char *s = \"a\\\"//b\"; // gone\nx();\n"
+        blanked = blank_comments(code)
+        assert "a\\\"//b" in blanked and "gone" not in blanked and "x();" in blanked
+
+    def test_apostrophe_inside_comment(self) -> None:
+        code = "// don't call foo() here\nfoo();\n"
+        assert find_in_code(code, "foo(") == code.index("\nfoo(") + 1
+
     def test_offset_valid_in_original(self) -> None:
         code = "/* mentions foo() first */\nvoid foo(void) { bar(); }\n"
         pos = find_in_code(code, "foo(")

@@ -37,4 +37,23 @@ NEGATIVES = [
             "TLS_CREDENTIAL_CA_CERTIFICATE,\n\t\t\t\t client_cert, sizeof(client_cert)",
         ),
     },
+    {
+        "name": "cert_ret_unchecked",
+        "description": "client-certificate add result ignored",
+        "mutation": lambda code: code.replace(
+            "\tif (ret != 0) {\n\t\tprintk(\"Failed to add client cert: %d\\n\", ret);\n"
+            "\t\treturn ret;\n\t}\n",
+            "",
+            1,
+        ),
+    },
+    {
+        "name": "key_failure_returns_0",
+        "description": "a failed private-key add is reported as success",
+        "mutation": lambda code: code.replace(
+            "\t\tprintk(\"Failed to add client key: %d\\n\", ret);\n\t\treturn ret;",
+            "\t\tprintk(\"Failed to add client key: %d\\n\", ret);\n\t\treturn 0;",
+            1,
+        ),
+    },
 ]

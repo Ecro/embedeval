@@ -7,6 +7,185 @@ from embedeval.check_utils import check_no_cross_platform_apis
 from embedeval.check_utils import scoped_contains
 from embedeval.check_utils import find_in_code
 from embedeval.check_utils import function_bodies, strip_string_literals
+from embedeval.check_utils import blank_comments, ordered_in_call_flow
+
+
+# --- state-guard helpers (polarity of the condition that gates a call) ---
+
+_ACTIVE_WORD = re.compile(r"activ|resum|enabl|awake|running|powered", re.IGNORECASE)
+_INACTIVE_WORD = re.compile(r"suspend|gated|sleep|disabl|_off\b|\boff\b", re.IGNORECASE)
+_ERR_VAR = re.compile(r"\b(?:ret|rc|err|error|status|res|result|rret|r)\b")
+
+
+def _blank_noise(code: str) -> str:
+    """Blank comments and string literals, preserving offsets."""
+    code = blank_comments(code)
+    return re.sub(r'"(?:[^"\\\n]|\\.)*"', lambda m: " " * len(m.group(0)), code)
+
+
+def _paren_end(text: str, open_paren: int) -> int:
+    """Index just past the ``)`` matching the ``(`` at ``open_paren``."""
+    depth = 0
+    for i in range(open_paren, len(text)):
+        if text[i] == "(":
+            depth += 1
+        elif text[i] == ")":
+            depth -= 1
+            if depth == 0:
+                return i + 1
+    return len(text)
+
+
+def _stmt_span(text: str, pos: int) -> tuple[int, int]:
+    """(start, end) of the statement/block starting at ``pos`` (after spaces)."""
+    while pos < len(text) and text[pos].isspace():
+        pos += 1
+    if pos < len(text) and text[pos] == "{":
+        depth = 0
+        for i in range(pos, len(text)):
+            if text[i] == "{":
+                depth += 1
+            elif text[i] == "}":
+                depth -= 1
+                if depth == 0:
+                    return pos, i + 1
+        return pos, len(text)
+    end = text.find(";", pos)
+    return pos, (len(text) if end == -1 else end + 1)
+
+
+def _word_meaning(text: str) -> bool | None:
+    """True if ``text`` names the active state, False if suspended, else None."""
+    act = bool(_ACTIVE_WORD.search(text))
+    inact = bool(_INACTIVE_WORD.search(text))
+    if act == inact:
+        return None
+    return act
+
+
+def _cond_means_active(cond: str) -> bool | None:
+    """Whether ``cond`` being true means "device active" (None: undecidable)."""
+    c = cond.strip()
+    if "&&" in c or "||" in c or "?" in c:
+        return None
+    neg = False
+    while True:
+        c = c.strip()
+        if c.startswith("!") and not c.startswith("!="):
+            neg = not neg
+            c = c[1:]
+        elif c.startswith("(") and _paren_end(c, 0) == len(c):
+            c = c[1:-1]
+        else:
+            break
+    m = re.fullmatch(r"(.+?)\s*(==|!=)\s*(.+)", c, re.DOTALL)
+    if not m:
+        meaning = _word_meaning(c)
+    else:
+        lhs, op, rhs = m.group(1).strip(), m.group(2), m.group(3).strip()
+        if op == "!=":
+            neg = not neg
+        const_re = re.compile(r"true|false|\d+[uU]?|[A-Z][A-Z0-9_]*")
+        if const_re.fullmatch(lhs) and not const_re.fullmatch(rhs):
+            lhs, rhs = rhs, lhs
+        if rhs in ("true", "1", "1U", "1u"):
+            meaning = _word_meaning(lhs)
+        elif rhs in ("false", "0", "0U", "0u"):
+            meaning = _word_meaning(lhs)
+            neg = not neg
+        else:
+            meaning = _word_meaning(rhs)
+            if meaning is None:
+                meaning = _word_meaning(lhs) if const_re.fullmatch(rhs) is None else None
+    if meaning is None:
+        return None
+    return meaning != neg
+
+
+def _if_statements(text: str):
+    """Yield (cond, then_start, then_end, else_start, else_end) for each if."""
+    for m in re.finditer(r"\bif\s*\(", text):
+        open_paren = m.end() - 1
+        close = _paren_end(text, open_paren)
+        cond = text[open_paren + 1 : close - 1]
+        t0, t1 = _stmt_span(text, close)
+        rest = re.match(r"\s*else\b", text[t1:])
+        e0 = e1 = -1
+        if rest:
+            e0, e1 = _stmt_span(text, t1 + rest.end())
+        yield cond, t0, t1, e0, e1
+
+
+def _top_level(block: str) -> str:
+    """A then-block with its nested ``{...}`` blocks removed."""
+    if not block.startswith("{"):
+        return block
+    inner = block[1:-1]
+    while True:
+        m = re.search(r"\{[^{}]*\}", inner)
+        if not m:
+            return inner
+        inner = inner[: m.start()] + inner[m.end() :]
+
+
+def _state_cond(cond: str) -> bool:
+    """A condition on tracked device state (not on an error code)."""
+    if _ERR_VAR.search(cond) and _cond_means_active(cond) is None:
+        return False
+    return _cond_means_active(cond) is not None
+
+
+def guard_requires_active(body: str, pos: int) -> bool | None:
+    """Does reaching ``pos`` in ``body`` require the tracked state to be active?
+
+    Looks at the innermost state condition that gates ``pos``: an enclosing
+    ``if`` (then- or else-branch), or an earlier ``if (...) { return; }``
+    early exit. Returns None when no state guard is found or its meaning
+    cannot be told.
+    """
+    best: tuple[int, bool] | None = None
+    for cond, t0, t1, e0, e1 in _if_statements(body):
+        if not _state_cond(cond):
+            continue
+        truth = _cond_means_active(cond)
+        if t0 <= pos < t1:
+            cand = (t0, truth)
+        elif e0 != -1 and e0 <= pos < e1:
+            cand = (e0, not truth)
+        elif t1 <= pos and re.search(r"\b(return|goto|break|continue)\b", _top_level(body[t0:t1])):
+            if e0 != -1 and e0 <= pos:
+                continue
+            cand = (t0, not truth)
+        else:
+            continue
+        if best is None or cand[0] >= best[0]:
+            best = cand
+    return None if best is None else best[1]
+
+
+_RESUME_SITE = re.compile(r"\bpm_device_action_run\s*\(([^;]*?)PM_DEVICE_ACTION_RESUME")
+_SUSPEND_SITE = re.compile(r"\bpm_device_action_run\s*\(([^;]*?)PM_DEVICE_ACTION_SUSPEND")
+
+
+def _with_markers(code: str) -> str:
+    """Rename the calls the ordering checks follow to marker functions.
+
+    ``pm_device_action_run(dev, RESUME/SUSPEND)`` become ``EV_RESUME(...)`` /
+    ``EV_SUSPEND(...)``, the "Using peripheral" print becomes ``EV_USE(...)``
+    and a non-false assignment to ``peripheral_active`` becomes
+    ``EV_SET_ACTIVE()``, so :func:`ordered_in_call_flow` can follow them
+    through helpers.
+    """
+    code = blank_comments(code)
+    code = re.sub(
+        r"\b(?:printk|printf|LOG_INF|LOG_DBG|LOG_WRN|puts)\s*\(\s*\"Using peripheral",
+        'EV_USE("', code,
+    )
+    code = _RESUME_SITE.sub(r"EV_RESUME(\1PM_DEVICE_ACTION_RESUME", code)
+    code = _SUSPEND_SITE.sub(r"EV_SUSPEND(\1PM_DEVICE_ACTION_SUSPEND", code)
+    return re.sub(
+        r"\bperipheral_active\s*=(?!=)\s*(?!\s|false\b|0\b)[^;]+;", "EV_SET_ACTIVE();", code
+    )
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
@@ -69,6 +248,71 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
             passed=guarded_suspend,
             expected="State checked before calling SUSPEND (only suspend an active peripheral)",
             actual="check present" if guarded_suspend else "no guard",
+            check_type="constraint",
+        )
+    )
+
+    # Checks 2c/2d: the guards mean the right thing (req 5/6). A RESUME that
+    # runs only while peripheral_active is true never powers the peripheral
+    # up; the condition is read with its negations, `== false` comparisons
+    # and early returns. Undecidable conditions pass.
+    blanked = _blank_noise(generated_code)
+    inverted: list[str] = []
+    for _name, body in function_bodies(blanked):
+        for site_re, label, want in (
+            (_RESUME_SITE, "RESUME", False),
+            (_SUSPEND_SITE, "SUSPEND", True),
+        ):
+            for call in site_re.finditer(body):
+                needs_active = guard_requires_active(body, call.start())
+                if needs_active is not None and needs_active != want:
+                    inverted.append(f"{label} in {_name}()")
+    details.append(
+        CheckDetail(
+            check_name="state_guard_polarity",
+            passed=not inverted,
+            expected="RESUME only while suspended, SUSPEND only while active",
+            actual="ok" if not inverted else f"guard inverted for {inverted}",
+            check_type="constraint",
+        )
+    )
+
+    # Check 2e: peripheral_active records the resume (req 4): after a
+    # RESUME the flag is set again, otherwise the next use resumes or
+    # suspends on stale state.
+    marked = _with_markers(generated_code)
+    if "peripheral_active" not in generated_code or "EV_RESUME(" not in marked:
+        flag_ok = True
+    else:
+        flag_ok = ordered_in_call_flow(
+            marked, ["EV_RESUME"], ["EV_SET_ACTIVE"], second_anywhere_after=True
+        )
+    details.append(
+        CheckDetail(
+            check_name="active_flag_set_after_resume",
+            passed=flag_ok,
+            expected="peripheral_active set after a successful RESUME",
+            actual="set" if flag_ok else "never set after RESUME",
+            check_type="constraint",
+        )
+    )
+
+    # Check 2f: the work happens between RESUME and SUSPEND (req 3): some
+    # function reaches the "Using peripheral" work before it gates the
+    # peripheral again. Skipped when the work is not printed that way.
+    if "EV_USE(" not in marked or "EV_SUSPEND(" not in marked:
+        used_before_gate = True
+    else:
+        used_before_gate = ordered_in_call_flow(marked, ["EV_USE"], ["EV_SUSPEND"]) and (
+            "EV_RESUME(" not in marked
+            or ordered_in_call_flow(marked, ["EV_RESUME"], ["EV_USE"])
+        )
+    details.append(
+        CheckDetail(
+            check_name="work_between_resume_and_suspend",
+            passed=used_before_gate,
+            expected="RESUME, then the work, then SUSPEND",
+            actual="ok" if used_before_gate else "peripheral gated before it is used",
             check_type="constraint",
         )
     )

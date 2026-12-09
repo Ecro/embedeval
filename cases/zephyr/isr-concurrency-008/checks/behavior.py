@@ -3,11 +3,57 @@
 import re
 
 from embedeval.check_utils import (
+    blank_comments,
     check_no_cross_platform_apis,
     check_no_isr_forbidden,
+    extract_function_body,
     strip_comments,
+    strip_string_literals,
 )
 from embedeval.models import CheckDetail
+
+# Atomic writes that move a ring index (Zephyr, C11 and GCC builtins).
+_ATOMIC_WRITE = re.compile(
+    r"\b(?:atomic_(?:set|inc|dec|add|sub|cas|or|and|xor|clear|ptr_set|ptr_cas)"
+    r"|atomic_store(?:_explicit)?|atomic_fetch_\w+|atomic_compare_exchange_\w+"
+    r"|__atomic_\w+|__sync_\w+)\s*\("
+)
+# A store into a buffer slot: ``buf[i] = x``, ``buf[i].field = x``, memcpy.
+_SLOT_STORE = re.compile(r"\]\s*(?:\.\s*\w+\s*)*=(?!=)|\bmemcpy\s*\(|\bmemmove\s*\(")
+# A load from a buffer slot: ``x = buf[i]`` / ``x = buf[i].field``, memcpy.
+_SLOT_LOAD = re.compile(
+    r"(?<![=!<>])=(?!=)\s*(?:\(\s*\w+\s*\)\s*)?[\w.>\-]+\s*\[|\bmemcpy\s*\(|\bmemmove\s*\("
+)
+
+
+def _first_slot_access(body: str, store: bool) -> int:
+    """Offset of the first store into (``store``) or load from a buffer slot,
+    including through a pointer taken to a slot (``e = &buf[i]; e->x = ..``);
+    -1 when there is none."""
+    patterns = [_SLOT_STORE if store else _SLOT_LOAD]
+    for ptr in set(re.findall(r"\b(\w+)\s*=\s*&\s*[\w.>\-]+\s*\[", body)):
+        p = re.escape(ptr)
+        if store:
+            # ``*p = x`` as a statement, not the ``T *p = &buf[i]`` declaration
+            patterns.append(
+                re.compile(rf"\b{p}\s*->\s*\w+\s*=(?!=)|(?:^|[;{{}}])\s*\*\s*{p}\s*=(?!=)", re.M)
+            )
+        else:
+            patterns.append(re.compile(rf"\b{p}\s*->|(?:[=(,]|\breturn)\s*\*\s*{p}\b"))
+    hits = [m.start() for pat in patterns for m in [pat.search(body)] if m]
+    return min(hits) if hits else -1
+
+
+def slot_access_before_publish(body: str, store: bool) -> bool:
+    """True unless ``body`` touches a buffer slot only after its last atomic
+    index write -- the write that publishes the slot (producer, ``store``) or
+    hands it back (consumer). Bodies with no slot access or no atomic write
+    are not judged."""
+    writes = [m.start() for m in _ATOMIC_WRITE.finditer(body)]
+    first = _first_slot_access(body, store)
+    if not writes or first == -1:
+        return True
+    return first < writes[-1]
 
 
 # Zephyr's portable fence API (zephyr/sys/barrier.h) and the GCC builtin
@@ -188,6 +234,29 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
             passed=barrier_ordered,
             expected="Memory barrier appears BETWEEN data write (buf[...]=) and index advance (atomic_set)",
             actual=actual_barrier_msg,
+            check_type="constraint",
+        )
+    )
+
+    # Check 10: data access ordered before the index update, on both sides.
+    # spsc_push must store the byte before advancing write_idx; spsc_pop must
+    # copy the byte out before advancing read_idx, or the producer may reuse
+    # the slot under it.
+    clean = strip_string_literals(blank_comments(generated_code))
+    order_problems = []
+    for func, store, what in (
+        ("spsc_push", True, "byte stored before write_idx advances"),
+        ("spsc_pop", False, "byte read before read_idx advances"),
+    ):
+        body = extract_function_body(clean, func)
+        if body is not None and not slot_access_before_publish(body, store):
+            order_problems.append(f"{func}: not {what}")
+    details.append(
+        CheckDetail(
+            check_name="slot_access_before_index_advance",
+            passed=not order_problems,
+            expected="push writes buf[] before atomic_set(write_idx); pop reads buf[] before atomic_set(read_idx)",
+            actual="correct order" if not order_problems else "; ".join(order_problems),
             check_type="constraint",
         )
     )

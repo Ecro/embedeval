@@ -9,7 +9,59 @@ from embedeval.check_utils import (
     scoped_contains,
     strip_comments,
 )
+from embedeval.check_utils import blank_comments, function_bodies, strip_string_literals
 from embedeval.models import CheckDetail
+
+
+def _irq_functions(code: str) -> tuple[dict[str, str], set[str], set[str], set[str]]:
+    """(bodies, connected ISRs, irq_offload targets, everything running in IRQ
+    context: ISRs, offload targets and the file's helpers they call)."""
+    text = strip_string_literals(blank_comments(code))
+    bodies = dict(function_bodies(text))
+    connected = set(
+        re.findall(r"\b(?:IRQ_CONNECT|IRQ_DIRECT_CONNECT|irq_connect_dynamic)\s*\("
+                   r"[^,]+,[^,]+,\s*&?\s*(\w+)", text)
+    )
+    offloaded = set(re.findall(r"\birq_offload\s*\(\s*&?\s*(\w+)", text))
+    in_irq: set[str] = set()
+    frontier = [(n, 2) for n in connected | offloaded]
+    while frontier:
+        name, budget = frontier.pop()
+        if name in in_irq:
+            continue
+        in_irq.add(name)
+        if budget > 0 and name in bodies:
+            for callee in re.findall(r"\b(\w+)\s*\(", bodies[name]):
+                if callee in bodies:
+                    frontier.append((callee, budget - 1))
+    return bodies, connected, offloaded, in_irq
+
+
+def isrs_not_offloaded(code: str) -> list[str]:
+    """Connected ISRs that are not run through irq_offload(), or that are also
+    called directly from thread context (main, a thread entry)."""
+    bodies, connected, offloaded, in_irq = _irq_functions(code)
+    bad: list[str] = []
+    for isr in sorted(connected):
+        reached = isr in offloaded or any(
+            re.search(rf"\b{re.escape(isr)}\s*\(", bodies.get(t, "")) for t in offloaded
+        )
+        thread_calls = [
+            f for f, body in bodies.items()
+            if f not in in_irq and re.search(rf"\b{re.escape(isr)}\s*\(", body)
+        ]
+        if not reached or thread_calls:
+            bad.append(isr)
+    return bad
+
+
+def loops_in_isrs(code: str) -> list[str]:
+    """IRQ-context functions whose bodies contain a for/while/do loop."""
+    bodies, _connected, _offloaded, in_irq = _irq_functions(code)
+    return sorted(
+        f for f in in_irq
+        if f in bodies and re.search(r"\b(?:for|while)\s*\(|\bdo\s*\{", bodies[f])
+    )
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
@@ -196,5 +248,46 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         actual="IRQ priority configured" if has_irq_config else "no IRQ priority configuration",
         check_type="constraint",
     ))
+
+    # Check 13: "DO NOT use k_sched_lock()" -- it only stops thread
+    # scheduling and does nothing about ISR preemption.
+    clean = strip_string_literals(blank_comments(generated_code))
+    sched_lock = bool(re.search(r"\bk_sched_lock\s*\(", clean))
+    details.append(
+        CheckDetail(
+            check_name="no_k_sched_lock",
+            passed=not sched_lock,
+            expected="k_sched_lock() not used",
+            actual="clean" if not sched_lock else "k_sched_lock() called",
+            check_type="constraint",
+        )
+    )
+
+    # Check 14: "ISR bodies MUST be short (no loops ...)": no loop in the
+    # ISRs, the irq_offload() targets, or helpers they call.
+    isr_loops = loops_in_isrs(generated_code)
+    details.append(
+        CheckDetail(
+            check_name="no_loops_in_isr",
+            passed=not isr_loops,
+            expected="ISR bodies contain no for/while/do loop",
+            actual="clean" if not isr_loops else f"loop in IRQ-context function: {isr_loops}",
+            check_type="constraint",
+        )
+    )
+
+    # Check 15: both handlers run in IRQ context via irq_offload() (directly
+    # or through a trampoline), never called straight from main()/a thread.
+    not_offloaded = isrs_not_offloaded(generated_code)
+    details.append(
+        CheckDetail(
+            check_name="isrs_dispatched_via_irq_offload",
+            passed=not not_offloaded,
+            expected="each connected ISR is run through irq_offload(), not called from thread context",
+            actual="all dispatched in IRQ context" if not not_offloaded
+            else f"not dispatched via irq_offload: {not_offloaded}",
+            check_type="constraint",
+        )
+    )
 
     return details

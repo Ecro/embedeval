@@ -25,8 +25,7 @@ NEGATIVES = [
         "name": "verify_result_ignored",
         "description": "verify_hash() result is ignored and the image is written anyway",
         "mutation": lambda code: code.replace(_VERIFY_FAIL, ""),
-        "should_fail": ["abort_on_hash_mismatch"],
-        "bug_description": "abort_on_hash_mismatch matches the word 'mismatch' anywhere, so it cannot see this",
+        "must_fail": ["hash_verify_gates_flash_write"],
     },
     {
         "name": "placeholder_expected_hash",
@@ -36,5 +35,42 @@ NEGATIVES = [
         ),
         "mutation": lambda code: code.replace("0xc8, 0xf5, 0xd0, 0x34", "0xde, 0xad, 0xbe, 0xef"),
         "must_fail": ["expected_hash_matches_image"],
+    },
+    # 2026-12 safety-rule hardening: one seeded violation per closed hole.
+    {
+        "name": "compare_16_bytes",
+        "description": 'memcmp only 16 bytes',
+        "mutation": lambda code: code.replace('memcmp(computed, expected, 32)', 'memcmp(computed, expected, 16)', 1),
+        "must_fail": ["hash_compare_full_digest"],
+    },
+    {
+        "name": "inverted_compare",
+        "description": '== 0 treated as mismatch',
+        "mutation": lambda code: code.replace('if (memcmp(computed, expected, 32) != 0) {', 'if (memcmp(computed, expected, 32) == 0) {', 1),
+        "must_fail": ["hash_compare_polarity"],
+    },
+    {
+        "name": "hash_status_ignored",
+        "description": 'compute_hash returns 0 even on PSA failure',
+        "mutation": lambda code: code.replace('\t\tprintk("psa_hash_compute failed: %d\\n", (int)status);\n\t\treturn -EIO;', '\t\tprintk("psa_hash_compute failed: %d\\n", (int)status);', 1),
+        "must_fail": ["psa_hash_failure_propagated"],
+    },
+    {
+        "name": "hash_partial_image",
+        "description": 'hashes only first 1024 bytes',
+        "mutation": lambda code: code.replace('ret = compute_hash(image_buf, IMAGE_SIZE, computed_hash);', 'ret = compute_hash(image_buf, 1024, computed_hash);', 1),
+        "must_fail": ["hash_covers_whole_image"],
+    },
+    {
+        "name": "done_unchecked",
+        "description": 'dfu_target_done result ignored',
+        "mutation": lambda code: code.replace('\tret = dfu_target_done(true);\n\tif (ret < 0) {\n\t\tprintk("dfu_target_done failed: %d\\n", ret);\n\t\treturn ret;\n\t}\n', '\t(void)dfu_target_done(true);\n', 1),
+        "must_fail": ["dfu_results_checked"],
+    },
+    {
+        "name": "init_unchecked",
+        "description": 'dfu_target_init result ignored',
+        "mutation": lambda code: code.replace('\tif (ret < 0) {\n\t\tprintk("dfu_target_init failed: %d\\n", ret);\n\t\treturn ret;\n\t}\n', '', 1),
+        "must_fail": ["dfu_results_checked"],
     },
 ]

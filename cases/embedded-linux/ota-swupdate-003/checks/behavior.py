@@ -148,6 +148,22 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
+    # 8b. ... and the flag is set: ``encrypted = false`` writes the
+    # payload without decrypting it (libconfig booleans are case-insensitive).
+    encrypted_true = [
+        bool(re.search(r"\bencrypted\s*=\s*true\b", e, re.IGNORECASE))
+        for e in entries
+    ]
+    details.append(
+        CheckDetail(
+            check_name="encrypted_true_per_image",
+            passed=bool(encrypted_true) and all(encrypted_true),
+            expected="every images entry has encrypted = true",
+            actual=f"{sum(encrypted_true)}/{len(entries)} entries true",
+            check_type="constraint",
+        )
+    )
+
     # 9. encrypted value is a bool (true / false), not a string.
     # libconfig distinguishes ``encrypted = true`` (bool) from
     # ``encrypted = "true"`` (string) — the latter is a type error.

@@ -1,5 +1,7 @@
 """Behavioral checks for HTTP client with TLS."""
 
+from embedeval.check_utils import ordered_in_call_flow
+from embedeval.check_utils import blank_comments
 from embedeval.models import CheckDetail
 from embedeval.check_utils import check_no_cross_platform_apis
 from embedeval.check_utils import scoped_contains
@@ -59,6 +61,217 @@ def _eval_ms(code: str, expr: str, depth: int = 4) -> int | None:
         return int(eval(expr, {"__builtins__": {}}))  # digits/operators only
     except Exception:
         return None
+
+
+# --- safety rules (seeded-bug audit 2026-12) ---
+# Result-flow helpers: where an API's return value is tested and what the
+# branches that test it do. Comments and string literals are blanked first.
+
+
+def _fl_blank(code: str) -> str:
+    def _b(m: "re.Match[str]") -> str:
+        return re.sub(r"[^\n]", " ", m.group(0))
+
+    code = blank_comments(code)
+    code = re.sub(r'"(?:[^"\\\n]|\\.)*"', _b, code)
+    return re.sub(r"'(?:[^'\\\n]|\\.)+'", _b, code)
+
+def _fl_stmt_start(code: str, pos: int) -> int:
+    return max(code.rfind(ch, 0, pos) for ch in ";{}") + 1
+
+def _fl_close(code: str, open_idx: int, pair: str = "()") -> int:
+    depth = 0
+    for i in range(open_idx, len(code)):
+        if code[i] == pair[0]:
+            depth += 1
+        elif code[i] == pair[1]:
+            depth -= 1
+            if depth == 0:
+                return i
+    return len(code) - 1
+
+def _fl_stmt(code: str, pos: int) -> tuple[int, int]:
+    """Span of the statement starting at ``pos`` (a block, an if, or `...;`)."""
+    i = pos
+    while i < len(code) and code[i].isspace():
+        i += 1
+    if i < len(code) and code[i] == "{":
+        return i, _fl_close(code, i, "{}") + 1
+    m = re.match(r"(?:if|while|for|switch)\s*\(", code[i:])
+    if m:
+        cl = _fl_close(code, i + m.end() - 1)
+        _s, end = _fl_stmt(code, cl + 1)
+        if code[i:i + 2] == "if":
+            el = re.match(r"\s*else\b", code[end:])
+            if el:
+                _s, end = _fl_stmt(code, end + el.end())
+        return i, end
+    end = code.find(";", i)
+    return i, (len(code) if end == -1 else end + 1)
+
+_FL_SIG = re.compile(r"^[A-Za-z_][\w \t\*]*?\b(\w+)\s*\([^;{]*?\)\s*\{", re.MULTILINE | re.DOTALL)
+
+def _fl_functions(b: str) -> list[tuple[str, int, int]]:
+    out = []
+    for m in _FL_SIG.finditer(b):
+        if m.group(1) in ("if", "while", "for", "switch"):
+            continue
+        ob = m.end() - 1
+        out.append((m.group(1), ob, _fl_close(b, ob, "{}")))
+    return out
+
+def _fl_enclosing(funcs: list[tuple[str, int, int]], pos: int) -> tuple[str, int, int] | None:
+    for f in funcs:
+        if f[1] < pos <= f[2]:
+            return f
+    return None
+
+def _fl_sites(b: str, name: str) -> list[int]:
+    sites = []
+    for m in re.finditer(rf"\b{re.escape(name)}\s*\(", b):
+        prev = re.search(r"(\w+|\S)\s*$", b[: m.start()])
+        tok = prev.group(1) if prev else ""
+        if tok == "*" or (re.fullmatch(r"\w+", tok) and tok not in ("return", "else", "do", "case")):
+            continue  # definition / prototype
+        sites.append(m.start())
+    return sites
+
+def _fl_cond(b: str, pos: int) -> dict | None:
+    """If ``pos`` sits inside an if/while/switch condition, describe it."""
+    st = _fl_stmt_start(b, pos)
+    heads = list(re.finditer(r"\b(if|while|switch)\s*\(", b[st:pos]))
+    if not heads:
+        return None
+    op = st + heads[-1].end() - 1
+    cl = _fl_close(b, op)
+    if cl < pos:
+        return None
+    t0, t1 = _fl_stmt(b, cl + 1)
+    rec = {"kind": heads[-1].group(1), "cond": b[op:cl + 1], "then": (t0, t1), "else": None}
+    el = re.match(r"\s*else\b", b[t1:]) if rec["kind"] == "if" else None
+    if el:
+        rec["else"] = _fl_stmt(b, t1 + el.end())
+    return rec
+
+def _fl_uses(code: str, func: str) -> list[tuple[int, list]]:
+    """Per call site of ``func``: how its result is used.
+
+    Each use is ('cond', record) or ('return', enclosing-function-name).
+    """
+    b = _fl_blank(code)
+    funcs = _fl_functions(b)
+    result = []
+    for site in _fl_sites(b, func):
+        uses: list = []
+        enc = _fl_enclosing(funcs, site)
+        fn_end = enc[2] if enc else len(b)
+        rec = _fl_cond(b, site)
+        lead = b[_fl_stmt_start(b, site):site]
+        if rec:
+            uses.append(("cond", rec))
+        if not rec and re.search(r"\breturn\s*(?:\(\s*\w+\s*\)\s*)?$", lead):
+            uses.append(("return", enc[0] if enc else None))
+        else:
+            # `x = f()` (also inside a condition: `while ((n = recv()) > 0)`)
+            a = re.search(r"\b(\w+)\s*=\s*(?:\(\s*[\w\s\*]+\)\s*)?$", lead)
+            if a:
+                var = a.group(1)
+                start = b.find(";", site)
+                for occ in re.finditer(rf"\b{re.escape(var)}\b", b[:fn_end]):
+                    if occ.start() <= start:
+                        continue
+                    if re.match(r"\s*=[^=]", b[occ.end():]):
+                        break  # reassigned before any test
+                    r2 = _fl_cond(b, occ.start())
+                    if r2:
+                        uses.append(("cond", r2))
+                        continue
+                    if re.search(r"\breturn\b", b[_fl_stmt_start(b, occ.start()):occ.start()]):
+                        uses.append(("return", enc[0] if enc else None))
+                        break
+        result.append((site, uses))
+    return result
+
+def _fl_site_checked(code: str, uses: list, depth: int) -> bool:
+    for kind, info in uses:
+        if kind == "cond":
+            return True
+        if kind == "return":
+            if not info or info == "main" or not _fl_sites(_fl_blank(code), info):
+                return True  # main / callback: the caller is the runtime
+            if depth > 0 and _fl_checked(code, info, depth - 1):
+                return True
+    return False
+
+def _fl_checked(code: str, func: str, depth: int = 2) -> bool:
+    """Some call of ``func`` has its result tested (or propagated to a test)."""
+    return any(_fl_site_checked(code, u, depth) for _s, u in _fl_uses(code, func))
+
+def _fl_released_after(
+    code: str, func: str, closers: tuple, depth: int = 2, arg: str | None = None
+) -> bool:
+    """After the (last) call of ``func``, the normal path reaches a closer.
+
+    Closer calls inside the branches that test ``func``'s result are error
+    paths and do not count; a closer in a caller after the helper returns does.
+    """
+    b = _fl_blank(code)
+    funcs = _fl_functions(b)
+    uses = _fl_uses(code, func)
+    if not uses:
+        return False
+    site, su = uses[-1]
+    fn = _fl_enclosing(funcs, site)
+    end = fn[2] if fn else len(b)
+    excluded = []
+    for kind, info in su:
+        if kind == "cond":
+            for span in (info["then"], info["else"]):
+                if span and re.search(r"\b(?:return|goto|exit|_exit|break)\b", b[span[0]:span[1]]):
+                    excluded.append(span)
+    tail = (rf"\s*{re.escape(arg)}\b" if arg else "")
+    for c in closers:
+        for m in re.finditer(rf"\b{re.escape(c)}\s*\({tail}", b[:end]):
+            if m.start() > site and not any(s <= m.start() < e for s, e in excluded):
+                return True
+    if fn and depth > 0 and fn[0] != "main":
+        return _fl_released_after(code, fn[0], closers, depth - 1, arg)
+    return False
+
+
+_CLOSERS = ("zsock_close", "close")
+_OWNERS = ("zsock_socket", "socket")
+
+
+def _api(code: str, *names: str) -> str:
+    """First of the equivalent API spellings that the code calls."""
+    b = _fl_blank(code)
+    for n in names:
+        if _fl_sites(b, n):
+            return n
+    return names[0]
+
+
+def _tls_opts_before_connect(code: str) -> bool:
+    """Both TLS socket options are set before zsock_connect()."""
+    b = _fl_blank(code)
+    funcs = _fl_functions(b)
+    conn = _fl_sites(b, "zsock_connect") or _fl_sites(b, "connect")
+    if not conn:
+        return False
+    opts = []
+    for name in ("zsock_setsockopt", "setsockopt"):
+        for s in _fl_sites(b, name):
+            args = b[s: _fl_close(b, b.index("(", s))]
+            opts += [(o, s) for o in ("TLS_SEC_TAG_LIST", "TLS_HOSTNAME") if o in args]
+    if {o for o, _s in opts} != {"TLS_SEC_TAG_LIST", "TLS_HOSTNAME"}:
+        return False
+    fn = _fl_enclosing(funcs, conn[0])
+    if fn and all(_fl_enclosing(funcs, s) == fn for _o, s in opts):
+        return all(s < conn[0] for _o, s in opts)
+    return ordered_in_call_flow(
+        code, ["zsock_setsockopt", "setsockopt"], ["zsock_connect", "connect"]
+    )
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
@@ -172,5 +385,28 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         actual="clean" if not cross_plat else f"found: {[a for a, _ in cross_plat]}",
         check_type="constraint",
     ))
+
+    # --- safety rules (seeded-bug audit 2026-12) ---
+    def _add(name: str, ok: bool, expected: str) -> None:
+        details.append(
+            CheckDetail(
+                check_name=name,
+                passed=ok,
+                expected=expected,
+                actual="ok" if ok else "violated",
+                check_type="constraint",
+            )
+        )
+
+    conn_fn = _api(generated_code, "zsock_connect", "connect")
+    _add("credential_add_result_checked", _fl_checked(generated_code, "tls_credential_add"),
+         "tls_credential_add() result tested")
+    _add("connect_result_checked", _fl_checked(generated_code, conn_fn),
+         "zsock_connect() result tested before the request")
+    _add("tls_options_before_connect", _tls_opts_before_connect(generated_code),
+         "TLS_SEC_TAG_LIST and TLS_HOSTNAME set before zsock_connect()")
+    _add("socket_closed_after_request",
+         _fl_released_after(generated_code, "http_client_req", _CLOSERS),
+         "socket closed after http_client_req() on the normal path")
 
     return details

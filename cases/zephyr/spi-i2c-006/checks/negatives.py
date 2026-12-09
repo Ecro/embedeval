@@ -41,4 +41,28 @@ NEGATIVES = [
         "mutation": lambda code: code.replace("\treturn -ETIMEDOUT;", "\treturn -EIO;"),
         "must_fail": ["returns_etimedout_on_deadline"],
     },
+    {
+        "name": "read_failure_returns_zero",
+        "description": "main() prints the timed-out read but returns 0",
+        "mutation": lambda code: code.replace(
+            "(clock stretching timeout)\\n\", ret);\n\t\treturn ret;",
+            "(clock stretching timeout)\\n\", ret);\n\t\treturn 0;",
+        ),
+        "must_fail": ["read_failure_returned_from_main"],
+    },
+    {
+        "name": "deadline_returns_zero",
+        "description": "the read helper returns 0 (success) when the deadline passes",
+        "mutation": lambda code: code.replace("\treturn -ETIMEDOUT;", "\treturn 0;"),
+        "must_fail": ["returns_etimedout_on_deadline"],
+    },
+    {
+        "name": "single_attempt",
+        "description": "the read is attempted once; a failed read is never retried",
+        "mutation": lambda code: code.replace(
+            "while (!sys_timepoint_expired(deadline)) {",
+            "if (!sys_timepoint_expired(deadline)) {",
+        ),
+        "must_fail": ["retry_loop_bounded_by_deadline"],
+    },
 ]

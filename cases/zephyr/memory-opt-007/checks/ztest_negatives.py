@@ -37,4 +37,11 @@ NEGATIVES = [
             "\tfree_head = free_next[idx];\n", ""
         ),
     },
+    {
+        "name": "free_bounds_off_by_one",
+        "description": "pool_free accepts &pool[POOL_SIZE] (one past the end)",
+        "mutation": lambda code: code.replace(
+            "obj >= &pool[POOL_SIZE]", "obj > &pool[POOL_SIZE]"
+        ),
+    },
 ]

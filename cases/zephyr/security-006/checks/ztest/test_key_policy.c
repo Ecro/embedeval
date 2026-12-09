@@ -44,4 +44,33 @@ ZTEST(security_006, test_policy)
 	psa_destroy_key(id);
 }
 
+/* An import that PSA refuses must be reported as an error, not as a key id.
+ * Fill every volatile key slot with the test's own keys so the next import
+ * fails (PSA_ERROR_INSUFFICIENT_MEMORY), then call the submission. */
+#define MAX_FILL 1024
+static psa_key_id_t fill[MAX_FILL];
+
+ZTEST(security_006, test_import_failure_reported)
+{
+	psa_key_attributes_t attr = PSA_KEY_ATTRIBUTES_INIT;
+	psa_key_id_t id = PSA_KEY_ID_NULL;
+	int n = 0;
+	int ret;
+
+	psa_set_key_type(&attr, PSA_KEY_TYPE_AES);
+	psa_set_key_bits(&attr, 128);
+	psa_set_key_algorithm(&attr, PSA_ALG_CBC_NO_PADDING);
+	psa_set_key_usage_flags(&attr, PSA_KEY_USAGE_ENCRYPT);
+	while (n < MAX_FILL && psa_import_key(&attr, k, sizeof(k), &fill[n]) == PSA_SUCCESS) {
+		n++;
+	}
+	zassert_true(n < MAX_FILL, "key store never filled up");
+
+	ret = import_protected_aes_key(k, &id);
+	for (int i = 0; i < n; i++) {
+		psa_destroy_key(fill[i]);
+	}
+	zassert_true(ret < 0, "failed psa_import_key() reported as success (%d)", ret);
+}
+
 ZTEST_SUITE(security_006, NULL, setup, NULL, NULL, NULL);

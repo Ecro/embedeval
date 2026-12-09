@@ -25,6 +25,53 @@ from embedeval.check_utils import (
 from embedeval.models import CheckDetail
 
 
+_DEFER_APIS = (
+    "schedule_work",
+    "queue_work",
+    "queue_work_on",
+    "schedule_delayed_work",
+    "queue_delayed_work",
+    "mod_delayed_work",
+    "schedule_work_on",
+)
+_TRACE_RE = re.compile(
+    r"\b(?:pr_(?:info|debug|notice|warn|err)(?:_ratelimited|_once)?|printk(?:_ratelimited)?|"
+    r"dev_(?:info|dbg|notice|warn|err)(?:_ratelimited)?|net_(?:info|dbg|warn)_ratelimited)\s*\("
+)
+
+
+def _register_error_propagated(init_body: str) -> bool:
+    """The netfilter registration result is checked and a failure returned.
+
+    Accepts ``return nf_register_net_hook(...)``, or ``<var> = nf_register...``
+    followed (later in init) by ``return <var>``, ``return -E...`` or a
+    ``goto`` cleanup label. A failure that only prints and falls through to
+    ``return 0`` fails.
+    """
+    if re.search(r"\breturn\s+nf_register_net_hooks?\s*\(", init_body):
+        return True
+    m = re.search(r"\b(\w+)\s*=\s*nf_register_net_hooks?\s*\(", init_body)
+    if not m:
+        # Result tested inline: if (nf_register_net_hook(...)) { return -E...; }
+        m2 = re.search(r"\bif\s*\(\s*[^;{]*nf_register_net_hooks?\s*\(", init_body)
+        if not m2:
+            return False
+        tail = init_body[m2.end():]
+        return bool(re.search(r"\breturn\s+-\s*E\w+|\bgoto\s+\w+", tail))
+    var = m.group(1)
+    tail = init_body[m.end():]
+    return bool(
+        re.search(rf"\breturn\s+\(?\s*{re.escape(var)}\b", tail)
+        or re.search(r"\breturn\s+-\s*E\w+", tail)
+        or re.search(r"\bgoto\s+\w+", tail)
+    )
+
+
+def _pos(body: str, pattern: str) -> int:
+    m = re.search(pattern, body)
+    return m.start() if m else -1
+
+
 def _find_hook_body(code: str) -> str:
     """Locate the netfilter hook callback body.
 
@@ -249,6 +296,70 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
             passed=exit_cancels_work,
             expected="exit calls cancel_work_sync / flush_work after unregister",
             actual="present" if exit_cancels_work else "missing",
+            check_type="constraint",
+        )
+    )
+
+    # 14. Hook defers tracing to the worker: it submits the work item and
+    # does no pr_info / printk / dev_* tracing itself (prompt: "All heavy
+    # work — dev_info / pr_info tracing — moves out into a worker").
+    hook_defers = any(has_api_call(hook_body, a) for a in _DEFER_APIS)
+    hook_traces = bool(_TRACE_RE.search(hook_body))
+    details.append(
+        CheckDetail(
+            check_name="hook_defers_tracing_to_worker",
+            passed=bool(hook_body) and hook_defers and not hook_traces,
+            expected="hook schedules the worker and does no printk/pr_*/dev_* itself",
+            actual=(
+                "ok"
+                if hook_body and hook_defers and not hook_traces
+                else f"schedules work={hook_defers}, traces in hook={hook_traces}"
+            ),
+            check_type="constraint",
+        )
+    )
+
+    # 15. INIT_WORK happens before the hook is registered (a packet can
+    # schedule the work item the moment the hook is live). A statically
+    # initialised work item (DECLARE_WORK) has nothing to order.
+    init_code = strip_comments(init_body)
+    exit_code = strip_comments(exit_body)
+    iw = _pos(init_code, r"\bINIT_WORK\s*\(")
+    reg = _pos(init_code, r"\bnf_register_net_hooks?\s*\(")
+    init_order_ok = iw < 0 or reg < 0 or iw < reg
+    details.append(
+        CheckDetail(
+            check_name="work_initialised_before_hook_registration",
+            passed=init_order_ok,
+            expected="INIT_WORK before nf_register_net_hook in init",
+            actual="ok" if init_order_ok else "hook registered before its work item is initialised",
+            check_type="constraint",
+        )
+    )
+
+    # 16. Registration failure is returned, not swallowed.
+    reg_err_ok = _register_error_propagated(init_code)
+    details.append(
+        CheckDetail(
+            check_name="register_failure_returned",
+            passed=reg_err_ok,
+            expected="nf_register_net_hook() result checked and a failure returned",
+            actual="ok" if reg_err_ok else "registration error ignored",
+            check_type="constraint",
+        )
+    )
+
+    # 17. Exit unregisters the hook BEFORE cancelling the work (otherwise a
+    # packet can re-queue the work after the cancel).
+    unreg = _pos(exit_code, r"\bnf_unregister_net_hooks?\s*\(")
+    canc = _pos(exit_code, r"\b(?:cancel_work_sync|flush_work|flush_scheduled_work)\s*\(")
+    exit_order_ok = unreg < 0 or canc < 0 or unreg < canc
+    details.append(
+        CheckDetail(
+            check_name="unregister_before_cancel_work",
+            passed=exit_order_ok,
+            expected="nf_unregister_net_hook before cancel_work_sync/flush_work in exit",
+            actual="ok" if exit_order_ok else "work cancelled while the hook can still re-queue it",
             check_type="constraint",
         )
     )

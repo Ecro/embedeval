@@ -4,6 +4,63 @@ from embedeval.models import CheckDetail
 from embedeval.check_utils import check_no_cross_platform_apis
 from embedeval.check_utils import scoped_contains
 from embedeval.check_utils import find_in_code
+from embedeval.check_utils import api_called_repeatedly, blank_comments, strip_string_literals
+
+import re
+
+_READY = ["gpio_is_ready_dt", "device_is_ready"]
+
+
+def _stmt_after(text: str, pos: int) -> str:
+    """The statement at ``pos``: a ``{...}`` block or up to the next ``;``."""
+    while pos < len(text) and text[pos].isspace():
+        pos += 1
+    if pos < len(text) and text[pos] == "{":
+        depth = 0
+        for i in range(pos, len(text)):
+            depth += {"{": 1, "}": -1}.get(text[i], 0)
+            if depth == 0:
+                return text[pos:i + 1]
+        return text[pos:]
+    end = text.find(";", pos)
+    return text[pos:] if end == -1 else text[pos:end + 1]
+
+
+def not_ready_branches(code: str, apis: list[str]) -> list[str]:
+    """Bodies of the ``if`` statements that test a readiness call for failure
+    (``if (!gpio_is_ready_dt(..))``, ``if (gpio_is_ready_dt(..) == false)``)."""
+    text = strip_string_literals(blank_comments(code))
+    names = "|".join(map(re.escape, apis))
+    out: list[str] = []
+    for m in re.finditer(r"\bif\s*\(", text):
+        depth, close = 0, -1
+        for i in range(m.end() - 1, len(text)):
+            depth += {"(": 1, ")": -1}.get(text[i], 0)
+            if depth == 0:
+                close = i + 1
+                break
+        if close == -1:
+            continue
+        cond = text[m.end():close - 1]
+        if re.search(rf"!\s*\(?\s*(?:{names})\s*\(", cond) or re.search(
+            rf"\b(?:{names})\s*\([^;]*?\)\s*==\s*(?:false|0)\b", cond
+        ):
+            out.append(_stmt_after(text, close))
+    return out
+
+
+def failure_returns_error(branch: str, code: str = "") -> bool:
+    """The branch reports failure: returns a negative value (literal, errno or
+    a ``#define``d negative constant), stores one for a later return
+    (``ret = -ENODEV; break;``), or jumps to an error label."""
+    if re.search(r"\breturn\s*\(?\s*-\s*\w", branch):
+        return True
+    for name in re.findall(r"\breturn\s+\(?\s*([A-Za-z_]\w*)", branch):
+        if re.search(rf"#define\s+{name}\s+\(?\s*-\s*\w", code):
+            return True
+    if re.search(r"\b\w+\s*=\s*\(?\s*-\s*\w", branch):
+        return True
+    return bool(re.search(r"\bgoto\s+\w+\s*;", branch))
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
@@ -47,6 +104,36 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
             passed=has_ready_check,
             expected="gpio_is_ready_dt() or device_is_ready() called for each LED",
             actual="present" if has_ready_check else "missing",
+            check_type="constraint",
+        )
+    )
+
+    # Check 2b: "Verify every LED device is ready": a readiness call that can
+    # run once per LED -- in a loop, several call sites, or a helper called
+    # repeatedly. A single check of leds[0] covers one LED.
+    every_led = any(api_called_repeatedly(generated_code, api) for api in _READY)
+    details.append(
+        CheckDetail(
+            check_name="every_led_ready_checked",
+            passed=every_led,
+            expected="gpio_is_ready_dt() checked for every LED (loop or one call per LED)",
+            actual="present" if every_led else "only one readiness check for four LEDs",
+            check_type="constraint",
+        )
+    )
+
+    # Check 2c: "return -1 if any fails": every not-ready branch reports an
+    # error (negative return, or a negative status returned later).
+    branches = not_ready_branches(generated_code, _READY)
+    fails_closed = bool(branches) and all(
+        failure_returns_error(b, generated_code) for b in branches
+    )
+    details.append(
+        CheckDetail(
+            check_name="not_ready_returns_error",
+            passed=fails_closed,
+            expected="main() returns -1 (an error) when an LED device is not ready",
+            actual="error returned" if fails_closed else "not-ready path does not return an error",
             check_type="constraint",
         )
     )

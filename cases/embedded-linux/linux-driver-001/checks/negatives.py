@@ -88,4 +88,40 @@ NEGATIVES = [
         "should_fail": ["error_path_returns"],
         "bug_description": "Error detected and logged but execution continues — resources used in undefined state",
     },
+    # --- Safety-rule holes closed 2026-12-09 ---
+    {
+        "name": "write_unbounded",
+        "description": "write copies count bytes with no bound on the 256-byte buffer",
+        "mutation": lambda code: code.replace(
+            "int bytes_to_write = min((int)count, BUF_SIZE - 1);",
+            "int bytes_to_write = (int)count;",
+        ),
+        "must_fail": ["write_length_bounded"],
+    },
+    {
+        "name": "read_past_data",
+        "description": "read ignores buf_len and copies count bytes (over-read / info leak)",
+        "mutation": lambda code: code.replace(
+            "bytes_to_read = min((int)count, buf_len - (int)*offset);",
+            "bytes_to_read = (int)count;",
+        ),
+        "must_fail": ["read_length_bounded"],
+    },
+    {
+        "name": "exit_wrong_order",
+        "description": "chrdev region and cdev released before device/class are destroyed",
+        "mutation": lambda code: code.replace(
+            "\tdevice_destroy(dev_class, dev_num);\n\tclass_destroy(dev_class);\n"
+            "\tcdev_del(&my_cdev);\n\tunregister_chrdev_region(dev_num, 1);",
+            "\tunregister_chrdev_region(dev_num, 1);\n\tcdev_del(&my_cdev);\n"
+            "\tclass_destroy(dev_class);\n\tdevice_destroy(dev_class, dev_num);",
+        ),
+        "must_fail": ["exit_cleanup_reverse_order"],
+    },
+    {
+        "name": "exit_no_class_destroy",
+        "description": "class_destroy missing in module exit",
+        "mutation": lambda code: code.replace("\tclass_destroy(dev_class);\n", "", 1),
+        "must_fail": ["exit_releases_all_resources"],
+    },
 ]

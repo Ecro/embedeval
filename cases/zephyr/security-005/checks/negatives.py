@@ -15,4 +15,25 @@ NEGATIVES = [
         ),
         "must_fail": ["uid_not_zero"],
     },
+    {
+        "name": "init_result_ignored",
+        "description": "psa_crypto_init() status ignored; the program carries on with an unusable PSA core",
+        "mutation": lambda code: code.replace(
+            "\tstatus = psa_crypto_init();\n\tif (status != PSA_SUCCESS) {\n"
+            "\t\tprintk(\"PSA crypto init failed: %d\\n\", status);\n\t\treturn -1;\n\t}",
+            "\tstatus = psa_crypto_init();\n\t(void)status;",
+        ),
+        "must_fail": ["psa_init_result_checked"],
+    },
+    {
+        "name": "length_not_verified",
+        "description": "main() never compares the retrieved length with the original",
+        "mutation": lambda code: code.replace(
+            "\tif (actual_length != sizeof(secret)) {\n"
+            "\t\tprintk(\"PS FAILED: length mismatch %zu != %zu\\n\",\n"
+            "\t\t       actual_length, sizeof(secret));\n\t\treturn -1;\n\t}\n\n",
+            "",
+        ),
+        "must_fail": ["retrieved_length_verified"],
+    },
 ]

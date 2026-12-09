@@ -188,4 +188,34 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
+    # --- Safety rules closed 2026-12-09 ---
+    clean_s = strip_comments(generated_code)
+
+    # Per-device state is device-managed (or explicitly freed): a plain
+    # kzalloc() with no kfree() leaks on every unbind and probe failure.
+    plain = re.search(r"\bk(?:z|m|c)alloc\s*\(", clean_s)
+    state_ok = not plain or bool(re.search(r"\bkfree\s*\(", clean_s))
+    details.append(CheckDetail(
+        check_name="state_alloc_released",
+        passed=state_ok,
+        expected="devm_kzalloc() for per-device state (or kzalloc paired with kfree)",
+        actual="managed/freed" if state_ok else "plain kzalloc() never freed",
+        check_type="constraint",
+    ))
+
+    # Every ERR_PTR-returning mapping/regmap call is guarded with IS_ERR.
+    unguarded = [
+        api for api in ("devm_platform_ioremap_resource", "devm_ioremap_resource",
+                        "devm_platform_get_and_ioremap_resource", "devm_regmap_init_mmio",
+                        "devm_regmap_init_mmio_clk")
+        if has_api_call(clean_s, api) and not has_is_err_guard(clean_s, api)
+    ]
+    details.append(CheckDetail(
+        check_name="err_ptr_returns_guarded_with_is_err",
+        passed=not unguarded,
+        expected="IS_ERR() on devm_platform_ioremap_resource / devm_regmap_init_mmio results",
+        actual="guarded" if not unguarded else f"no IS_ERR guard for {unguarded}",
+        check_type="constraint",
+    ))
+
     return details

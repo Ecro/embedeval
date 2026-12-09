@@ -7,6 +7,8 @@ from embedeval.check_utils import check_no_cross_platform_apis
 from embedeval.check_utils import scoped_contains
 from embedeval.check_utils import find_in_code
 from embedeval.check_utils import strip_comments
+from embedeval.check_utils import blank_comments
+from embedeval.check_utils import function_bodies
 
 # HAL I2C master/mem calls whose 2nd argument is DevAddress.
 _HAL_I2C_ADDR_CALL = re.compile(
@@ -70,6 +72,101 @@ def _i2c_dev_addresses(code: str) -> list[int | None]:
     return values
 
 
+# --- call-result helper (shared shape across the STM32 cases) -------------
+_DECL_TOKENS_OK = {"return", "else", "do", "case"}
+
+
+def _rc_sites(body: str, api: str) -> list[int]:
+    out = []
+    for m in re.finditer(rf"\b{re.escape(api)}\s*\(", body):
+        prev = re.search(r"(\w+|\S)$", body[: m.start()].rstrip())
+        tok = prev.group(1) if prev else ""
+        if tok == "*" or (re.fullmatch(r"\w+", tok) and tok not in _DECL_TOKENS_OK):
+            continue  # a declaration, not a call
+        out.append(m.start())
+    return out
+
+
+def _rc_stmt_prefix(body: str, pos: int) -> str:
+    """Text of the statement that contains ``pos``, up to ``pos``."""
+    i, depth = pos, 0
+    while i > 0:
+        ch = body[i - 1]
+        if ch == ")":
+            depth += 1
+        elif ch == "(" and depth:
+            depth -= 1
+        elif ch in ";{}" and depth == 0:
+            break
+        i -= 1
+    return body[i:pos]
+
+
+def _rc_var_use(rest: str, var: str) -> str | None:
+    """How ``var`` is first used decisively in ``rest``."""
+    for m in re.finditer(rf"(?<![\w.>]){re.escape(var)}\b(?!\s*\()", rest):
+        if re.match(r"\s*=(?!=)", rest[m.end():]):
+            return None  # overwritten before anything looked at it
+        pre = _rc_stmt_prefix(rest, m.start())
+        if re.search(r"\b(?:if|while|switch)\s*\(", pre) or re.match(r"\s*\?", rest[m.end():]):
+            return "checked"
+        if re.search(r"\breturn\b", pre):
+            return "returned"
+    return None
+
+
+def _call_result_checked(code: str, api: str, depth: int = 2) -> bool | None:
+    """True when every call of ``api`` has its result tested; None if never called.
+
+    Accepted: the call in an if/while/switch condition (``if ((s = api(...))
+    != HAL_OK)`` too), its result stored with ``=``/``|=`` in a variable a
+    later condition or ``?:`` reads before overwriting it, the call passed
+    straight into another function or macro (``CHECK(api(...))``), and
+    ``return api(...)`` / ``return var`` from a helper whose own result is
+    checked (followed ``depth`` helpers up).
+    """
+    blanked = blank_comments(code)
+    blanked = re.sub(
+        r'"(?:[^"\\\n]|\\.)*"', lambda m: re.sub(r"[^\n]", " ", m.group(0)), blanked
+    )
+    found = False
+    for fname, body in function_bodies(blanked):
+        for pos in _rc_sites(body, api):
+            found = True
+            pre = _rc_stmt_prefix(body, pos)
+            end = body.find(";", pos)
+            rest = body[end + 1:] if end != -1 else ""
+            verdict = None
+            assign = re.search(
+                r"([A-Za-z_]\w*(?:(?:\.|->)\w+|\[[^\]]*\])*)\s*(\|=|=)\s*(?:\([\w\s\*]+\)\s*)?$",
+                pre,
+            )
+            if re.search(r"\b(?:if|while|switch)\s*\(", pre):
+                verdict = "checked"
+            elif re.search(r"\breturn\b", pre):
+                verdict = "returned"
+            elif assign:
+                verdict = _rc_var_use(rest, assign.group(1))
+            elif re.search(r"\b\w+\s*\([^()]*$", pre) and not re.search(r"\(\s*void\s*\)\s*$", pre):
+                verdict = "checked"
+            if verdict == "returned":
+                verdict = (
+                    "checked"
+                    if fname != "main" and depth > 0 and _call_result_checked(code, fname, depth - 1)
+                    else None
+                )
+            if verdict != "checked":
+                return False
+    return True if found else None
+
+
+_I2C_XFER = [
+    f"HAL_I2C_{op}{mode}"
+    for op in ("Mem_Read", "Mem_Write", "Master_Transmit", "Master_Receive")
+    for mode in ("", "_IT", "_DMA")
+]
+
+
 def run_checks(generated_code: str) -> list[CheckDetail]:
     """Validate STM32 HAL I2C behavioral properties and domain invariants."""
     details: list[CheckDetail] = []
@@ -125,6 +222,36 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
             passed=has_error_check,
             expected="HAL_I2C_Mem_Read return value checked",
             actual="present" if has_error_check else "missing",
+            check_type="constraint",
+        )
+    )
+
+    # Check 4b: the device-ready probe's result decides whether to read
+    # (prompt: check if the device is responding before reading). Calling
+    # HAL_I2C_IsDeviceReady and discarding its status checks nothing.
+    ready_checked = _call_result_checked(generated_code, "HAL_I2C_IsDeviceReady") is True
+    details.append(
+        CheckDetail(
+            check_name="device_ready_result_checked",
+            passed=ready_checked,
+            expected="HAL_I2C_IsDeviceReady status tested",
+            actual="tested" if ready_checked else "status discarded or never probed",
+            check_type="constraint",
+        )
+    )
+
+    # Check 4c: every I2C transfer's status is tested (prompt: handle
+    # communication errors), however the test is spelled.
+    xfer_results = [_call_result_checked(generated_code, api) for api in _I2C_XFER]
+    xfers_checked = any(v is True for v in xfer_results) and not any(
+        v is False for v in xfer_results
+    )
+    details.append(
+        CheckDetail(
+            check_name="i2c_transfer_status_checked",
+            passed=xfers_checked,
+            expected="the HAL status of every I2C read/write is tested",
+            actual="all tested" if xfers_checked else "a transfer's status is never tested",
             check_type="constraint",
         )
     )

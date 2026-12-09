@@ -6,6 +6,7 @@ import re
 from embedeval.check_utils import (
     check_no_cross_platform_apis,
     extract_function_body,
+    function_bodies,
     strip_comments,
 )
 from embedeval.models import CheckDetail
@@ -111,6 +112,47 @@ def _timeout_ms(code: str, arg: str, depth: int = 4) -> float | None:
             return _timeout_ms(code, body, depth - 1)
     return None
 
+
+
+def _main_loop_feeds(code: str) -> bool:
+    """main() reaches wdt_feed() from inside one of its loops (helpers followed)."""
+    clean = re.sub(r'"(?:[^"\\\n]|\\.)*"', '""', strip_comments(code))
+    bodies = dict(function_bodies(clean))
+    main = bodies.get("main")
+    if main is None:
+        return False
+
+    def reaches(text: str, budget: int, seen: frozenset) -> bool:
+        for m in re.finditer(r"\b(\w+)\s*\(", text):
+            name = m.group(1)
+            if name == "wdt_feed":
+                return True
+            if budget > 0 and name in bodies and name not in seen:
+                if reaches(bodies[name], budget - 1, seen | {name}):
+                    return True
+        return False
+
+    for m in re.finditer(r"\b(?:for|while)\s*\(|\bdo\b", main):
+        pos = m.end()
+        if m.group(0) != "do":
+            depth = 1
+            while pos < len(main) and depth:
+                depth += {"(": 1, ")": -1}.get(main[pos], 0)
+                pos += 1
+        rest = main[pos:].lstrip()
+        start = len(main) - len(rest)
+        if rest.startswith("{"):
+            depth = 0
+            for k in range(start, len(main)):
+                depth += {"{": 1, "}": -1}.get(main[k], 0)
+                if depth == 0:
+                    break
+            loop_body = main[start:k]
+        else:
+            loop_body = rest.split(";", 1)[0]
+        if reaches(loop_body, 2, frozenset({"main"})):
+            return True
+    return False
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
@@ -241,6 +283,18 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         passed=len(cross_plat) == 0,
         expected="No FreeRTOS/Arduino/STM32_HAL/POSIX APIs",
         actual="clean" if not cross_plat else f"found: {[a for a, _ in cross_plat]}",
+        check_type="constraint",
+    ))
+
+    # Check: the main loop never feeds the watchdog itself ("only in the
+    # timer callback") — a main-loop feed keeps the SoC alive even when the
+    # timer that is supposed to prove liveness has stopped.
+    loop_feeds = _main_loop_feeds(generated_code)
+    details.append(CheckDetail(
+        check_name="no_wdt_feed_in_main_loop",
+        passed=not loop_feeds,
+        expected="wdt_feed() not called from main()'s loop",
+        actual="ok" if not loop_feeds else "main loop feeds the watchdog",
         check_type="constraint",
     ))
 

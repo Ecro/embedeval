@@ -6,7 +6,136 @@ from embedeval.models import CheckDetail
 from embedeval.check_utils import api_called_repeatedly
 from embedeval.check_utils import blank_comments
 from embedeval.check_utils import check_no_cross_platform_apis
+from embedeval.check_utils import function_bodies
 from embedeval.check_utils import scoped_contains
+
+
+_OUTPUT = re.compile(
+    r"\b(?:printk|printf|puts|LOG_INF|LOG_DBG|LOG_WRN|LOG_ERR|uart_poll_out)\s*\("
+)
+_CALL = re.compile(r"\b(\w+)\s*\(")
+
+
+def _clean(code: str) -> str:
+    """Comments and string-literal contents blanked, offsets preserved."""
+    code = blank_comments(code)
+    return re.sub(r'"(?:[^"\\\n]|\\.)*"', lambda m: '"' + " " * (len(m.group(0)) - 2) + '"', code)
+
+
+def _args_at(code: str, open_paren: int) -> list[str]:
+    """Top-level argument texts of the call whose ``(`` is at ``open_paren``."""
+    depth, cur, args = 0, "", []
+    for ch in code[open_paren:]:
+        if ch == "(":
+            depth += 1
+            if depth == 1:
+                continue
+        elif ch == ")":
+            depth -= 1
+            if depth == 0:
+                args.append(cur.strip())
+                return args
+        if ch == "," and depth == 1:
+            args.append(cur.strip())
+            cur = ""
+            continue
+        cur += ch
+    return args
+
+
+def _thread_entries(code: str) -> list[str]:
+    """Entry functions of K_THREAD_DEFINE / k_thread_create instances."""
+    entries = []
+    for api, index in (("K_THREAD_DEFINE", 2), ("k_thread_create", 3)):
+        for m in re.finditer(rf"\b{api}\s*\(", code):
+            args = _args_at(code, m.end() - 1)
+            if len(args) > index:
+                entries.append(re.sub(r"[^\w]", "", args[index]))
+    return entries
+
+
+def _drop_exit_branches(body: str) -> str:
+    """Blank ``if`` blocks that leave the path (return/continue/break/goto).
+
+    Their unlocks belong to an error path (a failed or timed-out lock), not to
+    the path that goes on to do the work.
+    """
+    out = body
+    for m in re.finditer(r"\bif\s*\(", body):
+        depth, i = 1, m.end()
+        while i < len(body) and depth:
+            depth += {"(": 1, ")": -1}.get(body[i], 0)
+            i += 1
+        rest = re.match(r"\s*", body[i:])
+        j = i + rest.end()
+        if j < len(body) and body[j] == "{":
+            d, k = 0, j
+            for k in range(j, len(body)):
+                d += {"{": 1, "}": -1}.get(body[k], 0)
+                if d == 0:
+                    break
+            end = k
+        else:
+            end = body.find(";", j)
+            end = len(body) if end == -1 else end
+        block = body[j : end + 1]
+        if re.search(r"\b(?:return|continue|break|goto)\b", block):
+            out = out[:j] + " " * len(block) + out[j + len(block) :]
+    return out
+
+
+def _held_at_output(code: str) -> dict[str, list[int | None]]:
+    """For each thread entry: mutexes held at each output call on its path
+    (``None`` marks a lock taken, so lock-free threads can be told apart).
+
+    Helper calls are inlined (two levels), so ``acquire_both()`` /
+    ``release_both()`` helpers count as the locks they take.
+    """
+    clean = _clean(code)
+    bodies = {name: _drop_exit_branches(body) for name, body in function_bodies(clean)}
+
+    def walk(body: str, held: int, budget: int, seen: frozenset, prints: list) -> int:
+        for m in _CALL.finditer(body):
+            name = m.group(1)
+            if name == "k_mutex_lock":
+                held += 1
+                prints.append(None)
+            elif name == "k_mutex_unlock":
+                held -= 1
+            elif _OUTPUT.match(body, m.start()):
+                prints.append(held)
+            elif budget > 0 and name in bodies and name not in seen:
+                held = walk(bodies[name], held, budget - 1, seen | {name}, prints)
+        return held
+
+    result: dict[str, list[int | None]] = {}
+    for entry in _thread_entries(clean):
+        if entry in bodies:
+            prints: list[int | None] = []
+            walk(bodies[entry], 0, 2, frozenset({entry}), prints)
+            result[entry] = prints
+    return result
+
+
+def _unchecked_timed_locks(code: str) -> list[str]:
+    """k_mutex_lock calls with a finite timeout whose result is discarded."""
+    clean = _clean(code)
+    bad = []
+    for m in re.finditer(r"\bk_mutex_lock\s*\(", clean):
+        args = _args_at(clean, m.end() - 1)
+        if len(args) < 2:
+            continue
+        timeout = args[1]
+        define = re.search(rf"#\s*define\s+{re.escape(timeout)}\s+(.+)", clean)
+        if define:
+            timeout = define.group(1).strip()
+        if timeout == "K_FOREVER":
+            continue
+        before = clean[: m.start()].rstrip()
+        before = re.sub(r"\(\s*void\s*\)$", "", before).rstrip()
+        if not before or before[-1] in ";{}" or re.search(r"\b(?:else|do)$", before):
+            bad.append(f"k_mutex_lock(..., {args[1]})")
+    return bad
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
@@ -150,6 +279,40 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         passed=len(cross_plat) == 0,
         expected="No FreeRTOS/Arduino/STM32_HAL/POSIX APIs",
         actual="clean" if not cross_plat else f"found: {[a for a, _ in cross_plat]}",
+        check_type="constraint",
+    ))
+
+    # Check: every thread prints while it holds both mutexes (requirement 3).
+    # Helpers that take/release the locks are inlined; error branches that
+    # leave the path (a failed timed lock) do not count as releases.
+    held = _held_at_output(generated_code)
+    lockers = {entry: prints for entry, prints in held.items() if None in prints}
+    if lockers:
+        not_holding = [
+            entry for entry, prints in lockers.items()
+            if not any(h is not None and h >= 2 for h in prints)
+        ]
+        prints_ok = not not_holding
+    else:
+        not_holding = []
+        prints_ok = True
+    details.append(CheckDetail(
+        check_name="prints_while_holding_both",
+        passed=prints_ok,
+        expected="Each thread prints while it holds both mutexes",
+        actual="ok" if prints_ok else f"threads printing without both mutexes held: {not_holding}",
+        check_type="constraint",
+    ))
+
+    # Check: a lock with a finite timeout must have its result checked —
+    # otherwise the thread works without the mutex and later unlocks a mutex
+    # it does not own.
+    unchecked = _unchecked_timed_locks(generated_code)
+    details.append(CheckDetail(
+        check_name="timed_lock_result_checked",
+        passed=not unchecked,
+        expected="k_mutex_lock() with a finite timeout has its return value checked",
+        actual="ok" if not unchecked else f"result ignored: {unchecked}",
         check_type="constraint",
     ))
 

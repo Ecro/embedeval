@@ -4,6 +4,7 @@ import re
 
 from embedeval.check_utils import check_no_cross_platform_apis
 from embedeval.models import CheckDetail
+from embedeval.check_utils import blank_comments
 from embedeval.check_utils import scoped_contains
 from embedeval.check_utils import find_in_code
 from embedeval.check_utils import strip_comments
@@ -119,13 +120,10 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
-    # Check 7: Error handling for bt_enable (scoped: check within 200 chars after bt_enable)
-    bt_enable_pos = find_in_code(generated_code, "bt_enable")
-    if bt_enable_pos != -1:
-        window = generated_code[bt_enable_pos:bt_enable_pos + 200]
-        has_err_check = bool(re.search(r'if\s*\(\s*(?:err|ret|rc)\b', window))
-    else:
-        has_err_check = False
+    # Check 7: bt_enable() return value tested
+    # The result itself must be tested: a window after the call also matched
+    # the next call's `if (err)` when bt_enable() was called bare.
+    has_err_check = _result_checked(generated_code, "bt_enable")
     details.append(
         CheckDetail(
             check_name="bt_enable_error_check",
@@ -187,3 +185,66 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     )
 
     return details
+
+
+def _blank_noise(code: str) -> str:
+    """Blank comments and string-literal contents, keeping every offset."""
+    code = blank_comments(code)
+    return re.sub(
+        r'"(?:[^"\\\n]|\\.)*"', lambda m: re.sub(r"[^\n]", " ", m.group(0)), code
+    )
+
+
+def _in_test(prefix: str) -> bool:
+    """True when the statement text before a call puts it in a test.
+
+    Inside the parentheses of if/while/switch, after ``return``, or as an
+    operand of ``?:``/``&&``/``||``/assert.
+    """
+    if re.search(r"\breturn\b|\?|&&|\|\||\b(?:__ASSERT\w*|assert)\s*\(", prefix):
+        return True
+    for kw in re.finditer(r"\b(?:if|while|switch)\s*\(", prefix):
+        tail = prefix[kw.end() - 1 :]
+        if tail.count("(") > tail.count(")"):
+            return True
+    return False
+
+
+def _stmt_prefix(src: str, pos: int) -> str:
+    """Text of the current statement before ``pos``."""
+    start = max(src.rfind(";", 0, pos), src.rfind("{", 0, pos), src.rfind("}", 0, pos))
+    return src[start + 1 : pos]
+
+
+def _result_checked(code: str, api: str) -> bool:
+    """True when every call of ``api`` has its return value tested or returned.
+
+    Accepts ``if (api(...))``, ``if ((err = api(...)) < 0)``, ``return api(...)``
+    and ``x = api(...);`` whose next read of ``x`` is a test (if/while/switch/
+    return/?:/assert). A bare call, a ``(void)`` cast, or a result variable that
+    is overwritten before being tested is unchecked.
+    """
+    src = _blank_noise(code)
+    sites = list(re.finditer(rf"\b{re.escape(api)}\s*\(", src))
+    if not sites:
+        return False
+    for site in sites:
+        prefix = _stmt_prefix(src, site.start())
+        if _in_test(prefix):
+            continue
+        assign = re.search(r"(\w+)\s*=\s*(?:\(\s*\w+\s*\)\s*)?$", prefix)
+        if not assign:
+            return False
+        var = assign.group(1)
+        end = src.find(";", site.end())
+        if end == -1:
+            return False
+        use = re.search(rf"\b{re.escape(var)}\b", src[end:])
+        if not use:
+            return False
+        upos = end + use.start()
+        if re.match(rf"{re.escape(var)}\s*=(?!=)", src[upos:]):
+            return False
+        if not _in_test(_stmt_prefix(src, upos)):
+            return False
+    return True

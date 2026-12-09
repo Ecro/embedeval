@@ -48,4 +48,12 @@ NEGATIVES = [
             "ret = fs_mkfs(FS_LITTLEFS, (uintptr_t)FIXED_PARTITION_ID(scratch_partition),",
         ),
     },
+    {
+        "name": "no_close",
+        "description": "the test file is never closed, so its data never reaches flash",
+        "mutation": lambda code: code.replace(
+            "\tfs_close(&file);\n\tprintk(\"Test file written OK\\n\");",
+            "\tprintk(\"Test file written OK\\n\");",
+        ),
+    },
 ]

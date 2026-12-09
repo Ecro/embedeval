@@ -184,4 +184,24 @@ NEGATIVES = [
         "must_fail": ["ping_method_registered"],
         "factor_id": "F6.2",
     },
+    {
+        "name": 'reply_return_value_dropped',
+        "description": 'Safety rule (seeded-bug audit 2026-12): reply errors swallowed; callback always returns 0',
+        "mutation": lambda code: code.replace(
+            '\treturn sd_bus_reply_method_return(m, "s", reply);',
+            '\tsd_bus_reply_method_return(m, "s", reply);\n\treturn 0;',
+            1,
+        ),
+        "must_fail": ['reply_result_returned'],
+    },
+    {
+        "name": 'no_slot_unref',
+        "description": 'Safety rule (seeded-bug audit 2026-12): vtable slot never released',
+        "mutation": lambda code: code.replace(
+            '\tslot = sd_bus_slot_unref(slot);\n',
+            '',
+            1,
+        ),
+        "must_fail": ['object_slot_released'],
+    },
 ]

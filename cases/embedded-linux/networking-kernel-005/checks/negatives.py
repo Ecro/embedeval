@@ -243,4 +243,15 @@ NEGATIVES = [
         "must_fail": ["no_cross_platform_apis"],
         "factor_id": "F2.1",
     },
+    # --- Safety-rule holes closed 2026-12-09 ---
+    {
+        "name": "register_failure_not_returned",
+        "description": "Registration failure is checked and printed, but init returns 0",
+        "mutation": lambda code: code.replace(
+            'pr_err("embedeval netdev: register failed: %d\\n", ret);\n\t\treturn ret;',
+            'pr_err("embedeval netdev: register failed: %d\\n", ret);',
+            1,
+        ),
+        "must_fail": ["register_failure_returned"],
+    },
 ]

@@ -227,4 +227,13 @@ NEGATIVES = [
         "must_fail": ["no_cross_platform_apis"],
         "factor_id": "F2.1",
     },
+    # --- Safety-rule holes closed 2026-12-09 ---
+    {
+        "name": "enqueue_original_skb",
+        "description": "Queues the caller-owned skb instead of the clone (double free; clone leaks)",
+        "mutation": lambda code: code.replace(
+            "skb_queue_tail(&skb_q, clone);", "skb_queue_tail(&skb_q, skb);", 1
+        ),
+        "must_fail": ["queues_private_copy_not_original"],
+    },
 ]

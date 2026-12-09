@@ -22,4 +22,14 @@ NEGATIVES = [
         ),
         "must_fail": ["k_fifo_get_not_in_isr"],
     },
+    {
+        "name": "reserved_not_first",
+        "description": "payload placed before the reserved word; k_fifo_put overwrites the value",
+        "mutation": lambda code: code.replace(
+            "\tvoid *fifo_reserved;\n\tuint32_t value;\n",
+            "\tuint32_t value;\n\tvoid *fifo_reserved;\n",
+            1,
+        ),
+        "must_fail": ["fifo_reserved_field"],
+    },
 ]

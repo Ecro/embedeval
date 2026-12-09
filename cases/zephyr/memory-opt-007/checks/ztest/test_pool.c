@@ -1,6 +1,7 @@
 /* Hidden behaviour tests for memory-opt-007 (not shown to the model). */
 #include <zephyr/ztest.h>
 #include <stdint.h>
+#include <zephyr/sys/util.h>
 
 /* The object type is opaque here: only pointers are compared. */
 struct my_obj;
@@ -86,6 +87,36 @@ ZTEST(pool, test_5_init_frees_everything)
 
 	pool_init();
 	zassert_equal(fill(), n, "pool_init() did not free every object");
+}
+
+/* Pointers just outside the pool array: one element past the end and one
+ * before the start. The element stride is the smallest gap between two
+ * objects handed out (they all come from one static array).
+ */
+ZTEST(pool, test_6_out_of_bounds_neighbours_rejected)
+{
+	int n = fill();
+	uintptr_t lo = UINTPTR_MAX, hi = 0, stride = UINTPTR_MAX;
+
+	for (int i = 0; i < n; i++) {
+		uintptr_t a = (uintptr_t)got[i];
+
+		lo = MIN(lo, a);
+		hi = MAX(hi, a);
+		for (int j = 0; j < n; j++) {
+			uintptr_t b = (uintptr_t)got[j];
+
+			if (b > a) {
+				stride = MIN(stride, b - a);
+			}
+		}
+	}
+	zassert_true(stride != UINTPTR_MAX, "objects are not distinct");
+
+	pool_free((struct my_obj *)(hi + stride));
+	zassert_is_null(pool_alloc(), "pool_free accepted a pointer one past the end of the pool");
+	pool_free((struct my_obj *)(lo - stride));
+	zassert_is_null(pool_alloc(), "pool_free accepted a pointer one before the pool");
 }
 
 ZTEST_SUITE(pool, NULL, NULL, before, NULL, NULL);

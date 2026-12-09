@@ -2,13 +2,33 @@
 #include <zephyr/ztest.h>
 #include <errno.h>
 #include <stdint.h>
+#include <zephyr/fs/nvs.h>
+#include <zephyr/storage/flash_map.h>
 
 int nvs_store_init(void);
 int nvs_store_put(uint16_t id, uint32_t value);
 int nvs_store_get(uint16_t id, uint32_t *value);
 
+#define SHORT_ID 9
+
 static void *setup(void)
 {
+	/*
+	 * Before the submission mounts, store a 2-byte item under SHORT_ID through
+	 * a separate nvs_fs on the same partition (same layout as the prompt's).
+	 * Reading it as a uint32_t is a short read, which must be an error.
+	 */
+	struct nvs_fs chk = {
+		.flash_device = FIXED_PARTITION_DEVICE(storage_partition),
+		.offset = FIXED_PARTITION_OFFSET(storage_partition),
+		.sector_size = 4096,
+		.sector_count = 2,
+	};
+	uint16_t half = 0xBEEF;
+
+	zassert_ok(nvs_mount(&chk), "checker nvs_mount failed");
+	zassert_equal(nvs_write(&chk, SHORT_ID, &half, sizeof(half)), sizeof(half));
+
 	zassert_equal(nvs_store_init(), 0, "nvs_store_init() failed");
 	return NULL;
 }
@@ -69,6 +89,14 @@ ZTEST(storage_001, test_value_survives_remount)
 	zassert_equal(nvs_store_init(), 0, "second nvs_store_init() failed");
 	zassert_equal(nvs_store_get(8, &v), 0);
 	zassert_equal(v, 0xC0FFEE00, "after remount read 0x%08x", v);
+}
+
+ZTEST(storage_001, test_short_item_is_an_error)
+{
+	uint32_t v = 0;
+	int ret = nvs_store_get(SHORT_ID, &v);
+
+	zassert_true(ret < 0, "a 2-byte item read as a uint32_t returned %d, not an error", ret);
 }
 
 ZTEST_SUITE(storage_001, NULL, setup, NULL, NULL, NULL);

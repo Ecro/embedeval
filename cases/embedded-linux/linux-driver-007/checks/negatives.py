@@ -125,4 +125,25 @@ NEGATIVES = [
         "must_fail": ["no_cross_platform_apis"],
         "factor_id": "F5.1",
     },
+    # --- Safety-rule holes closed 2026-12-09 ---
+    {
+        "name": "free_with_recomputed_handle",
+        "description": "passes virt_to_phys(virt) instead of the stored dma_handle to dma_free_coherent",
+        "mutation": lambda code: code.replace(
+            "dev->virt_addr,\n\t\t\t\t  dev->dma_handle);", "dev->virt_addr,\n\t\t\t\t  virt_to_phys(dev->virt_addr));", 1
+        ),
+        "must_fail": ["dma_free_uses_stored_handle"],
+    },
+    {
+        "name": "no_set_drvdata",
+        "description": "drvdata never attached; remove() sees NULL and leaks the buffer",
+        "mutation": lambda code: code.replace("\tdev_set_drvdata(&pdev->dev, dev);\n", "", 1),
+        "must_fail": ["drvdata_attached_before_use"],
+    },
+    {
+        "name": "no_unregister_in_exit",
+        "description": "module_exit does not unregister the platform driver",
+        "mutation": lambda code: code.replace("\tplatform_driver_unregister(&dmabuf_driver);\n", "", 1),
+        "must_fail": ["exit_unregisters_driver"],
+    },
 ]

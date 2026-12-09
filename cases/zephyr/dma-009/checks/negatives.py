@@ -75,4 +75,59 @@ NEGATIVES = [
         ),
         "must_fail": ["dma_config_after_stop"],
     },
+    # --- Safety rules (2026-12-09 hardening) ---
+    {
+        "name": "no_timeout",
+        "description": "the retry loop waits forever, so the timeout/abort path can never run",
+        "mutation": lambda code: code.replace(
+            "ret = k_sem_take(&dma_done_sem, K_MSEC(TIMEOUT_MS));\n\t\tif (ret == -EAGAIN) {",
+            "ret = k_sem_take(&dma_done_sem, K_FOREVER);\n\t\tif (ret == -EAGAIN) {",
+            1,
+        ),
+        "must_fail": ["completion_wait_bounded"],
+    },
+    {
+        "name": "no_reconfig_on_retry",
+        "description": "dma_config only on the first attempt; retries start the stale config",
+        "mutation": lambda code: code.replace(
+            "\t\tret = dma_config(dma_dev, DMA_CHANNEL, &dma_cfg);\n\t\tif (ret < 0) {\n"
+            "\t\t\tprintk(\"DMA config failed",
+            "\t\tret = (attempt == 0) ? dma_config(dma_dev, DMA_CHANNEL, &dma_cfg) : 0;\n"
+            "\t\tif (ret < 0) {\n\t\t\tprintk(\"DMA config failed",
+            1,
+        ),
+        "must_fail": ["reconfigured_every_retry"],
+    },
+    {
+        "name": "no_sem_reset",
+        "description": "semaphore not reset before restart; a late callback from the aborted transfer satisfies the retry",
+        "mutation": lambda code: code.replace(
+            "\t\t/* Reset semaphore and start transfer */\n\t\tk_sem_reset(&dma_done_sem);\n",
+            "\t\t/* Start transfer */\n",
+            1,
+        ),
+        "must_fail": ["completion_signal_cleared_per_retry"],
+    },
+    {
+        "name": "no_retry",
+        "description": "the timeout path returns instead of retrying",
+        "mutation": lambda code: code.replace(
+            "\t\t\t/* Reconfigure: dma_config will be called at top of next iteration */\n"
+            "\t\t\tcontinue;",
+            "\t\t\treturn -ETIMEDOUT;",
+            1,
+        ),
+        "must_fail": ["retry_after_abort"],
+    },
+    {
+        "name": "failed_counted_as_completion",
+        "description": "callback error status never tested in the retry loop; errored transfers count as completions",
+        "mutation": lambda code: code.replace(
+            '\t\tif (dma_callback_status != 0) {\n\t\t\tprintk("DMA callback error: %d\\n", '
+            'dma_callback_status);\n\t\t\tcontinue;\n\t\t}\n',
+            "",
+            1,
+        ),
+        "must_fail": ["callback_error_not_counted_as_completion"],
+    },
 ]

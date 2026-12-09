@@ -55,4 +55,14 @@ NEGATIVES = [
         "should_fail": ["timer_period_less_than_wdt_timeout"],
         "bug_description": "Period 2999ms with 3000ms timeout — technically < but 1ms margin is unsafe for real-time",
     },
+    {
+        "name": "feed_in_main_loop_too",
+        "description": "the main loop also feeds the watchdog, so a dead timer goes unnoticed",
+        "mutation": lambda code: code.replace(
+            '\t\tprintk("System heartbeat\\n");\n',
+            '\t\tprintk("System heartbeat\\n");\n\t\twdt_feed(wdt, wdt_channel_id);\n',
+            1,
+        ),
+        "must_fail": ["no_wdt_feed_in_main_loop"],
+    },
 ]

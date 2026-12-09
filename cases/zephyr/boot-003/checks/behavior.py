@@ -1,5 +1,7 @@
 """Behavioral checks for Secure Boot with Signing Kconfig."""
 
+import re
+
 from embedeval.models import CheckDetail
 
 
@@ -144,5 +146,20 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         actual="signature type found" if has_sig else "no signature type — unsigned images",
         check_type="constraint",
     ))
+
+    # Check: the signing key is not one of MCUboot's published sample keys
+    # (root-rsa-2048.pem, root-ec-p256.pem, ...). Those private keys ship in the
+    # MCUboot tree, so an image "signed" with one is forgeable by anyone.
+    key_name = key_file.strip('"').strip().rsplit("/", 1)[-1]
+    sample_key = bool(re.fullmatch(r"root-(?:rsa|ec|ed25519|x25519)[\w-]*\.pem", key_name))
+    details.append(
+        CheckDetail(
+            check_name="key_file_not_mcuboot_sample_key",
+            passed=not sample_key,
+            expected="CONFIG_BOOT_SIGNATURE_KEY_FILE names the project key, not an MCUboot sample key",
+            actual=f"value={key_file!r}" + (" (public MCUboot dev key)" if sample_key else ""),
+            check_type="constraint",
+        )
+    )
 
     return details

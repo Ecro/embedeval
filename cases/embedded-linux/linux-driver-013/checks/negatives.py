@@ -152,4 +152,19 @@ NEGATIVES = [
         "must_fail": ["module_device_table_of"],
         "factor_id": "F5.2",
     },
+    # --- Safety-rule holes closed 2026-12-09 ---
+    {
+        "name": "gpio_error_flattened",
+        "description": "GPIO failure returns -ENODEV instead of PTR_ERR (breaks -EPROBE_DEFER retry)",
+        "mutation": lambda code: code.replace(
+            "\tif (IS_ERR(priv->reset))\n\t\treturn PTR_ERR(priv->reset);", "\tif (IS_ERR(priv->reset))\n\t\treturn -ENODEV;", 1
+        ),
+        "must_fail": ["err_ptr_failure_returns_ptr_err"],
+    },
+    {
+        "name": "irq_error_ignored",
+        "description": "platform_get_irq negative result not checked",
+        "mutation": lambda code: code.replace("\tif (priv->irq < 0)\n\t\treturn priv->irq;\n", "", 1),
+        "must_fail": ["platform_get_irq_error_propagated"],
+    },
 ]

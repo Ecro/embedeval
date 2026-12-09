@@ -175,5 +175,13 @@ NEGATIVES = [
         "must_fail": ["no_cross_platform_apis"],
         "factor_id": "F2.1",
     },
+    # --- Safety-rule hole closed 2026-12-09 ---
+    {
+        "name": "thread_returns_none",
+        "description": "slow handler returns IRQ_NONE (line flagged spurious and disabled)",
+        "mutation": lambda code: code.replace(
+            "ktime_to_ns(b->last_press));\n\treturn IRQ_HANDLED;", "ktime_to_ns(b->last_press));\n\treturn IRQ_NONE;", 1
+        ),
+        "must_fail": ["thread_handler_returns_irq_handled"],
+    },
 ]
-

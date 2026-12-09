@@ -27,4 +27,15 @@ NEGATIVES = [
         "mutation": lambda code: code.replace("\t\treturn ret;\n", "\t\tfailed = 1;\n"),
         "must_fail": ["error_path_returns_early"],
     },
+    {
+        "name": "ok_regardless",
+        "description": "main() ignores load_tls_credentials()'s result and reports success",
+        "mutation": lambda code: code.replace(
+            "\tif (load_tls_credentials() != 0) {\n\t\tprintk(\"TLS CREDS FAILED\\n\");\n"
+            "\t\treturn -1;\n\t}\n",
+            "\t(void)load_tls_credentials();\n",
+            1,
+        ),
+        "must_fail": ["main_checks_load_result"],
+    },
 ]

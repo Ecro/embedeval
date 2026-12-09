@@ -3,6 +3,7 @@
 import re
 
 from embedeval.check_utils import (
+    _blank_code_noise,
     check_no_cross_platform_apis,
     extract_function_body,
     extract_module_exit_body,
@@ -202,5 +203,35 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
             check_type="constraint",
         )
     )
+
+    # --- Safety rules closed 2026-12-09 ---
+    clean_k = _blank_code_noise(generated_code)
+    km = re.search(r"\bkthread_(?:run|create)\w*\s*\(\s*&?\s*(\w+)\s*,", clean_k)
+    thread_body = (extract_function_body(clean_k, km.group(1)) if km else None) or ""
+    interruptible = bool(re.search(
+        r"\b(?:msleep_interruptible|schedule_timeout_interruptible|wait_event_interruptible\w*"
+        r"|wait_event_freezable\w*|wait_for_completion_interruptible\w*)\s*\(", thread_body
+    ) or re.search(r"TASK_INTERRUPTIBLE[\s\S]*?\bschedule_timeout\s*\(", thread_body))
+    uninterruptible = bool(re.search(
+        r"\b(?:msleep|ssleep|schedule_timeout_uninterruptible|schedule_timeout_idle)\s*\(", thread_body
+    ))
+    details.append(CheckDetail(
+        check_name="thread_sleep_is_interruptible",
+        passed=interruptible and not uninterruptible,
+        expected="poll loop sleeps with an interruptible variant (msleep_interruptible, ...)",
+        actual=f"interruptible={interruptible}, uninterruptible={uninterruptible}",
+        check_type="constraint",
+    ))
+
+    drv_ok = not re.search(r"\b(?:platform|dev)_get_drvdata\s*\(", clean_k) or bool(
+        re.search(r"\b(?:platform|dev)_set_drvdata\s*\(", clean_k)
+    )
+    details.append(CheckDetail(
+        check_name="drvdata_attached_before_use",
+        passed=drv_ok,
+        expected="probe attaches state with platform_set_drvdata before remove reads it",
+        actual="attached" if drv_ok else "remove reads drvdata that probe never set (NULL kthread_stop)",
+        check_type="constraint",
+    ))
 
     return details

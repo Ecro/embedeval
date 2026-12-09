@@ -30,4 +30,46 @@ NEGATIVES = [
         ),
         "must_fail": ["reload_in_callback"],
     },
+    # --- Safety rules (2026-12-09 hardening) ---
+    {
+        "name": "no_ready_check",
+        "description": "device_is_ready() check removed; the DMA is used unchecked",
+        "mutation": lambda code: code.replace(
+            '\tif (!device_is_ready(dma_dev_ptr)) {\n\t\tprintk("DMA device not ready\\n");\n'
+            '\t\treturn -ENODEV;\n\t}\n\n',
+            "",
+            1,
+        ),
+        "must_fail": ["device_ready_before_use"],
+    },
+    {
+        "name": "active_not_tracked",
+        "description": "the active-buffer index is never updated, so every reload targets the same buffer",
+        "mutation": lambda code: code.replace("\tcurrent_buf = next;\n", "", 1),
+        "must_fail": ["callback_tracks_active_buffer"],
+    },
+    {
+        "name": "reload_same_buffer",
+        "description": "reload re-targets the buffer that just completed instead of the next one",
+        "mutation": lambda code: code.replace(
+            "(uint32_t)ping_pong[next],", "(uint32_t)ping_pong[current_buf],", 1
+        ),
+        "must_fail": ["reload_targets_next_buffer"],
+    },
+    {
+        "name": "no_signal",
+        "description": "the callback no longer signals the main thread",
+        "mutation": lambda code: code.replace(
+            "\tcurrent_buf = next;\n\tk_sem_give(&dma_sem);\n", "\tcurrent_buf = next;\n", 1
+        ),
+        "must_fail": ["callback_signals_main_thread"],
+    },
+    {
+        "name": "no_final_stop",
+        "description": "final dma_stop removed; the circular DMA keeps running (stop only on timeout)",
+        "mutation": lambda code: code.replace(
+            '\tdma_stop(dma_dev_ptr, DMA_CHANNEL);\n\tprintk("Circular', '\tprintk("Circular', 1
+        ),
+        "must_fail": ["dma_stopped_after_transfers"],
+    },
 ]

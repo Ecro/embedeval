@@ -69,4 +69,18 @@ ZTEST(security_003, test_not_a_simple_pattern)
 	zassert_true(steps < 8, "%d of 62 byte-to-byte steps repeat: not random", steps);
 }
 
+ZTEST(security_003, test_rng_failure_is_reported)
+{
+	uint8_t buf[32];
+	int rc;
+
+	/* With the PSA core shut down psa_generate_random() fails
+	 * (PSA_ERROR_BAD_STATE); fill_random() must report it, not return 0
+	 * over a buffer that was never filled. */
+	mbedtls_psa_crypto_free();
+	rc = fill_random(buf, sizeof(buf));
+	zassert_equal(psa_crypto_init(), PSA_SUCCESS, "could not re-initialise PSA");
+	zassert_true(rc < 0, "fill_random() returned %d when psa_generate_random() failed", rc);
+}
+
 ZTEST_SUITE(security_003, NULL, setup, NULL, NULL, NULL);

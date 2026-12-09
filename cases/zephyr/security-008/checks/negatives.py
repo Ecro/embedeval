@@ -37,4 +37,47 @@ NEGATIVES = [
         "mutation": _goto_cleanup_without_abort,
         "must_fail": ["mac_abort_in_error_paths"],
     },
+    {
+        "name": "init_unchecked",
+        "description": "psa_crypto_init() status ignored",
+        "mutation": lambda code: code.replace(
+            "\tstatus = psa_crypto_init();\n\tif (status != PSA_SUCCESS) {\n"
+            "\t\tprintk(\"psa_crypto_init failed: %d\\n\", status);\n\t\treturn -1;\n\t}",
+            "\tstatus = psa_crypto_init();\n\t(void)status;",
+            1,
+        ),
+        "must_fail": ["psa_results_checked"],
+    },
+    {
+        "name": "update_unchecked",
+        "description": "psa_mac_update() failure ignored; finish runs on a failed operation",
+        "mutation": lambda code: code.replace(
+            "\tstatus = psa_mac_update(&operation, msg, msg_len);\n\tif (status != PSA_SUCCESS) {\n"
+            "\t\tprintk(\"psa_mac_update failed: %d\\n\", status);\n\t\tpsa_mac_abort(&operation);\n"
+            "\t\tpsa_destroy_key(key_id);\n\t\treturn -1;\n\t}",
+            "\t(void)psa_mac_update(&operation, msg, msg_len);",
+            1,
+        ),
+        "must_fail": ["psa_results_checked"],
+    },
+    {
+        "name": "no_abort_on_update_error",
+        "description": "the update error path destroys the key but never aborts the operation",
+        "mutation": lambda code: code.replace(
+            "\t\tprintk(\"psa_mac_update failed: %d\\n\", status);\n\t\tpsa_mac_abort(&operation);\n",
+            "\t\tprintk(\"psa_mac_update failed: %d\\n\", status);\n",
+            1,
+        ),
+        "must_fail": ["mac_abort_in_error_paths"],
+    },
+    {
+        "name": "no_destroy_on_setup_error",
+        "description": "the setup error path returns without destroying the key",
+        "mutation": lambda code: code.replace(
+            "\t\tprintk(\"psa_mac_sign_setup failed: %d\\n\", status);\n\t\tpsa_destroy_key(key_id);\n",
+            "\t\tprintk(\"psa_mac_sign_setup failed: %d\\n\", status);\n",
+            1,
+        ),
+        "must_fail": ["error_path_key_destroyed"],
+    },
 ]

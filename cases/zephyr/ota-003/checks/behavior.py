@@ -10,6 +10,99 @@ from embedeval.check_utils import blank_comments
 
 import re
 
+# ---- shared flow helpers (local copy; keep in sync across cases) ----
+def _blank(code: str) -> str:
+    """Comments and string-literal contents blanked, offsets preserved."""
+    code = blank_comments(code)
+    return re.sub(r'"(?:[^"\\\n]|\\.)*"', lambda m: re.sub(r"[^\n]", " ", m.group(0)), code)
+
+
+def _match_close(code: str, pos: int, open_ch: str, close_ch: str) -> int:
+    depth = 0
+    for i in range(pos, len(code)):
+        if code[i] == open_ch:
+            depth += 1
+        elif code[i] == close_ch:
+            depth -= 1
+            if depth == 0:
+                return i
+    return len(code)
+
+
+def _stmt_span(code: str, start: int) -> tuple[int, int]:
+    """Span of the statement starting at ``start`` (a block or up to ';')."""
+    m = re.compile(r"\s*").match(code, start)
+    s = m.end() if m else start
+    if s < len(code) and code[s] == "{":
+        return s, _match_close(code, s, "{", "}") + 1
+    m = re.match(r"(?:if|while|for)\s*\(", code[s:])
+    if m:
+        close = _match_close(code, s + m.end() - 1, "(", ")")
+        _, end = _stmt_span(code, close + 1)
+        e = re.match(r"\s*else\b", code[end:])
+        if e:
+            _, end = _stmt_span(code, end + e.end())
+        return s, end
+    semi = code.find(";", s)
+    return s, (semi + 1 if semi != -1 else len(code))
+
+
+def _if_branches(code: str, pred) -> list[tuple[int, int, int]]:
+    """(if_start, body_start, body_end) for each ``if (cond)`` whose condition text satisfies pred."""
+    out = []
+    for m in re.finditer(r"\bif\s*\(", code):
+        close = _match_close(code, m.end() - 1, "(", ")")
+        if pred(code[m.end():close]):
+            b0, b1 = _stmt_span(code, close + 1)
+            out.append((m.start(), b0, b1))
+    return out
+
+
+def _leaves(text: str) -> bool:
+    return bool(re.search(r"\b(?:return|goto|break)\b", text))
+
+
+def _result_checked(code: str, api: str, need_exit: bool = True) -> bool:
+    """Every call of ``api`` has its result tested by an if that (optionally) leaves the path."""
+    b = _blank(code)
+    calls = [m for m in re.finditer(rf"\b{api}\s*\(", b)]
+    if not calls:
+        return True
+    for c in calls:
+        line_start = b.rfind(";", 0, c.start())
+        line_start = max(line_start, b.rfind("{", 0, c.start()), b.rfind("}", 0, c.start()))
+        prefix = b[line_start + 1:c.start()]
+        ok = False
+        if re.search(r"\b(?:if|while)\s*\(", prefix) or re.search(r"\breturn\b", prefix):
+            # call inside a condition or returned directly
+            if re.search(r"\breturn\b", prefix):
+                ok = True
+            else:
+                m = list(re.finditer(r"\b(?:if|while)\s*\(", prefix))[-1]
+                open_p = line_start + 1 + m.end() - 1
+                close = _match_close(b, open_p, "(", ")")
+                _, end = _stmt_span(b, close + 1)
+                ok = (not need_exit) or _leaves(b[close + 1:end])
+        else:
+            v = re.search(r"([\w.>\[\]-]+)\s*=\s*(?:\([^)]*\)\s*)?$", prefix)
+            if v:
+                var = re.escape(v.group(1))
+                call_end = _match_close(b, c.end() - 1, "(", ")")
+                rest = b[call_end:]
+                # first if that tests var, before var is reassigned
+                reassign = re.search(rf"(?<![\w.>]){var}\s*=(?!=)", rest)
+                limit = reassign.start() if reassign else len(rest)
+                for ifs, b0, b1 in _if_branches(rest, lambda cond: re.search(rf"(?<![\w.>]){var}\b", cond) is not None):
+                    if ifs > limit:
+                        break
+                    ok = (not need_exit) or _leaves(rest[b0:b1])
+                    break
+        if not ok:
+            return False
+    return True
+# ---- end helpers ----
+
+
 _SUCCESS_DONE = re.compile(r"\bdfu_target_done\s*\(\s*(?!false\b|0\s*\))[^)]*\)")
 _WRITE = re.compile(r"\bdfu_target_write\s*\(")
 
@@ -235,6 +328,24 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
                 passed=aborts,
                 expected=f"error branch after {api}() calls dfu_target_done(false)",
                 actual="aborts" if aborts else f"{api}() failure path does not abort the DFU",
+                check_type="constraint",
+            )
+        )
+
+    # Check 10/11: the init and the final done(true) results are tested by an
+    # if on THEIR result variable whose failure path leaves (a later if on the
+    # write loop's ret does not count)
+    for api, name, label in (
+        ("dfu_target_init", "init_result_checked", "dfu_target_init()"),
+        (r"dfu_target_done(?=\s*\(\s*(?:true|1)\s*\))", "done_true_result_checked", "dfu_target_done(true)"),
+    ):
+        ok = _result_checked(generated_code, api)
+        details.append(
+            CheckDetail(
+                check_name=name,
+                passed=ok,
+                expected=f"{label} result tested and the failure path returns",
+                actual="checked" if ok else f"{label} result ignored",
                 check_type="constraint",
             )
         )

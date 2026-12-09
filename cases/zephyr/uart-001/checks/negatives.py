@@ -53,4 +53,12 @@ NEGATIVES = [
         ),
         "must_fail": ["poll_in_return_checked"],
     },
+    {
+        "name": "inverted_success",
+        "description": "echoes only when uart_poll_in() fails (no byte read)",
+        "mutation": lambda code: code.replace(
+            "uart_poll_in(uart_dev, &c) == 0", "uart_poll_in(uart_dev, &c) != 0", 1
+        ),
+        "must_fail": ["echo_only_on_success"],
+    },
 ]

@@ -34,4 +34,25 @@ NEGATIVES = [
             ".block_size = len,", ".block_size = len - 1,"
         ),
     },
+    # --- fault injection (test_dma_faults.c) ---
+    {
+        "name": "timeout_returns_zero",
+        "description": "the timeout path returns 0 although no data arrived",
+        "mutation": lambda code: code.replace(
+            "\t\tdma_stop(dma_dev, DMA_CHANNEL);\n\t\treturn ret;",
+            "\t\tdma_stop(dma_dev, DMA_CHANNEL);\n\t\treturn 0;",
+        ),
+    },
+    {
+        "name": "callback_error_ignored",
+        "description": "an error status from the callback is treated as completion",
+        "mutation": lambda code: code.replace(
+            "\tif (dma_status < 0) {\n\t\treturn dma_status;\n\t}\n", ""
+        ),
+    },
+    {
+        "name": "no_sem_reset",
+        "description": "a late completion from a timed-out transfer satisfies the next wait",
+        "mutation": lambda code: code.replace("\tk_sem_reset(&dma_sem);\n\n", ""),
+    },
 ]

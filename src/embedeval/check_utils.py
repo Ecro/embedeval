@@ -26,13 +26,28 @@ def blank_comments(code: str) -> str:
     so an index found in it is still valid in the original code — checks that
     slice a window around a match (``code[pos : pos + 300]``) keep working.
     Newlines survive, so line numbers are preserved too.
+
+    String and character literals are scanned in the same pass and left
+    intact, so ``"https://host"`` or ``"/* not a comment */"`` inside a
+    literal does not start a comment.
     """
 
     def _blank(match: "re.Match[str]") -> str:
-        return re.sub(r"\S", " ", match.group(0))
+        text = match.group(0)
+        if text.startswith(("/*", "//")):
+            return re.sub(r"\S", " ", text)
+        return text
 
-    code = re.sub(r"/\*.*?\*/", _blank, code, flags=re.DOTALL)
-    return re.sub(r"//[^\n]*", _blank, code)
+    return _COMMENT_OR_LITERAL.sub(_blank, code)
+
+
+_COMMENT_OR_LITERAL = re.compile(
+    r'"(?:\\.|[^"\\\n])*"'  # string literal
+    r"|'(?:\\.|[^'\\\n])*'"  # character literal
+    r"|/\*.*?\*/"  # block comment
+    r"|//[^\n]*",  # line comment
+    re.DOTALL,
+)
 
 
 def find_in_code(code: str, needle: str) -> int:

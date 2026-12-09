@@ -8,4 +8,14 @@ NEGATIVES = [
         "mutation": lambda code: code.replace("CONFIG_INIT_STACKS=y\n", ""),
         "must_fail": ["config_init_stacks_enabled"],
     },
+    {
+        "name": 'comparison_inverted',
+        "description": 'Safety rule (seeded-bug audit 2026-12): warns when headroom is ABOVE the threshold',
+        "mutation": lambda code: code.replace(
+            'if (unused < warn_threshold) {',
+            'if (unused > warn_threshold) {',
+            1,
+        ),
+        "must_fail": ['warns_when_headroom_below_threshold'],
+    },
 ]

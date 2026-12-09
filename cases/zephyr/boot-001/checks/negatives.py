@@ -50,4 +50,16 @@ NEGATIVES = [
         "mutation": lambda code: _remove_lines(code, "CONFIG_FLASH=y"),
         "must_fail": ["flash_enabled"],
     },
+    {
+        "name": "overwrite_only_mode",
+        "description": "selects MCUboot overwrite-only mode",
+        "mutation": lambda code: code + "CONFIG_MCUBOOT_BOOTLOADER_MODE_OVERWRITE_ONLY=y\n",
+        "must_fail": ["no_upgrade_only"],
+    },
+    {
+        "name": "single_app_mode",
+        "description": "selects single-app bootloader mode",
+        "mutation": lambda code: code + "CONFIG_MCUBOOT_BOOTLOADER_MODE_SINGLE_APP=y\n",
+        "must_fail": ["no_single_slot"],
+    },
 ]

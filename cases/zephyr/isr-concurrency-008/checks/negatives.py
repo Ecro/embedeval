@@ -78,4 +78,30 @@ NEGATIVES = [
         "should_fail": ["atomic_t_for_indices"],
         "bug_description": "volatile is NOT atomic — read-modify-write race on multi-core or with optimizing compiler",
     },
+    {
+        "name": "advance_read_before_read",
+        "description": "spsc_pop releases read_idx before copying the byte out",
+        "mutation": lambda code: code.replace(
+            "\t*val = q->buf[r & QUEUE_MASK];\n\n"
+            "\t/* Ensure read is complete before advancing the index */\n"
+            "\tcompiler_barrier();\n\tatomic_set(&q->read_idx, r + 1);",
+            "\tatomic_set(&q->read_idx, r + 1);\n\t*val = q->buf[r & QUEUE_MASK];",
+            1,
+        ),
+        "must_fail": ["slot_access_before_index_advance"],
+    },
+    {
+        "name": "advance_write_before_store",
+        "description": "spsc_push publishes write_idx before storing the byte",
+        "mutation": lambda code: code.replace(
+            "\tq->buf[w & QUEUE_MASK] = val;\n",
+            "",
+            1,
+        ).replace(
+            "\tatomic_set(&q->write_idx, w + 1);\n",
+            "\tatomic_set(&q->write_idx, w + 1);\n\tq->buf[w & QUEUE_MASK] = val;\n",
+            1,
+        ),
+        "must_fail": ["slot_access_before_index_advance"],
+    },
 ]

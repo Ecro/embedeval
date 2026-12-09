@@ -12,6 +12,100 @@ from embedeval.check_utils import (
 )
 from embedeval.models import CheckDetail
 from embedeval.check_utils import find_in_code
+from embedeval.check_utils import blank_comments, function_bodies, strip_string_literals
+
+
+def _global_names(text: str, bodies: list[tuple[str, str]]) -> set[str]:
+    """Names of file-scope variables (declared outside every function)."""
+    top = text
+    for _name, body in bodies:
+        top = top.replace(body, "")
+    names: set[str] = set()
+    for decl in re.findall(r"^[ \t]*(?:static\s+|volatile\s+|const\s+)*[A-Za-z_][\w \t\*]*?\b(\w+)\s*(?:\[[^\]]*\])?\s*(?:=[^;]*)?;",
+                           top, re.MULTILINE):
+        names.add(decl)
+    return names
+
+
+def _locked_spans(body: str) -> list[tuple[int, int]]:
+    """Regions between k_spin_lock() and the next k_spin_unlock(), and
+    K_SPINLOCK(...) { ... } blocks."""
+    spans: list[tuple[int, int]] = []
+    for m in re.finditer(r"\bk_spin_lock\s*\(", body):
+        u = re.compile(r"\bk_spin_unlock\s*\(").search(body, m.end())
+        spans.append((m.end(), u.start() if u else len(body)))
+    for m in re.finditer(r"\bK_SPINLOCK\s*\(", body):
+        brace = body.find("{", m.end())
+        if brace == -1:
+            continue
+        depth = 0
+        for i in range(brace, len(body)):
+            depth += {"{": 1, "}": -1}.get(body[i], 0)
+            if depth == 0:
+                spans.append((brace, i))
+                break
+    return spans
+
+
+def unlocked_shared_updates(code: str) -> list[str]:
+    """Read-modify-write updates (``x++``, ``x += n``, ``x = x + n``) of
+    lock-guarded file-scope variables made outside a k_spin_lock region. A helper whose
+    every call site sits inside a locked region of its caller counts as
+    locked."""
+    text = strip_string_literals(blank_comments(code))
+    bodies = function_bodies(text)
+    # Shared state = file-scope variables the code itself guards somewhere
+    # with the spinlock; other globals (a thread-private tally) are not judged.
+    guarded = "".join(body[a:b] for _n, body in bodies for a, b in _locked_spans(body))
+    names = {n for n in _global_names(text, bodies) if re.search(rf"\b{re.escape(n)}\b", guarded)}
+    problems: list[str] = []
+
+    def in_span(pos: int, spans: list[tuple[int, int]]) -> bool:
+        return any(a <= pos < b for a, b in spans)
+
+    def called_only_locked(func: str) -> bool:
+        sites = 0
+        for _caller, cbody in bodies:
+            spans = _locked_spans(cbody)
+            for m in re.finditer(rf"\b{re.escape(func)}\s*\(", cbody):
+                sites += 1
+                if not in_span(m.start(), spans):
+                    return False
+        return sites > 0
+
+    for fname, body in bodies:
+        spans = _locked_spans(body)
+        for var in names:
+            v = re.escape(var)
+            rmw = re.compile(
+                rf"\b{v}\s*(?:\+\+|--|[-+*/%|&^]=|<<=|>>=)|(?:\+\+|--)\s*{v}\b"
+                rf"|\b{v}\s*=(?!=)\s*[^;]*\b{v}\b"
+            )
+            for m in rmw.finditer(body):
+                if not in_span(m.start(), spans) and not called_only_locked(fname):
+                    problems.append(f"{fname}: {var}")
+    return sorted(set(problems))
+
+
+def unlocks_without_saved_key(code: str) -> list[str]:
+    """k_spin_unlock() calls whose key argument is not a variable that holds
+    a k_spin_lock() result."""
+    text = strip_string_literals(blank_comments(code))
+    bad: list[str] = []
+    for m in re.finditer(r"\bk_spin_unlock\s*\(", text):
+        depth, end = 0, len(text)
+        for i in range(m.end() - 1, len(text)):
+            depth += {"(": 1, ")": -1}.get(text[i], 0)
+            if depth == 0:
+                end = i
+                break
+        args = text[m.end():end]
+        key = args.split(",", 1)[1].strip() if "," in args else ""
+        if not re.fullmatch(r"[A-Za-z_][\w.\->]*", key) or not re.search(
+            rf"(?<![\w.>]){re.escape(key)}\s*=\s*k_spin_lock\s*\(", text
+        ):
+            bad.append(key or "<none>")
+    return bad
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
@@ -210,6 +304,31 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
             passed=not blocking_in_critical,
             expected="No k_sleep/printk/k_mutex_lock between spinlock lock and unlock",
             actual="clean" if not blocking_in_critical else "blocking call in critical section — deadlock/latency risk",
+            check_type="constraint",
+        )
+    )
+
+    # Check 11: every read-modify-write of shared (file-scope) state happens
+    # under the spinlock -- in particular the ISR's increment.
+    unlocked = unlocked_shared_updates(generated_code)
+    details.append(
+        CheckDetail(
+            check_name="shared_updates_under_spinlock",
+            passed=not unlocked,
+            expected="shared counter incremented only between k_spin_lock() and k_spin_unlock()",
+            actual="all updates locked" if not unlocked else f"unlocked update: {unlocked}",
+            check_type="constraint",
+        )
+    )
+
+    # Check 12: each k_spin_unlock() gets the key its k_spin_lock() returned
+    bad_keys = unlocks_without_saved_key(generated_code)
+    details.append(
+        CheckDetail(
+            check_name="unlock_uses_saved_key",
+            passed=not bad_keys,
+            expected="k_spin_unlock(&lock, key) with key = k_spin_lock(&lock)",
+            actual="saved key passed" if not bad_keys else f"unlock key not from k_spin_lock: {bad_keys}",
             check_type="constraint",
         )
     )

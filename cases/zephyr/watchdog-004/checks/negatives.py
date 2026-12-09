@@ -61,4 +61,22 @@ NEGATIVES = [
         "mutation": _helper_same_timeout,
         "must_fail": ["distinct_channel_timeouts"],
     },
+    {
+        "name": "ch1_branch_feeds_ch0",
+        "description": "the 'channel 1' branch feeds channel 0, so channel 1 is never fed",
+        "mutation": lambda code: code.replace(
+            "wdt_feed(wdt, ch1_id);", "wdt_feed(wdt, ch0_id);", 1
+        ),
+        "must_fail": ["each_channel_fed_with_own_id"],
+    },
+    {
+        "name": "slow_channel_no_reset",
+        "description": "the slow channel is installed with WDT_FLAG_RESET_NONE",
+        "mutation": lambda code: code.replace(
+            ".flags = WDT_FLAG_RESET_SOC,\n\t\t.window.min = 0,\n\t\t.window.max = 5000,",
+            ".flags = WDT_FLAG_RESET_NONE,\n\t\t.window.min = 0,\n\t\t.window.max = 5000,",
+            1,
+        ),
+        "must_fail": ["no_channel_without_reset"],
+    },
 ]

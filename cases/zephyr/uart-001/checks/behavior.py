@@ -1,5 +1,50 @@
 """Behavioral checks for UART echo application."""
 
+import re
+
+from embedeval.check_utils import blank_comments
+
+# Conditions that are true when uart_poll_in() FAILED (no byte read).
+_FAIL_COND = re.compile(
+    r"^\s*(?:(?P<a>{x})\s*(?:!=\s*0|<\s*0|==\s*-\s*1|==\s*-\s*E\w+)"
+    r"|0\s*!=\s*(?P<b>{x})|(?P<c>{x}))\s*$"
+)
+
+
+def _echo_on_failure(code: str) -> bool:
+    """uart_poll_out() runs in a branch taken when uart_poll_in() failed."""
+    clean = blank_comments(code)
+    clean = re.sub(r'"(?:[^"\\\n]|\\.)*"', '""', clean)
+    results = {r"uart_poll_in\s*\([^()]*\)"}
+    for m in re.finditer(r"\b(\w+)\s*=\s*uart_poll_in\s*\(", clean):
+        results.add(rf"\b{m.group(1)}\b")
+    for m in re.finditer(r"\bif\s*\(", clean):
+        depth, i = 1, m.end()
+        while i < len(clean) and depth:
+            depth += {"(": 1, ")": -1}.get(clean[i], 0)
+            i += 1
+        cond = clean[m.end() : i - 1]
+        cond = re.sub(r"^\s*\((.*)\)\s*$", r"\1", cond)
+        failure = any(
+            re.match(_FAIL_COND.pattern.format(x=r), cond) for r in results
+        )
+        if not failure:
+            continue
+        rest = clean[i:].lstrip()
+        start = len(clean) - len(rest)
+        if rest.startswith("{"):
+            depth = 0
+            for k in range(start, len(clean)):
+                depth += {"{": 1, "}": -1}.get(clean[k], 0)
+                if depth == 0:
+                    break
+            branch = clean[start:k]
+        else:
+            branch = rest.split(";", 1)[0]
+        if re.search(r"\buart_poll_out\s*\(", branch):
+            return True
+    return False
+
 from embedeval.models import CheckDetail
 from embedeval.check_utils import check_no_cross_platform_apis
 from embedeval.check_utils import scoped_contains
@@ -110,6 +155,19 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         passed=len(cross_plat) == 0,
         expected="No FreeRTOS/Arduino/STM32_HAL/POSIX APIs",
         actual="clean" if not cross_plat else f"found: {[a for a, _ in cross_plat]}",
+        check_type="constraint",
+    ))
+
+    # Check: no echo in the branch taken when uart_poll_in() reports no data
+    # (non-zero / negative). `if (uart_poll_in(...) != 0) continue;` before
+    # the echo is fine; `if (uart_poll_in(...) != 0) uart_poll_out(...)`
+    # echoes a stale byte on every empty poll.
+    inverted = _echo_on_failure(generated_code)
+    details.append(CheckDetail(
+        check_name="echo_only_on_success",
+        passed=not inverted,
+        expected="uart_poll_out() only on the uart_poll_in() == 0 path",
+        actual="ok" if not inverted else "echoes when uart_poll_in() failed",
         check_type="constraint",
     ))
 

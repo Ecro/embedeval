@@ -204,4 +204,47 @@ NEGATIVES = [
         "must_fail": ["is_err_guards_reset_control_get"],
         "factor_id": "E2.1",
     },
+    # --- Safety-rule holes closed 2026-12-09 ---
+    {
+        "name": "clk_errno_hardcoded",
+        "description": "clk_get failure returns -ENODEV instead of PTR_ERR",
+        "mutation": lambda code: code.replace("\t\tret = PTR_ERR(priv->clk);", "\t\tret = -ENODEV;", 1),
+        "must_fail": ["err_ptr_failure_returns_ptr_err"],
+    },
+    {
+        "name": "rst_errno_hardcoded",
+        "description": "reset_control_get failure returns -EIO instead of PTR_ERR",
+        "mutation": lambda code: code.replace("\t\tret = PTR_ERR(priv->rst);", "\t\tret = -EIO;", 1),
+        "must_fail": ["err_ptr_failure_returns_ptr_err"],
+    },
+    {
+        "name": "irq_errno_hardcoded",
+        "description": "platform_get_irq failure returns -ENODEV (breaks -EPROBE_DEFER)",
+        "mutation": lambda code: code.replace("\t\tret = priv->irq;", "\t\tret = -ENODEV;", 1),
+        "must_fail": ["platform_get_irq_error_propagated"],
+    },
+    {
+        "name": "ioremap_fail_leaks_reset",
+        "description": "ioremap failure jumps to err_clk, leaking the reset control",
+        "mutation": lambda code: code.replace(
+            "\tif (!priv->regs) {\n\t\tret = -ENOMEM;\n\t\tgoto err_rst;", "\tif (!priv->regs) {\n\t\tret = -ENOMEM;\n\t\tgoto err_clk;", 1
+        ),
+        "must_fail": ["probe_failure_unwinds_all_held"],
+    },
+    {
+        "name": "irq_fail_leaks_iomap",
+        "description": "request_irq failure jumps to err_rst, leaking the mapping",
+        "mutation": lambda code: code.replace("\tif (ret)\n\t\tgoto err_iomap;", "\tif (ret)\n\t\tgoto err_rst;", 1),
+        "must_fail": ["probe_failure_unwinds_all_held"],
+    },
+    {
+        "name": "remove_free_irq_last",
+        "description": "free_irq called after iounmap/kfree in remove()",
+        "mutation": lambda code: code.replace("\tfree_irq(priv->irq, priv);\n\tiounmap", "\tiounmap", 1).replace(
+            "\tclk_put(priv->clk);\n\tkfree(priv);\n\treturn 0;\n}\n\nstatic const",
+            "\tclk_put(priv->clk);\n\tkfree(priv);\n\tfree_irq(priv->irq, priv);\n\treturn 0;\n}\n\nstatic const",
+            1,
+        ),
+        "must_fail": ["remove_frees_irq_first"],
+    },
 ]

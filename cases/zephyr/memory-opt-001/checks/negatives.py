@@ -59,4 +59,14 @@ NEGATIVES = [
         "should_fail": ["alloc_before_free"],
         "bug_description": "Block freed before use — use-after-free when memset and printk access the now-released block",
     },
+    {
+        "name": 'blocking_alloc',
+        "description": 'Safety rule (seeded-bug audit 2026-12): slab allocation waits K_FOREVER',
+        "mutation": lambda code: code.replace(
+            '&block, K_NO_WAIT)',
+            '&block, K_FOREVER)',
+            1,
+        ),
+        "must_fail": ['slab_alloc_non_blocking'],
+    },
 ]

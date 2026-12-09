@@ -65,4 +65,32 @@ ZTEST(security_004, test_info_changes_output)
 	zassert_true(memcmp(a, b, sizeof(a)) != 0, "info does not affect the output");
 }
 
+ZTEST(security_004, test_output_failure_is_reported)
+{
+	/* HKDF-SHA-256 yields at most 255 * 32 bytes: asking for one more makes
+	 * psa_key_derivation_output_bytes() fail. */
+	static uint8_t okm[255 * 32 + 1];
+
+	zassert_true(hkdf_sha256(tc1_ikm, sizeof(tc1_ikm), tc1_salt, sizeof(tc1_salt),
+				 tc1_info, sizeof(tc1_info), okm, sizeof(okm)) < 0,
+		     "output longer than HKDF allows must be an error");
+}
+
+ZTEST(security_004, test_operation_aborted_after_each_derivation)
+{
+	/* PSA keeps the info input on the heap until the operation is aborted;
+	 * an operation left un-aborted leaks it, and far fewer than 64 such
+	 * calls exhaust the mbedTLS heap. */
+	static uint8_t big_info[1024];
+	uint8_t okm[32];
+
+	memset(big_info, 0x5a, sizeof(big_info));
+	for (int i = 0; i < 64; i++) {
+		zassert_equal(hkdf_sha256(tc1_ikm, sizeof(tc1_ikm), tc1_salt,
+					  sizeof(tc1_salt), big_info, sizeof(big_info),
+					  okm, sizeof(okm)),
+			      0, "derivation %d failed (operations not aborted?)", i);
+	}
+}
+
 ZTEST_SUITE(security_004, NULL, setup, NULL, NULL, NULL);

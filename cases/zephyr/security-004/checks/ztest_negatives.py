@@ -38,4 +38,21 @@ NEGATIVES = [
             "psa_key_derivation_output_bytes(&op, okm, 32);",
         ),
     },
+    {
+        "name": "output_failure_ignored",
+        "description": "psa_key_derivation_output_bytes() status ignored; hkdf_sha256() returns 0",
+        "mutation": lambda code: code.replace(
+            "\tstatus = psa_key_derivation_output_bytes(&op, okm, okm_len);\n"
+            "\tif (status != PSA_SUCCESS) {\n\t\tprintk(\"HKDF output failed: %d\\n\", status);\n"
+            "\t\tpsa_key_derivation_abort(&op);\n\t\treturn -1;\n\t}",
+            "\t(void)psa_key_derivation_output_bytes(&op, okm, okm_len);",
+        ),
+    },
+    {
+        "name": "not_aborted_on_success",
+        "description": "the operation is never aborted after a successful derivation",
+        "mutation": lambda code: code.replace(
+            "\tpsa_key_derivation_abort(&op);\n\treturn 0;", "\treturn 0;"
+        ),
+    },
 ]

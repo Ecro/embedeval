@@ -106,4 +106,11 @@ NEGATIVES = [
         "must_fail": ["no_cross_platform_apis"],
         "factor_id": "F5.1",
     },
+    # --- Safety-rule hole closed 2026-12-09 ---
+    {
+        "name": "missing_proc_release",
+        "description": "proc_ops has no .proc_release; the single_open allocation leaks on every close",
+        "mutation": lambda code: code.replace("\t.proc_release = single_release,\n", "", 1),
+        "must_fail": ["seq_open_paired_with_release"],
+    },
 ]

@@ -36,4 +36,17 @@ NEGATIVES = [
         ),
         "must_fail": ["self_test_failure_branch"],
     },
+    # 2026-12 safety-rule hardening: one seeded violation per closed hole.
+    {
+        "name": "already_confirmed_no_return",
+        "description": 'falls through to self-test/confirm after printing',
+        "mutation": lambda code: code.replace('\t\tprintk("already confirmed\\n");\n\t\treturn 0;', '\t\tprintk("already confirmed\\n");', 1),
+        "must_fail": ["confirm_only_when_unconfirmed"],
+    },
+    {
+        "name": "inverted_detection",
+        "description": 'condition inverted',
+        "mutation": lambda code: code.replace('if (boot_is_img_confirmed()) {', 'if (!boot_is_img_confirmed()) {', 1),
+        "must_fail": ["confirm_only_when_unconfirmed"],
+    },
 ]

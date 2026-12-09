@@ -31,4 +31,11 @@ NEGATIVES = [
         "mutation": lambda code: code.replace(" __aligned(32);", "; /* __aligned(32) */"),
         "must_fail": ["buffer_alignment"],
     },
+    # --- safety-rule holes closed 2026-12 ---
+    {
+        "name": "flush_after_start",
+        "description": "Source flush moved after dma_start.",
+        "mutation": lambda c: c.replace("\tsys_cache_data_flush_range((void *)src, len);\n", "", 1).replace('\t\tprintk("DMA start failed: %d\\n", ret);\n\t\treturn ret;\n\t}\n', '\t\tprintk("DMA start failed: %d\\n", ret);\n\t\treturn ret;\n\t}\n\tsys_cache_data_flush_range((void *)src, len);\n', 1),
+        "must_fail": ["cache_flush_before_dma_start"],
+    },
 ]

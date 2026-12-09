@@ -185,4 +185,21 @@ NEGATIVES = [
         "must_fail": ["regmap_field_in_state"],
         "factor_id": "F5.2",
     },
+    # --- Safety-rule holes closed 2026-12-09 ---
+    {
+        "name": "state_kzalloc",
+        "description": "per-device state from plain kzalloc, never freed",
+        "mutation": lambda code: code.replace(
+            "r = devm_kzalloc(dev, sizeof(*r), GFP_KERNEL);", "r = kzalloc(sizeof(*r), GFP_KERNEL);", 1
+        ),
+        "must_fail": ["state_alloc_released"],
+    },
+    {
+        "name": "ioremap_null_check",
+        "description": "devm_platform_ioremap_resource checked with !base instead of IS_ERR",
+        "mutation": lambda code: code.replace(
+            "\tif (IS_ERR(base))\n\t\treturn PTR_ERR(base);", "\tif (!base)\n\t\treturn -ENOMEM;", 1
+        ),
+        "must_fail": ["err_ptr_returns_guarded_with_is_err"],
+    },
 ]

@@ -127,14 +127,19 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
-    # Check 8: All required security configs present
-    required = ["CONFIG_STACK_CANARIES", "CONFIG_HW_STACK_PROTECTION"]
+    # Check 8: All required security configs present (requirements 1-3:
+    # MCUboot is the verified-boot half of the hardening)
+    required = [
+        "CONFIG_STACK_CANARIES",
+        "CONFIG_HW_STACK_PROTECTION",
+        "CONFIG_BOOTLOADER_MCUBOOT",
+    ]
     all_present = all(config.get(k) == "y" for k in required)
     details.append(
         CheckDetail(
             check_name="all_required_security_configs_enabled",
             passed=all_present,
-            expected="STACK_CANARIES, HW_STACK_PROTECTION all =y",
+            expected="STACK_CANARIES, HW_STACK_PROTECTION, BOOTLOADER_MCUBOOT all =y",
             actual=str({k: config.get(k, "missing") for k in required}),
             check_type="exact_match",
         )

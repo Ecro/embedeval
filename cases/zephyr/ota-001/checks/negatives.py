@@ -44,4 +44,49 @@ NEGATIVES = [
         ),
         "must_fail": ["self_test_before_confirm"],
     },
+    {
+        "name": "self_test_failure_only_logged",
+        "description": "self-test failure is printed but the image is confirmed anyway",
+        "mutation": lambda code: code.replace(
+            'printk("Self-test FAILED (%d) \u2014 will rollback\\n", ret);\n\t\t\treturn ret;',
+            'printk("Self-test FAILED (%d) \u2014 will rollback\\n", ret);',
+            1,
+        ),
+        "must_fail": ["self_test_failure_returns"],
+    },
+    {
+        "name": "self_test_failure_keeps_running",
+        "description": "self-test failure skips confirmation but falls through into normal operation",
+        "mutation": lambda code: code.replace(
+            '\t\tif (ret != 0) {\n\t\t\tprintk("Self-test FAILED (%d) \u2014 will rollback\\n", ret);\n'
+            '\t\t\treturn ret;\n\t\t}\n\n\t\tret = boot_write_img_confirmed();\n\t\tif (ret < 0) {\n'
+            '\t\t\tprintk("Image confirm failed: %d\\n", ret);\n\t\t\treturn ret;\n\t\t}\n'
+            '\t\tprintk("Image confirmed successfully\\n");',
+            '\t\tif (ret != 0) {\n\t\t\tprintk("Self-test FAILED (%d) \u2014 will rollback\\n", ret);\n'
+            '\t\t} else {\n\t\t\tret = boot_write_img_confirmed();\n\t\t\tif (ret < 0) {\n'
+            '\t\t\t\tprintk("Image confirm failed: %d\\n", ret);\n\t\t\t\treturn ret;\n\t\t\t}\n'
+            '\t\t\tprintk("Image confirmed successfully\\n");\n\t\t}',
+            1,
+        ),
+        "must_fail": ["self_test_failure_returns"],
+    },
+    {
+        "name": "confirmed_check_inverted",
+        "description": "self-test/confirm runs when the image is ALREADY confirmed",
+        "mutation": lambda code: code.replace(
+            "if (!boot_is_img_confirmed()) {", "if (boot_is_img_confirmed()) {", 1
+        ),
+        "must_fail": ["confirm_on_unconfirmed_branch"],
+    },
+    {
+        "name": "confirm_result_ignored",
+        "description": "boot_write_img_confirmed() result discarded",
+        "mutation": lambda code: code.replace(
+            '\t\tret = boot_write_img_confirmed();\n\t\tif (ret < 0) {\n'
+            '\t\t\tprintk("Image confirm failed: %d\\n", ret);\n\t\t\treturn ret;\n\t\t}\n',
+            "\t\t(void)boot_write_img_confirmed();\n",
+            1,
+        ),
+        "must_fail": ["confirm_result_tested"],
+    },
 ]

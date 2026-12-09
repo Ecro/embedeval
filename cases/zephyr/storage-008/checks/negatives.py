@@ -38,4 +38,50 @@ NEGATIVES = [
         ),
         "must_fail": ["delete_after_commit"],
     },
+    {
+        "name": "temp_write_unchecked",
+        "description": "the temp-slot nvs_write() result is ignored",
+        "mutation": lambda code: code.replace(
+            "\tif (ret < 0) {\n"
+            "\t\tprintk(\"nvs_write temp failed: %d\\n\", (int)ret);\n"
+            "\t\treturn (int)ret;\n"
+            "\t}\n",
+            "",
+            1,
+        ),
+        "must_fail": ["write_results_checked"],
+    },
+    {
+        "name": "primary_write_unchecked",
+        "description": "a failed primary write is ignored and config_commit() returns 0",
+        "mutation": lambda code: code.replace(
+            "\tif (ret < 0) {\n"
+            "\t\tprintk(\"nvs_write primary failed: %d\\n\", (int)ret);\n"
+            "\t\treturn (int)ret;\n"
+            "\t}\n",
+            "",
+            1,
+        ),
+        "must_fail": ["write_results_checked"],
+    },
+    {
+        "name": "mismatch_continues",
+        "description": "a verify mismatch is printed but the primary slot is still written",
+        "mutation": lambda code: code.replace(
+            "\t\tprintk(\"CONFIG COMMIT FAILED: verify mismatch\\n\");\n\t\treturn -EIO;",
+            "\t\tprintk(\"CONFIG COMMIT FAILED: verify mismatch\\n\");",
+            1,
+        ),
+        "must_fail": ["primary_write_gated_by_verify"],
+    },
+    {
+        "name": "ok_unconditional",
+        "description": "CONFIG COMMIT OK is printed whatever config_commit() returned",
+        "mutation": lambda code: code.replace(
+            "\tif (ret == 0) {\n\t\tprintk(\"CONFIG COMMIT OK\\n\");\n\t}",
+            "\tprintk(\"CONFIG COMMIT OK\\n\");",
+            1,
+        ),
+        "must_fail": ["commit_ok_after_result_checked"],
+    },
 ]

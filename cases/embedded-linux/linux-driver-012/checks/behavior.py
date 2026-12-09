@@ -8,6 +8,7 @@ thread handler is where msleep (sleepable) lives.
 import re
 
 from embedeval.check_utils import (
+    _blank_code_noise,
     check_no_cross_platform_apis,
     extract_function_body,
     extract_module_exit_body,
@@ -213,5 +214,19 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
             check_type="constraint",
         )
     )
+
+    # Check: the slow (threaded) handler reports the interrupt as handled; an
+    # IRQ_NONE return makes the core count it as spurious and disable the line.
+    clean_t = _blank_code_noise(generated_code)
+    th = re.search(r"\brequest_threaded_irq\s*\([^,]*,[^,]*,\s*&?\s*(\w+)\s*,", clean_t)
+    th_body = (extract_function_body(clean_t, th.group(1)) if th else None) or ""
+    th_handled = bool(re.search(r"\breturn\s+IRQ_HANDLED\b|\bIRQ_RETVAL\s*\(", th_body))
+    details.append(CheckDetail(
+        check_name="thread_handler_returns_irq_handled",
+        passed=th_handled,
+        expected="threaded handler returns IRQ_HANDLED",
+        actual="IRQ_HANDLED" if th_handled else "threaded handler never returns IRQ_HANDLED",
+        check_type="constraint",
+    ))
 
     return details

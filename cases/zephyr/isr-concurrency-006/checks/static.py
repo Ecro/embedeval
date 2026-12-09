@@ -2,6 +2,38 @@
 
 from embedeval.models import CheckDetail
 from embedeval.check_utils import scoped_contains
+from embedeval.check_utils import blank_comments
+
+import re
+
+# A first member k_fifo can use as its link word.
+_LINK_FIRST = re.compile(
+    r"^\s*(?:(?:const|volatile)\s+)*(?:void\s*\*|(?:struct\s+)?\w+\s*\*"
+    r"|sys_s?f?node_t\b|sys_dnode_t\b|u?intptr_t\b)"
+)
+
+
+def fifo_struct_problems(code: str) -> list[str]:
+    """Struct layouts that break k_fifo_put(): k_fifo stores its link in the
+    first word of each item, so an item struct needs a pointer-sized first
+    member, and a reserved/link member anywhere else is overwritten data."""
+    text = blank_comments(code)
+    if not re.search(r"\bk_fifo_put\s*\(", text):
+        return []
+    link_first = False
+    problems: list[str] = []
+    for m in re.finditer(r"\bstruct\s+(\w*)\s*\{([^{}]*)\}", text):
+        members = [x.strip() for x in m.group(2).split(";") if x.strip()]
+        if not members:
+            continue
+        if _LINK_FIRST.match(members[0]):
+            link_first = True
+        for later in members[1:]:
+            if re.search(r"\b\w*(?:reserved|fifo_link|snode)\w*\s*$", later):
+                problems.append(f"struct {m.group(1) or '<anon>'}: '{later}' is not the first member")
+    if not link_first:
+        problems.append("no struct has a pointer-sized first member for the k_fifo link")
+    return problems
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
@@ -85,15 +117,17 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
-    # Check 7: fifo_reserved field present (required by k_fifo linked list)
-    has_reserved = scoped_contains(generated_code, 'fifo_reserved', scope='code_only')
+    # Check 7: the FIFO item struct reserves its FIRST word for the kernel
+    # (k_fifo_put() writes its list link there). Any member name is fine; a
+    # payload placed before the reserved word is silently overwritten.
+    layout_problems = fifo_struct_problems(generated_code)
     details.append(
         CheckDetail(
             check_name="fifo_reserved_field",
-            passed=has_reserved,
-            expected="fifo_reserved field as first struct member",
-            actual="present" if has_reserved else "missing (k_fifo requires this)",
-            check_type="exact_match",
+            passed=not layout_problems,
+            expected="FIFO item struct starts with a reserved pointer (e.g. void *fifo_reserved)",
+            actual="first member reserved" if not layout_problems else "; ".join(layout_problems),
+            check_type="constraint",
         )
     )
 

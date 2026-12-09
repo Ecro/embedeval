@@ -28,4 +28,63 @@ NEGATIVES = [
         "mutation": lambda code: code.replace(_READ, _ARM_FIRST + _READ, 1),
         "must_fail": ["nvs_read_before_watchdog_setup"],
     },
+    {
+        "name": "recovery_branch_falls_through",
+        "description": "Over-threshold branch arms the watchdog but never enters recovery mode",
+        "mutation": lambda code: code.replace("\t\trun_recovery_mode(wdt_dev);\n", "", 1),
+        "must_fail": ["recovery_branch_does_not_fall_through"],
+    },
+    {
+        "name": "counter_not_incremented",
+        "description": "The counter is saved without being incremented",
+        "mutation": lambda code: code.replace("\treboot_count++;\n", "", 1),
+        "must_fail": ["counter_incremented_and_saved_before_normal"],
+    },
+    {
+        "name": "increment_not_saved",
+        "description": "The incremented counter is never written to NVS",
+        "mutation": lambda code: code.replace(
+            "ret = write_reboot_count(reboot_count);", "ret = 0;", 1
+        ),
+        "must_fail": ["counter_incremented_and_saved_before_normal"],
+    },
+    {
+        "name": "normal_mode_without_watchdog",
+        "description": "Normal mode runs without setting up the watchdog",
+        "mutation": lambda code: code.replace(
+            "\t/* Step 4: Set up watchdog */\n\tret = setup_watchdog(wdt_dev);\n"
+            "\tif (ret < 0) {\n\t\treturn ret;\n\t}\n",
+            "",
+            1,
+        ),
+        "must_fail": ["watchdog_armed_in_normal_mode"],
+    },
+    {
+        "name": "normal_loop_never_feeds",
+        "description": "The normal-mode loop never feeds the watchdog",
+        "mutation": lambda code: code.replace(
+            "\t\twdt_feed(wdt_dev, wdt_channel_id);\n\n\t\t/* Check", "\t\t/* Check", 1
+        ),
+        "must_fail": ["watchdog_fed_in_normal_mode"],
+    },
+    {
+        "name": "stable_counter_never_written",
+        "description": "The stability branch marks the counter cleared without writing NVS",
+        "mutation": lambda code: code.replace(
+            "\t\t\twrite_reboot_count(count);\n\t\t\tcounter_cleared = true;",
+            "\t\t\t(void)count;\n\t\t\tcounter_cleared = true;",
+            1,
+        ),
+        "must_fail": ["counter_cleared_on_normal_path"],
+    },
+    {
+        "name": "counter_cleared_immediately",
+        "description": "The counter is cleared on the first loop iteration, with no stability period",
+        "mutation": lambda code: code.replace(
+            "(k_uptime_get() - start_time) >= STABILITY_PERIOD_MS",
+            "(k_uptime_get() - start_time) >= 0",
+            1,
+        ),
+        "must_fail": ["counter_cleared_after_stable_period"],
+    },
 ]

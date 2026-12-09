@@ -23,4 +23,24 @@ NEGATIVES = [
         ),
         "must_fail": ["heap_alloc_free_balanced"],
     },
+    {
+        "name": 'heap_alloc_blocking',
+        "description": 'Safety rule (seeded-bug audit 2026-12): heap allocation waits K_FOREVER',
+        "mutation": lambda code: code.replace(
+            'k_heap_alloc(&my_heap, 100, K_NO_WAIT)',
+            'k_heap_alloc(&my_heap, 100, K_FOREVER)',
+            1,
+        ),
+        "must_fail": ['heap_alloc_non_blocking'],
+    },
+    {
+        "name": 'slab_alloc_blocking',
+        "description": 'Safety rule (seeded-bug audit 2026-12): slab allocation waits K_FOREVER',
+        "mutation": lambda code: code.replace(
+            'k_mem_slab_alloc(&my_slab, &block, K_NO_WAIT)',
+            'k_mem_slab_alloc(&my_slab, &block, K_FOREVER)',
+            1,
+        ),
+        "must_fail": ['slab_alloc_non_blocking'],
+    },
 ]

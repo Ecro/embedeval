@@ -137,6 +137,28 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
+    # 6b. The FIFO receives the private copy, never the caller's skb (the
+    # caller still owns the original; queueing it is a double free / UAF,
+    # and the clone leaks).
+    clone_lhs = re.search(r"(\w+)\s*=\s*skb_(?:clone|copy)\s*\(", enqueue_body)
+    queued = re.findall(r"\b_?_?skb_queue_tail\s*\(\s*[^,]+,\s*(\w+)\s*\)", enqueue_body)
+    queues_copy = bool(clone_lhs) and bool(queued) and all(
+        q == clone_lhs.group(1) for q in queued
+    )
+    details.append(
+        CheckDetail(
+            check_name="queues_private_copy_not_original",
+            passed=queues_copy,
+            expected="skb_queue_tail() is given the skb_clone() result",
+            actual=(
+                "copy queued"
+                if queues_copy
+                else f"queued {queued}, clone held in {clone_lhs.group(1) if clone_lhs else None}"
+            ),
+            check_type="constraint",
+        )
+    )
+
     # 6. skb_queue_tail in producer.
     tail_pushed = has_api_call(enqueue_body, "skb_queue_tail")
     details.append(

@@ -214,4 +214,20 @@ NEGATIVES = [
         ],
         "factor_id": "F1.1",
     },
+    {
+        "name": "image_missing_sha256",
+        "description": "image entry has no sha256: SWUpdate writes it unverified.",
+        "mutation": lambda code: code.replace(
+            '                    sha256 = "' + "1" * 64 + '";\n', "", 1
+        ),
+        "must_fail": ["each_image_has_sha256"],
+    },
+    {
+        "name": "script_sha256_md5_length",
+        "description": "preinstall script digest is 32 hex characters (md5 length), not a sha256.",
+        "mutation": lambda code: code.replace(
+            '"' + "2" * 64 + '"', '"' + "2" * 32 + '"', 1
+        ),
+        "must_fail": ["sha256_values_64_hex"],
+    },
 ]

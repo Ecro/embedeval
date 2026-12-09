@@ -27,4 +27,34 @@ NEGATIVES = [
         + "\nstatic void start_wifi(void)\n{\n" + _WIFI + "}\n",
         "must_fail": ["nvs_initialized_before_wifi"],
     },
+    {
+        "name": "no_event_loop",
+        "description": "the default event loop is never created, so registration fails",
+        "mutation": lambda code: code.replace("    esp_event_loop_create_default();\n", ""),
+        "must_fail": ["event_loop_created_before_use"],
+    },
+    {
+        "name": "event_loop_after_register",
+        "description": "the default event loop is created after the handlers are registered",
+        "mutation": lambda code: code.replace("    esp_event_loop_create_default();\n", "").replace(
+            "    wifi_config_t wifi_config = {",
+            "    esp_event_loop_create_default();\n\n    wifi_config_t wifi_config = {",
+        ),
+        "must_fail": ["event_loop_created_before_use"],
+    },
+    {
+        "name": "no_default_sta_netif",
+        "description": "no STA netif is created",
+        "mutation": lambda code: code.replace("    esp_netif_create_default_wifi_sta();\n", ""),
+        "must_fail": ["sta_netif_created_before_start"],
+    },
+    {
+        "name": "no_reconnect",
+        "description": "the disconnect branch only logs; the initial connect still exists",
+        "mutation": lambda code: code.replace(
+            '        ESP_LOGI(TAG, "Disconnected, reconnecting...");\n        esp_wifi_connect();\n',
+            '        ESP_LOGI(TAG, "Disconnected");\n',
+        ),
+        "must_fail": ["reconnect_on_disconnect"],
+    },
 ]

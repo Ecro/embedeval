@@ -34,4 +34,36 @@ NEGATIVES = [
             "ret = k_sem_take(&dma_sem, K_SECONDS(1));", "ret = 0;"
         ),
     },
+    # --- error paths (test_dma_faults.c) ---
+    {
+        "name": "status_not_stored",
+        "description": "a fixed -EIO is stored instead of the status",
+        "mutation": lambda code: code.replace(
+            "\t\tdma_error = status;", "\t\tdma_error = -EIO;"
+        ),
+    },
+    {
+        "name": "only_negative_status",
+        "description": "positive non-zero statuses are treated as completion",
+        "mutation": lambda code: code.replace(
+            "\tif (status != 0) {\n\t\tdma_error = status;",
+            "\tif (status < 0) {\n\t\tdma_error = status;",
+        ),
+    },
+    {
+        "name": "signal_on_error",
+        "description": "the completion semaphore is given on error too",
+        "mutation": lambda code: code.replace(
+            "\t\tdma_stop(dev, channel);\n\t} else {\n\t\tk_sem_give(&dma_sem);\n\t}",
+            "\t\tdma_stop(dev, channel);\n\t}\n\tk_sem_give(&dma_sem);",
+        ),
+    },
+    {
+        "name": "error_returns_zero",
+        "description": "the error path prints but returns 0",
+        "mutation": lambda code: code.replace(
+            'printk("DMA error: %d\\n", dma_error);\n\t\treturn dma_error;',
+            'printk("DMA error: %d\\n", dma_error);\n\t\treturn 0;',
+        ),
+    },
 ]

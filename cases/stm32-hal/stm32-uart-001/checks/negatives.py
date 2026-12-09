@@ -44,4 +44,14 @@ NEGATIVES = [
         ),
         "must_fail": ["receive_it_rearmed_in_callback"],
     },
+    {
+        "name": "error_callback_noop",
+        "description": "the error callback no longer re-arms reception, so an overrun ends the echo for good",
+        "mutation": lambda code: code.replace(
+            "        /* Clear error and re-arm receive */\n        HAL_UART_Receive_IT(&huart2, &rx_byte, 1);\n",
+            "",
+            1,
+        ),
+        "must_fail": ["error_callback_restarts_reception"],
+    },
 ]

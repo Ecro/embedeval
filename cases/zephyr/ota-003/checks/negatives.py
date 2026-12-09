@@ -46,4 +46,26 @@ NEGATIVES = [
         ),
         "must_fail": ["write_failure_aborts"],
     },
+    {
+        "name": "init_result_unchecked",
+        "description": "dfu_target_init() failure ignored; chunks are written to an uninitialised target",
+        "mutation": lambda code: code.replace(
+            '\tif (ret < 0) {\n\t\tprintk("dfu_target_init failed: %d\\n", ret);\n'
+            "\t\tdfu_target_done(false);\n\t\treturn ret;\n\t}\n",
+            "",
+            1,
+        ),
+        "must_fail": ["init_result_checked"],
+    },
+    {
+        "name": "done_true_result_unchecked",
+        "description": "dfu_target_done(true) failure ignored; the device reboots into an unverified image",
+        "mutation": lambda code: code.replace(
+            '\tret = dfu_target_done(true);\n\tif (ret < 0) {\n\t\tprintk("dfu_target_done failed: %d\\n", ret);\n'
+            "\t\tdfu_target_done(false);\n\t\treturn ret;\n\t}\n",
+            "\t(void)dfu_target_done(true);\n",
+            1,
+        ),
+        "must_fail": ["done_true_result_checked"],
+    },
 ]

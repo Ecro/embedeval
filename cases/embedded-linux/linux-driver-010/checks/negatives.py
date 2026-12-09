@@ -220,4 +220,49 @@ NEGATIVES = [
         ),
         "must_fail": ["module_platform_driver_macro"],
     },
+    # --- Safety-rule holes closed 2026-12-09 ---
+    {
+        "name": "read_uninterruptible_wait",
+        "description": "wait_event (uninterruptible) instead of wait_event_interruptible",
+        "mutation": lambda code: code.replace(
+            "\tret = wait_event_interruptible(r->wq, r->head != r->tail);\n\tif (ret)\n\t\treturn ret;",
+            "\tret = 0;\n\twait_event(r->wq, r->head != r->tail);",
+            1,
+        ),
+        "must_fail": ["read_waits_interruptibly"],
+    },
+    {
+        "name": "read_ignores_signal",
+        "description": "wait_event_interruptible result ignored; a signal pops from an empty ring",
+        "mutation": lambda code: code.replace(
+            "\tret = wait_event_interruptible(r->wq, r->head != r->tail);\n\tif (ret)\n\t\treturn ret;",
+            "\tret = wait_event_interruptible(r->wq, r->head != r->tail);",
+            1,
+        ),
+        "must_fail": ["read_returns_on_signal"],
+    },
+    {
+        "name": "devm_request_irq",
+        "description": "IRQ requested with devm_request_irq; freed only after kfree(r)",
+        "mutation": lambda code: code.replace(
+            "ret = request_irq(r->irq, example_ring_isr, 0, DRIVER_NAME, r);",
+            "ret = devm_request_irq(dev, r->irq, example_ring_isr, 0, DRIVER_NAME, r);",
+            1,
+        ).replace("\tfree_irq(r->irq, r);\n", "", 1),
+        "must_fail": ["irq_non_devm_freed_in_remove"],
+    },
+    {
+        "name": "remove_free_irq_last",
+        "description": "remove() frees the IRQ after iounmap/kfree (ISR may run on freed state)",
+        "mutation": lambda code: code.replace("\tfree_irq(r->irq, r);\n\tcdev_del", "\tcdev_del", 1).replace(
+            "\tkfree(r);\n\tg_ring = NULL;\n\treturn 0;", "\tkfree(r);\n\tfree_irq(r->irq, r);\n\tg_ring = NULL;\n\treturn 0;", 1
+        ),
+        "must_fail": ["free_irq_before_state_teardown"],
+    },
+    {
+        "name": "remove_no_cdev_del",
+        "description": "remove() never deletes the cdev",
+        "mutation": lambda code: code.replace("\tfree_irq(r->irq, r);\n\tcdev_del(&r->cdev);\n", "\tfree_irq(r->irq, r);\n", 1),
+        "must_fail": ["remove_deletes_cdev"],
+    },
 ]

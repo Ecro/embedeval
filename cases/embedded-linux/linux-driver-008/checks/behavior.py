@@ -4,6 +4,7 @@ import re
 
 from embedeval.check_utils import (
     check_no_cross_platform_apis,
+    extract_function_body,
     scoped_contains,
     strip_comments,
 )
@@ -135,6 +136,27 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         passed=len(cross_plat) == 0,
         expected="No FreeRTOS/Arduino/STM32_HAL APIs (Linux/POSIX is expected)",
         actual="clean" if not cross_plat else f"found: {[a for a, _ in cross_plat]}",
+        check_type="constraint",
+    ))
+
+    # Check: an open that allocates with single_open()/seq_open() is paired
+    # with the matching release, or every close leaks the seq_file.
+    clean_ops = strip_comments(generated_code)
+    paired = True
+    for opener, release in (("single_open", "single_release"), ("seq_open", "seq_release"),
+                            ("single_open_size", "single_release")):
+        if re.search(rf"\b{opener}\s*\(", clean_ops) and not re.search(
+            rf"\.(?:proc_)?release\s*=\s*&?\s*{release}\b", clean_ops
+        ):
+            rel_fn = re.search(r"\.(?:proc_)?release\s*=\s*&?\s*(\w+)", clean_ops)
+            body = extract_function_body(clean_ops, rel_fn.group(1)) if rel_fn else None
+            if not (body and re.search(rf"\b{release}\s*\(", body)):
+                paired = False
+    details.append(CheckDetail(
+        check_name="seq_open_paired_with_release",
+        passed=paired,
+        expected=".proc_release = single_release (matches single_open)",
+        actual="paired" if paired else "single_open/seq_open without its release: seq_file leaks on close",
         check_type="constraint",
     ))
 

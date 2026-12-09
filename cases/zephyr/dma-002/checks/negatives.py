@@ -88,4 +88,17 @@ NEGATIVES = [
         "must_fail": ["completion_synchronization"],
         "factor_id": "F4.2",
     },
+    # --- safety-rule holes closed 2026-12 ---
+    {
+        "name": "wait_forever",
+        "description": "K_FOREVER wait.",
+        "mutation": lambda c: c.replace("k_sem_take(&dma_sem, K_SECONDS(2))", "k_sem_take(&dma_sem, K_FOREVER)", 1),
+        "must_fail": ["completion_wait_bounded"],
+    },
+    {
+        "name": "timeout_reported_as_success",
+        "description": "Timeout result ignored; always prints complete.",
+        "mutation": lambda c: c.replace('\tret = k_sem_take(&dma_sem, K_SECONDS(2));\n\tif (ret < 0) {\n\t\tprintk("Peripheral DMA transfer timed out\\n");\n\t\treturn ret;\n\t}\n', '\t(void)k_sem_take(&dma_sem, K_SECONDS(2));\n', 1),
+        "must_fail": ["completion_timeout_handled"],
+    },
 ]

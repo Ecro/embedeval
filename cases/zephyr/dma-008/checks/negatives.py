@@ -69,4 +69,17 @@ NEGATIVES = [
         "should_fail": ["error_flag_causes_return"],
         "bug_description": "Error flag checked but program continues — no early return on error",
     },
+    # --- safety-rule holes closed 2026-12 ---
+    {
+        "name": "no_ready_check",
+        "description": "device_is_ready check removed.",
+        "mutation": lambda c: c.replace('\tif (!device_is_ready(dma_dev)) {\n\t\tprintk("DMA device not ready\\n");\n\t\treturn -ENODEV;\n\t}\n\n', '', 1),
+        "must_fail": ["device_ready_result_checked"],
+    },
+    {
+        "name": "partial_verify",
+        "description": "memcmp over half the buffer.",
+        "mutation": lambda c: c.replace("memcmp(src_buf, dst_buf, TRANSFER_SIZE) == 0", "memcmp(src_buf, dst_buf, TRANSFER_SIZE / 2) == 0", 1),
+        "must_fail": ["verify_covers_whole_buffer"],
+    },
 ]

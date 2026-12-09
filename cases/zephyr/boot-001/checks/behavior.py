@@ -32,25 +32,32 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
-    # Check 2: No UPGRADE_ONLY (preserves rollback capability)
-    no_upgrade_only = config.get("CONFIG_BOOT_UPGRADE_ONLY") != "y"
+    # Check 2: No UPGRADE_ONLY (preserves rollback capability). The application
+    # side names MCUboot's overwrite-only mode MCUBOOT_BOOTLOADER_MODE_OVERWRITE_ONLY.
+    no_upgrade_only = (
+        config.get("CONFIG_BOOT_UPGRADE_ONLY") != "y"
+        and config.get("CONFIG_MCUBOOT_BOOTLOADER_MODE_OVERWRITE_ONLY") != "y"
+    )
     details.append(
         CheckDetail(
             check_name="no_upgrade_only",
             passed=no_upgrade_only,
-            expected="CONFIG_BOOT_UPGRADE_ONLY not set (swap mode)",
+            expected="CONFIG_BOOT_UPGRADE_ONLY / MCUBOOT_BOOTLOADER_MODE_OVERWRITE_ONLY not set (swap mode)",
             actual="not set" if no_upgrade_only else "set (no rollback!)",
             check_type="constraint",
         )
     )
 
-    # Check 3: No SINGLE_APPLICATION_SLOT
-    no_single = config.get("CONFIG_SINGLE_APPLICATION_SLOT") != "y"
+    # Check 3: No SINGLE_APPLICATION_SLOT (or the app-side single-app mode)
+    no_single = (
+        config.get("CONFIG_SINGLE_APPLICATION_SLOT") != "y"
+        and config.get("CONFIG_MCUBOOT_BOOTLOADER_MODE_SINGLE_APP") != "y"
+    )
     details.append(
         CheckDetail(
             check_name="no_single_slot",
             passed=no_single,
-            expected="CONFIG_SINGLE_APPLICATION_SLOT not set",
+            expected="CONFIG_SINGLE_APPLICATION_SLOT / MCUBOOT_BOOTLOADER_MODE_SINGLE_APP not set",
             actual="not set" if no_single else "set (breaks swap)",
             check_type="constraint",
         )

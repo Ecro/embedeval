@@ -32,4 +32,41 @@ NEGATIVES = [
         ),
         "must_fail": ["all_threads_set_flags"],
     },
+    {
+        "name": "feed_if_any_flag",
+        "description": "Supervisor feeds when any one flag is set",
+        "mutation": lambda code: code.replace("if (h0 && h1 && h2) {", "if (h0 || h1 || h2) {", 1),
+        "must_fail": ["feed_requires_all_flags"],
+    },
+    {
+        "name": "unhealthy_branch_feeds",
+        "description": "The 'unhealthy' else branch also feeds the watchdog",
+        "mutation": lambda code: code.replace(
+            "\t\t\tprintk(\"Unhealthy thread detected — not feeding WDT\\n\");\n",
+            "\t\t\tprintk(\"Unhealthy thread detected — not feeding WDT\\n\");\n"
+            "\t\t\twdt_feed(wdt, wdt_channel_id);\n",
+            1,
+        ),
+        "must_fail": ["feed_requires_all_flags"],
+    },
+    {
+        "name": "flags_never_cleared",
+        "description": "Flags are never cleared, so a thread that later hangs still counts as healthy",
+        "mutation": lambda code: code.replace(
+            "\t\t\tatomic_clear(&thread0_healthy);\n"
+            "\t\t\tatomic_clear(&thread1_healthy);\n"
+            "\t\t\tatomic_clear(&thread2_healthy);\n",
+            "",
+            1,
+        ),
+        "must_fail": ["all_flags_cleared"],
+    },
+    {
+        "name": "timeout_without_reset",
+        "description": "The timeout is installed with WDT_FLAG_RESET_NONE",
+        "mutation": lambda code: code.replace(
+            ".flags = WDT_FLAG_RESET_SOC", ".flags = WDT_FLAG_RESET_NONE", 1
+        ),
+        "must_fail": ["timeout_resets_soc"],
+    },
 ]

@@ -7,6 +7,25 @@ from embedeval.check_utils import strip_string_literals
 
 import re
 
+from embedeval.check_utils import function_bodies
+from embedeval.check_utils import ordered_in_call_flow
+
+
+def _will_field_set_before_connect(code: str, field: str) -> bool:
+    """``client.<field> = ...`` runs before mqtt_connect() along the call flow.
+
+    A file-scope designated initializer (``.will_topic = &t`` in a static
+    struct) is set before any code runs. Inside functions, each assignment is
+    marked with a pseudo call so ordered_in_call_flow() can follow helpers.
+    """
+    stripped = strip_comments(code)
+    assign = re.compile(rf"(?:\.|->)\s*{field}\s*=(?!=)")
+    inside = any(assign.search(body) for _n, body in function_bodies(stripped))
+    if assign.search(stripped) and not inside:
+        return True
+    marked = assign.sub(lambda m: m.group(0) + " __embedeval_will_set(),", stripped)
+    return ordered_in_call_flow(marked, ["__embedeval_will_set"], ["mqtt_connect"])
+
 
 def _connect_result_checked(code: str) -> bool:
     """True when mqtt_connect()'s result is tested.
@@ -48,6 +67,22 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
             passed=will_before_connect,
             expected="will_topic configured before mqtt_connect()",
             actual="correct" if will_before_connect else "wrong order — LWT must be set before connecting",
+            check_type="constraint",
+        )
+    )
+
+    # Check 1b: the assignments that hand the will to the client run before
+    # mqtt_connect() (a file-offset test is fooled by the struct declarations)
+    will_flow = all(
+        _will_field_set_before_connect(generated_code, f)
+        for f in ("will_topic", "will_message")
+    )
+    details.append(
+        CheckDetail(
+            check_name="will_assigned_before_connect_call",
+            passed=will_flow,
+            expected="client.will_topic / client.will_message assigned before mqtt_connect() runs",
+            actual="correct" if will_flow else "will assigned after mqtt_connect() (CONNECT already sent without it)",
             check_type="constraint",
         )
     )

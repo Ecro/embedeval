@@ -34,3 +34,38 @@ NEGATIVES = [
         "must_fail": ["small_sector_count"],
     },
 ]
+
+_PRECHECK = (
+    "\t\tif (free_space < (ssize_t)sizeof(fill_val)) {\n"
+    "\t\t\tprintk(\"Insufficient space, skipping write id=%u\\n\", id);\n"
+    "\t\t\tbreak;\n"
+    "\t\t}\n\n"
+)
+
+NEGATIVES += [
+    {
+        "name": "mount_unchecked",
+        "description": "the nvs_mount() result is ignored",
+        "mutation": lambda code: code.replace(_MOUNT, "\t(void)nvs_mount(&fs);\n\n", 1),
+        "must_fail": ["mount_result_checked"],
+    },
+    {
+        "name": "write_b_unchecked",
+        "description": "the second entry's nvs_write() result is ignored",
+        "mutation": lambda code: code.replace(
+            "\tif (ret < 0) {\n"
+            "\t\tprintk(\"NVS write B failed: %d\\n\", ret);\n"
+            "\t\treturn ret;\n"
+            "\t}\n",
+            "",
+            1,
+        ),
+        "must_fail": ["write_results_checked"],
+    },
+    {
+        "name": "no_free_space_precheck",
+        "description": "the fill loop writes without comparing free space with the entry size",
+        "mutation": lambda code: code.replace(_PRECHECK, "", 1),
+        "must_fail": ["free_space_checked_before_write"],
+    },
+]

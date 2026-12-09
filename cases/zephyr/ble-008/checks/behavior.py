@@ -4,6 +4,7 @@ import re
 
 from embedeval.check_utils import check_no_cross_platform_apis
 from embedeval.models import CheckDetail
+from embedeval.check_utils import blank_comments
 from embedeval.check_utils import scoped_contains
 from embedeval.check_utils import find_in_code
 from embedeval.check_utils import function_bodies
@@ -155,7 +156,8 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     )
 
     # Check 7: default_conn set to NULL after disconnect
-    has_null_assign = scoped_contains(generated_code, 'default_conn = NULL', scope='code_only') or scoped_contains(generated_code, '= NULL', scope='code_only')
+    # Inside the disconnected callback itself: any `= NULL` in the file passed.
+    has_null_assign = _conn_cleared_on_disconnect(generated_code)
     details.append(
         CheckDetail(
             check_name="default_conn_cleared_on_disconnect",
@@ -244,4 +246,124 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
+    # Check: the target-name match is exact (length compared too), so a device
+    # whose name is a prefix of the target is not connected to.
+    exact = _name_match_exact(generated_code)
+    details.append(
+        CheckDetail(
+            check_name="target_name_match_exact",
+            passed=exact,
+            expected="advertised name compared with the target including its length",
+            actual="exact" if exact else "prefix match — length not compared",
+            check_type="constraint",
+        )
+    )
+
     return details
+
+
+def _blank_noise(code: str) -> str:
+    """Blank comments and string-literal contents, keeping every offset."""
+    code = blank_comments(code)
+    return re.sub(
+        r'"(?:[^"\\\n]|\\.)*"', lambda m: re.sub(r"[^\n]", " ", m.group(0)), code
+    )
+
+
+def _match_close(src: str, open_idx: int) -> int:
+    """Index of the bracket closing the one at ``open_idx`` (or len(src))."""
+    pairs = {"(": ")", "{": "}", "[": "]"}
+    opener, closer = src[open_idx], pairs[src[open_idx]]
+    depth = 0
+    for i in range(open_idx, len(src)):
+        if src[i] == opener:
+            depth += 1
+        elif src[i] == closer:
+            depth -= 1
+            if depth == 0:
+                return i
+    return len(src)
+
+
+def _call_args(src: str, open_idx: int) -> list[str]:
+    """Top-level comma-separated arguments of the call whose ``(`` is at open_idx."""
+    close = _match_close(src, open_idx)
+    args, depth, cur = [], 0, []
+    for ch in src[open_idx + 1 : close]:
+        if ch in "([{":
+            depth += 1
+        elif ch in ")]}":
+            depth -= 1
+        if ch == "," and depth == 0:
+            args.append("".join(cur).strip())
+            cur = []
+        else:
+            cur.append(ch)
+    args.append("".join(cur).strip())
+    return args
+
+
+def _func_def(src: str, name: str) -> tuple[list[str], int, int] | None:
+    """``(param_names, body_start, body_end)`` of function ``name``'s definition."""
+    for m in re.finditer(rf"\b{re.escape(name)}\s*\(", src):
+        close = _match_close(src, m.end() - 1)
+        after = re.match(r"\s*\{", src[close + 1 :])
+        if not after:
+            continue
+        before = src[: m.start()].rstrip()
+        if not re.search(r"[\w\*]$", before) or re.search(r"\b(?:return|else)$", before):
+            continue
+        params = [
+            (re.findall(r"\w+", p) or [""])[-1]
+            for p in src[m.end() : close].split(",")
+        ]
+        body_open = close + 1 + after.end() - 1
+        return params, body_open + 1, _match_close(src, body_open)
+    return None
+
+
+def _conn_cleared_on_disconnect(code: str) -> bool:
+    """The disconnected callback NULLs the file-scope bt_conn pointer it releases."""
+    src = _blank_noise(code)
+    cb = re.search(r"\.disconnected\s*=\s*(\w+)", src)
+    fd = _func_def(src, cb.group(1)) if cb else None
+    if not fd:
+        return False
+    body = src[fd[1] : fd[2]]
+    globals_ = re.findall(r"^(?:static\s+)?struct\s+bt_conn\s*\*\s*(\w+)", src, re.M)
+    return any(re.search(rf"\b{g}\s*=\s*NULL\b", body) for g in globals_)
+
+
+def _name_match_exact(code: str) -> bool:
+    """The advertised-name comparison is exact, not a prefix match.
+
+    A ``memcmp``/``strncmp`` of the name must sit in a function that also
+    compares a length with the target's length (``data_len == strlen(NAME)``,
+    ``len != sizeof(NAME) - 1``, ...); ``strcmp`` on a terminated copy is exact
+    by itself. Without a name comparison at all there is nothing to judge.
+    """
+    src = _blank_noise(code)
+    calls = [
+        m for m in re.finditer(r"\b(memcmp|strncmp|strcmp)\s*\(", src)
+        if re.search(r"name|NAME", " ".join(_call_args(code, m.end() - 1)))
+    ]
+    if not calls:
+        return True
+    funcs = []
+    for m in re.finditer(r"\b(\w+)\s*\([^;{)]*\)\s*\{", src):
+        fd = _func_def(src, m.group(1))
+        if fd and fd[1] - 1 == src.find("{", m.start()):
+            funcs.append((fd[1], fd[2]))
+    for m in calls:
+        if m.group(1) == "strcmp":
+            continue
+        span = next(((a, b) for a, b in funcs if a <= m.start() < b), (0, len(src)))
+        body = src[span[0] : span[1]]
+        length_eq = re.search(
+            r"\w*len\w*(?:\s*->\s*\w+|\.\w+)?\s*(?:==|!=)\s*\(?\s*(?:strlen|sizeof|ARRAY_SIZE|[A-Z][A-Z0-9_]*LEN\b)"
+            r"|(?:strlen|sizeof|ARRAY_SIZE)\s*\([^)]*\)\s*(?:-\s*1\s*)?(?:==|!=)\s*\w+(?:\s*->\s*\w+|\.\w+)*len",
+            body,
+        )
+        if not length_eq:
+            return False
+    return True

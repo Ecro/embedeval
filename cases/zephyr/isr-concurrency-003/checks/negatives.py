@@ -86,4 +86,25 @@ NEGATIVES = [
         "should_fail": ["key_passed_to_unlock"],
         "bug_description": "Spinlock key not saved from k_spin_lock — interrupt state not restored on unlock",
     },
+    {
+        "name": "isr_unlocked_increment",
+        "description": "the ISR increments the counter without taking the spinlock",
+        "mutation": lambda code: code.replace(
+            "\tkey = k_spin_lock(&counter_lock);\n\tshared_counter++;\n"
+            "\tk_spin_unlock(&counter_lock, key);",
+            "\tshared_counter++;",
+            1,
+        ),
+        "must_fail": ["shared_updates_under_spinlock"],
+    },
+    {
+        "name": "unlock_wrong_key",
+        "description": "the ISR unlocks with a zero key literal instead of the saved one",
+        "mutation": lambda code: code.replace(
+            "\tshared_counter++;\n\tk_spin_unlock(&counter_lock, key);",
+            "\tshared_counter++;\n\tk_spin_unlock(&counter_lock, (k_spinlock_key_t){0});",
+            1,
+        ),
+        "must_fail": ["unlock_uses_saved_key"],
+    },
 ]

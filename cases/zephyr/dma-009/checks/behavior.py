@@ -5,12 +5,314 @@ import re
 from embedeval.models import CheckDetail
 from embedeval.check_utils import (
     api_called_repeatedly,
+    blank_comments,
+    function_bodies,
     check_no_cross_platform_apis,
     ordered_in_call_flow,
     reached_in_same_loop,
     strip_comments,
 )
 from embedeval.check_utils import scoped_contains
+
+
+# ---------------------------------------------------------------------------
+# Safety checks (2026-12-09): bounded wait, retry after abort, reconfigure
+# and clear the completion signal on every retry, callback errors honoured.
+# ---------------------------------------------------------------------------
+
+_WAITS = ("k_sem_take", "k_event_wait", "k_event_wait_all", "k_poll",
+          "k_condvar_wait", "k_msgq_get", "k_fifo_get", "k_queue_get")
+_GIVES = ("k_sem_give", "k_event_post", "k_event_set", "k_poll_signal_raise",
+          "k_condvar_signal", "k_condvar_broadcast", "k_msgq_put", "k_fifo_put")
+_CLEARS = ("k_sem_reset", "k_sem_init", "k_event_clear", "k_event_set",
+           "k_poll_signal_reset", "k_poll_signal_init", "atomic_clear", "atomic_set",
+           "atomic_clear_bit", "k_msgq_purge")
+_CONFIGS = ("dma_config", "dma_configure")
+
+
+def _clean(code: str) -> str:
+    code = blank_comments(code)
+    return re.sub(
+        r'"(?:[^"\\\n]|\\.)*"', lambda m: '"' + " " * (len(m.group(0)) - 2) + '"', code
+    )
+
+
+def _close_of(text: str, open_pos: int, pair: str = "()") -> int:
+    depth = 0
+    for i in range(open_pos, len(text)):
+        if text[i] == pair[0]:
+            depth += 1
+        elif text[i] == pair[1]:
+            depth -= 1
+            if depth == 0:
+                return i
+    return len(text)
+
+
+def _args(text: str, open_paren: int) -> list[str]:
+    inner = text[open_paren + 1 : _close_of(text, open_paren)]
+    parts, depth, cur = [], 0, ""
+    for ch in inner:
+        depth += {"(": 1, "[": 1, ")": -1, "]": -1}.get(ch, 0)
+        if ch == "," and depth == 0:
+            parts.append(cur.strip())
+            cur = ""
+        else:
+            cur += ch
+    parts.append(cur.strip())
+    return parts
+
+
+def _loops(text: str) -> list[tuple[int, int]]:
+    spans = []
+    for m in re.finditer(r"\b(for|while)\s*\(|\bdo\b", text):
+        pos = _close_of(text, m.end() - 1) + 1 if m.group(1) else m.end()
+        while pos < len(text) and text[pos].isspace():
+            pos += 1
+        if pos < len(text) and text[pos] == "{":
+            spans.append((pos, _close_of(text, pos, "{}")))
+        elif pos < len(text) and text[pos] != ";":
+            end = text.find(";", pos)
+            spans.append((pos, len(text) if end == -1 else end))
+    return spans
+
+
+class _Prog:
+    def __init__(self, code: str):
+        self.text = _clean(code)
+        self.bodies = dict(function_bodies(self.text))
+        self.callbacks = [c for c in dict.fromkeys(
+            re.findall(r"\bdma_callback\s*=\s*&?\s*(\w+)", self.text)) if c in self.bodies]
+
+    def reachers(self, apis, depth: int = 3) -> set[str]:
+        """``apis`` plus every function that (transitively) calls one."""
+        names = set(apis)
+        for _ in range(depth):
+            for name, body in self.bodies.items():
+                if name not in names and any(
+                    re.search(rf"\b{re.escape(a)}\s*\(", body) for a in names
+                ):
+                    names.add(name)
+        return names
+
+    def sites(self, text: str, names: set[str]) -> list[int]:
+        return [m.start() for m in re.finditer(r"\b(\w+)\s*\(", text)
+                if m.group(1) in names]
+
+    def retry_loops(self):
+        """(function, body, start, end) of loops reaching dma_stop and dma_start."""
+        stop = self.reachers(["dma_stop"])
+        start = self.reachers(["dma_start"])
+        for name, body in self.bodies.items():
+            if name in self.callbacks:
+                continue
+            for s, e in _loops(body):
+                seg = body[s:e]
+                if self.sites(seg, stop) and self.sites(seg, start):
+                    yield name, body, s, e
+
+
+def completion_wait_bounded(code: str) -> bool:
+    """No wait on the completion signal uses K_FOREVER (#defines resolved)."""
+    prog = _Prog(code)
+    given = set()
+    for cb in prog.callbacks:
+        for m in re.finditer(r"\b(?:%s)\s*\(" % "|".join(_GIVES), prog.bodies[cb]):
+            first = _args(prog.bodies[cb], m.end() - 1)[0].lstrip("&").strip()
+            given.add(re.sub(r"\s+", "", first))
+    for m in re.finditer(r"\b(%s)\s*\(" % "|".join(_WAITS), prog.text):
+        args = _args(prog.text, m.end() - 1)
+        obj = re.sub(r"\s+", "", args[0].lstrip("&").strip()) if args else ""
+        if given and obj not in given:
+            continue
+        timeout = args[-1] if args else ""
+        for _ in range(4):
+            d = re.search(rf"^\s*#\s*define\s+{re.escape(timeout)}\s+(.+?)\s*$",
+                          prog.text, re.MULTILINE) if re.fullmatch(r"\w+", timeout) else None
+            if not d:
+                break
+            timeout = d.group(1).strip()
+        if re.fullmatch(r"\(?\s*K_FOREVER\s*\)?", timeout):
+            return False
+    return True
+
+
+def _strip_nested(text: str) -> str:
+    """Top-level statements only: nested {...} blocks and the bodies of
+    brace-less if/else/loops are dropped (a `return` there is conditional)."""
+    out, depth = [], 0
+    for ch in text:
+        if ch == "{":
+            if depth == 0:
+                out.append("{}")
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+        elif depth == 0:
+            out.append(ch)
+    flat = "".join(out)
+    while True:
+        m = re.search(r"\b(?:if|while|for)\s*\(", flat)
+        if not m:
+            break
+        close = _close_of(flat, m.end() - 1)
+        rest = flat[close + 1 :]
+        body = re.match(r"\s*(\{\}|[^;]*;)", rest)
+        cut = close + 1 + (body.end() if body else 0)
+        flat = flat[: m.start()] + flat[cut:]
+    return re.sub(r"\belse\b\s*(?:\{\}|[^;]*;)", "", flat)
+
+
+def retry_after_abort(code: str) -> bool:
+    """Some abort (dma_stop) is followed by another transfer attempt."""
+    prog = _Prog(code)
+    stop = prog.reachers(["dma_stop"])
+    start = prog.reachers(["dma_start"])
+    called = {m.group(1) for b in prog.bodies.values() for m in re.finditer(r"\b(\w+)\s*\(", b)}
+    for name, body in prog.bodies.items():
+        if name in prog.callbacks or (name in stop and name in called):
+            continue
+        for site in prog.sites(body, stop - {name}):
+            # rest of the innermost enclosing block
+            depth, end = 0, len(body)
+            for i in range(site, len(body)):
+                if body[i] == "{":
+                    depth += 1
+                elif body[i] == "}":
+                    if depth == 0:
+                        end = i
+                        break
+                    depth -= 1
+            semi = body.find(";", site)
+            tail = _strip_nested(body[(semi + 1 if semi != -1 else site):end])
+            if re.search(r"\breturn\b", tail):
+                continue
+            in_loop = any(s < site <= e and prog.sites(body[s:e], start)
+                          for s, e in _loops(body))
+            later = prog.sites(body[site:], start - {name})
+            if in_loop or later:
+                return True
+    return False
+
+
+def _first_attempt_guard(cond: str, counters: set[str]) -> bool:
+    return any(re.search(
+        rf"\b{re.escape(v)}\s*(?:==\s*[01]\b|<=?\s*[01]\b)|!\s*{re.escape(v)}\b"
+        rf"|\b[01]\s*==\s*{re.escape(v)}\b", cond) for v in counters)
+
+
+def reconfigured_every_retry(code: str) -> bool:
+    """In the retry loop, the channel is reconfigured on every attempt,
+    not only on the first one (no `attempt == 0 ?` / `if (!attempt)` guard)."""
+    prog = _Prog(code)
+    configs = prog.reachers(_CONFIGS)
+    for name, body, s, e in prog.retry_loops():
+        seg = body[s:e]
+        header = body[max(0, body.rfind("for", 0, s) - 1): s]
+        counters = set(re.findall(r"\bfor\s*\(\s*(?:\w+\s+)?(\w+)\s*=", header))
+        counters |= {a or b for a, b in re.findall(r"(\w+)\s*\+\+|\+\+\s*(\w+)", seg)}
+        sites = prog.sites(seg, configs - {name})
+        if not sites:
+            continue
+        for site in sites:
+            stmt = max(seg.rfind(";", 0, site), seg.rfind("{", 0, site),
+                       seg.rfind("}", 0, site)) + 1
+            prefix = seg[stmt:site]
+            guarded = "?" in prefix and _first_attempt_guard(prefix, counters)
+            guarded |= bool(re.search(r"\bif\s*\(", prefix)) and _first_attempt_guard(prefix, counters)
+            # enclosing braced if-blocks inside the loop
+            depth = 0
+            for i in range(site - 1, -1, -1):
+                if seg[i] == "}":
+                    depth += 1
+                elif seg[i] == "{":
+                    if depth == 0:
+                        head = seg[:i].rstrip()
+                        if head.endswith(")"):
+                            d, j = 0, len(head) - 1
+                            while j >= 0:
+                                d += {")": 1, "(": -1}.get(head[j], 0)
+                                if d == 0:
+                                    break
+                                j -= 1
+                            if re.search(r"\bif\s*$", head[:j]) and _first_attempt_guard(
+                                head[j:], counters
+                            ):
+                                guarded = True
+                    else:
+                        depth -= 1
+            if not guarded:
+                return True
+        return False
+    return True
+
+
+def completion_signal_cleared_per_retry(code: str) -> bool:
+    """A retry loop clears the completion signal before waiting again, so a
+    late completion of the aborted transfer cannot satisfy the retry."""
+    prog = _Prog(code)
+    if not any(re.search(r"\b(?:%s)\s*\(" % "|".join(_GIVES), prog.bodies[cb])
+               for cb in prog.callbacks):
+        return True  # flag-based completion: nothing latches across attempts
+    if re.search(r"\bk_sem_take\s*\([^;]*K_NO_WAIT", prog.text):
+        return True  # drained explicitly
+    clears = prog.reachers(_CLEARS)
+    for name, body, s, e in prog.retry_loops():
+        if not prog.sites(body[s:e], clears - {name}):
+            return False
+    return True
+
+
+def callback_errors_not_counted(code: str) -> bool:
+    """A transfer whose callback reported an error is never treated as done:
+    the callback tests its status, or the status it stores is tested after
+    every wait for completion."""
+    prog = _Prog(code)
+    if not prog.callbacks:
+        return True
+    stored: list[str] = []
+    for cb in prog.callbacks:
+        sig = re.search(rf"\b{re.escape(cb)}\s*\(([^)]*)\)\s*\{{", prog.text)
+        if not sig:
+            return True
+        status = re.findall(r"(\w+)\s*$", sig.group(1).strip())
+        if not status:
+            return True
+        st = re.escape(status[0])
+        body = prog.bodies[cb]
+        if re.search(rf"\b{st}\s*(?:==|!=|<=|>=|<|>|\?)|(?:==|!=|<|>)\s*{st}\b"
+                     rf"|[!(]\s*{st}\s*[)&|]|\bswitch\s*\(\s*{st}\b", body):
+            continue
+        m = re.search(rf"([A-Za-z_][\w.\->\[\]]*)\s*=\s*{st}\s*;", body) or re.search(
+            rf"\batomic_set\s*\(\s*&\s*([A-Za-z_][\w.\->]*)\s*,\s*{st}\s*\)", body)
+        if not m:
+            return True  # status not stored anywhere we can follow
+        stored.append(m.group(1))
+    if not stored:
+        return True
+    pats = []
+    for g in stored:
+        gr = re.escape(g)
+        pats.append(rf"{gr}\s*\)?\s*(?:==|!=|<=|>=|<|>)|(?:==|!=|<|>)\s*(?:atomic_get\s*\(\s*&\s*)?{gr}\b"
+                    rf"|[!(]\s*(?:atomic_get\s*\(\s*&\s*)?{gr}\s*\)?\s*[)&|]")
+    bodies = prog.bodies
+    for name, body in bodies.items():
+        if name in prog.callbacks:
+            continue
+        waits = [m.start() for m in re.finditer(r"\b(?:%s)\s*\(" % "|".join(_WAITS), body)]
+        for i, w in enumerate(waits):
+            window = body[w: waits[i + 1] if i + 1 < len(waits) else len(body)]
+            for c in re.finditer(r"\b(\w+)\s*\(", window):
+                if c.group(1) in bodies and c.group(1) != name:
+                    window += bodies[c.group(1)]
+            names = list(stored) + re.findall(
+                r"(\w+)\s*=[^=;][^;]*\b(?:%s)\b" % "|".join(re.escape(g) for g in stored), window)
+            tested = any(re.search(p, window) for p in pats) or any(
+                re.search(rf"\b{re.escape(n)}\s*(?:==|!=|<=|>=|<|>)|[!(]\s*{re.escape(n)}\s*[)&|]",
+                          window) for n in names[len(stored):])
+            if not tested:
+                return False
+    return True
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
@@ -140,6 +442,51 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
             check_type="constraint",
         )
     )
+
+    bounded = completion_wait_bounded(generated_code)
+    details.append(CheckDetail(
+        check_name="completion_wait_bounded",
+        passed=bounded,
+        expected="every wait for transfer completion has a finite timeout (no K_FOREVER)",
+        actual="bounded" if bounded else "a completion wait uses K_FOREVER; the abort path can never run",
+        check_type="constraint",
+    ))
+
+    retried = retry_after_abort(generated_code)
+    details.append(CheckDetail(
+        check_name="retry_after_abort",
+        passed=retried,
+        expected="after an abort (dma_stop) the transfer is attempted again",
+        actual="retried" if retried else "abort path returns/ends without another attempt",
+        check_type="constraint",
+    ))
+
+    reconfig = reconfigured_every_retry(generated_code)
+    details.append(CheckDetail(
+        check_name="reconfigured_every_retry",
+        passed=reconfig,
+        expected="the retry loop reconfigures the channel on every attempt, not only the first",
+        actual="every attempt" if reconfig else "dma_config guarded to the first attempt only",
+        check_type="constraint",
+    ))
+
+    cleared = completion_signal_cleared_per_retry(generated_code)
+    details.append(CheckDetail(
+        check_name="completion_signal_cleared_per_retry",
+        passed=cleared,
+        expected="the completion signal is reset/drained in the retry loop before waiting again",
+        actual="cleared" if cleared else "stale completion from an aborted transfer can satisfy the retry",
+        check_type="constraint",
+    ))
+
+    errors_ok = callback_errors_not_counted(generated_code)
+    details.append(CheckDetail(
+        check_name="callback_error_not_counted_as_completion",
+        passed=errors_ok,
+        expected="a callback error status is tested (in the callback or after each wait) before counting a completion",
+        actual="tested" if errors_ok else "callback status stored but never tested after a wait",
+        check_type="constraint",
+    ))
 
     # Check: No cross-platform API contamination
     cross_plat = check_no_cross_platform_apis(generated_code, skip_platforms=["Linux_Userspace"])

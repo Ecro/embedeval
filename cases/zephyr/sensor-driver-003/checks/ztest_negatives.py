@@ -35,4 +35,13 @@ NEGATIVES = [
             "\tret = sensor_channel_get(dev, SENSOR_CHAN_ACCEL_X, &xyz[0]);",
         ),
     },
+    {
+        "name": "fetch_unchecked",
+        "description": "a failed sensor_sample_fetch() is ignored and read_accel_xyz() returns 0",
+        "mutation": lambda code: code.replace(
+            "\tint ret = sensor_sample_fetch(dev);\n\n\tif (ret < 0) {\n\t\tprintk(\"sensor_sample_fetch failed: %d\\n\", ret);\n\t\treturn ret;\n\t}",
+            "\tint ret;\n\n\t(void)sensor_sample_fetch(dev);",
+            1,
+        ),
+    },
 ]

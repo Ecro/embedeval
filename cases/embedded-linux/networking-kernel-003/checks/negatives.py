@@ -257,4 +257,61 @@ NEGATIVES = [
         ),
         "must_fail": ["input_cb_sends_netlink_unicast"],
     },
+    # --- Safety-rule holes closed 2026-12-09 ---
+    {
+        "name": "reply_alloc_unchecked",
+        "description": "nlmsg_new() result used without a NULL check",
+        "mutation": lambda code: code.replace("\tif (!reply)\n\t\treturn;\n", "", 1),
+        "must_fail": ["reply_alloc_null_checked"],
+    },
+    {
+        "name": "nlmsg_put_unchecked",
+        "description": "nlmsg_put() NULL return dereferenced (and the reply leaked)",
+        "mutation": lambda code: code.replace(
+            "\tif (!rnlh) {\n\t\tnlmsg_free(reply);\n\t\treturn;\n\t}\n", "", 1
+        ),
+        "must_fail": ["nlmsg_put_null_checked"],
+    },
+    {
+        "name": "reply_leaked_on_put_failure",
+        "description": "nlmsg_put() failure returns without freeing the reply skb",
+        "mutation": lambda code: code.replace(
+            "\tif (!rnlh) {\n\t\tnlmsg_free(reply);\n\t\treturn;\n\t}",
+            "\tif (!rnlh)\n\t\treturn;",
+            1,
+        ),
+        "must_fail": ["reply_freed_on_nlmsg_put_failure"],
+    },
+    {
+        "name": "nlmsg_put_zero_payload",
+        "description": "nlmsg_put reserves no payload room; memcpy writes past the message",
+        "mutation": lambda code: code.replace(
+            "nlmsg_put(reply, 0, 0, NLMSG_DONE, sizeof(REPLY_PAYLOAD), 0);",
+            "nlmsg_put(reply, 0, 0, NLMSG_DONE, 0, 0);",
+            1,
+        ),
+        "must_fail": ["nlmsg_put_reserves_payload"],
+    },
+    {
+        "name": "reply_to_port_zero",
+        "description": "Reply unicast to port 0 (the kernel) instead of the sender",
+        "mutation": lambda code: code.replace(
+            "netlink_unicast(nl_sk, reply, pid, 0);", "netlink_unicast(nl_sk, reply, 0, 0);", 1
+        ),
+        "must_fail": ["reply_unicast_to_sender_portid"],
+    },
+    {
+        "name": "reply_to_sequence_number",
+        "description": "Destination taken from nlmsg_seq instead of the sender port id",
+        "mutation": lambda code: code.replace("pid = nlh->nlmsg_pid;", "pid = nlh->nlmsg_seq;", 1),
+        "must_fail": ["reply_unicast_to_sender_portid"],
+    },
+    {
+        "name": "release_unguarded",
+        "description": "netlink_kernel_release called without the NULL guard the prompt requires",
+        "mutation": lambda code: code.replace(
+            "\tif (nl_sk)\n\t\tnetlink_kernel_release(nl_sk);", "\tnetlink_kernel_release(nl_sk);", 1
+        ),
+        "must_fail": ["release_guarded_by_null_check"],
+    },
 ]

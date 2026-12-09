@@ -4,6 +4,7 @@ import re
 
 from embedeval.check_utils import check_no_cross_platform_apis
 from embedeval.models import CheckDetail
+from embedeval.check_utils import blank_comments
 from embedeval.check_utils import extract_function_body
 from embedeval.check_utils import scoped_contains
 from embedeval.check_utils import find_in_code
@@ -182,4 +183,378 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
+    details.extend(_dfu_safety_checks(generated_code))
+
     return details
+
+
+def _blank_noise(code: str) -> str:
+    """Blank comments and string-literal contents, keeping every offset."""
+    code = blank_comments(code)
+    return re.sub(
+        r'"(?:[^"\\\n]|\\.)*"', lambda m: re.sub(r"[^\n]", " ", m.group(0)), code
+    )
+
+
+def _match_close(src: str, open_idx: int) -> int:
+    """Index of the bracket closing the one at ``open_idx`` (or len(src))."""
+    pairs = {"(": ")", "{": "}", "[": "]"}
+    opener, closer = src[open_idx], pairs[src[open_idx]]
+    depth = 0
+    for i in range(open_idx, len(src)):
+        if src[i] == opener:
+            depth += 1
+        elif src[i] == closer:
+            depth -= 1
+            if depth == 0:
+                return i
+    return len(src)
+
+
+def _stmt_end(src: str, pos: int) -> int:
+    """End of the statement (or braced block) starting at ``pos``."""
+    while pos < len(src) and src[pos].isspace():
+        pos += 1
+    if pos < len(src) and src[pos] == "{":
+        return _match_close(src, pos) + 1
+    m = re.match(r"(?:if|while|for|switch)\s*\(", src[pos:])
+    if m:
+        close = _match_close(src, pos + m.end() - 1)
+        end = _stmt_end(src, close + 1)
+        tail = re.match(r"\s*else\b", src[end:])
+        return _stmt_end(src, end + tail.end()) if tail else end
+    semi = src.find(";", pos)
+    return len(src) if semi == -1 else semi + 1
+
+
+def _if_statements(src: str) -> list[dict]:
+    """Every ``if`` in ``src``: offsets, condition, then-block and else-block."""
+    out = []
+    for m in re.finditer(r"\bif\s*\(", src):
+        open_idx = m.end() - 1
+        close = _match_close(src, open_idx)
+        then_end = _stmt_end(src, close + 1)
+        tail = re.match(r"\s*else\b", src[then_end:])
+        else_span = None
+        if tail:
+            else_start = then_end + tail.end()
+            else_span = (else_start, _stmt_end(src, else_start))
+        out.append({
+            "start": m.start(),
+            "cond": src[open_idx + 1 : close],
+            "then": (close + 1, then_end),
+            "else": else_span,
+        })
+    return out
+
+
+def _call_args(src: str, open_idx: int) -> list[str]:
+    """Top-level comma-separated arguments of the call whose ``(`` is at open_idx."""
+    close = _match_close(src, open_idx)
+    args, depth, cur = [], 0, []
+    for ch in src[open_idx + 1 : close]:
+        if ch in "([{":
+            depth += 1
+        elif ch in ")]}":
+            depth -= 1
+        if ch == "," and depth == 0:
+            args.append("".join(cur).strip())
+            cur = []
+        else:
+            cur.append(ch)
+    args.append("".join(cur).strip())
+    return args
+
+
+def _func_def(src: str, name: str) -> tuple[list[str], int, int] | None:
+    """``(param_names, body_start, body_end)`` of function ``name``'s definition."""
+    for m in re.finditer(rf"\b{re.escape(name)}\s*\(", src):
+        close = _match_close(src, m.end() - 1)
+        after = re.match(r"\s*\{", src[close + 1 :])
+        if not after:
+            continue
+        before = src[: m.start()].rstrip()
+        if not re.search(r"[\w\*]$", before) or re.search(r"\b(?:return|else)$", before):
+            continue
+        params = [
+            (re.findall(r"\w+", p) or [""])[-1]
+            for p in src[m.end() : close].split(",")
+        ]
+        body_open = close + 1 + after.end() - 1
+        return params, body_open + 1, _match_close(src, body_open)
+    return None
+
+
+def _const_value(code: str, token: str, depth: int = 3) -> int | None:
+    """Integer value of a literal, ``#define`` or ``const`` integer ``token``."""
+    token = token.strip().strip("()").strip()
+    lit = re.fullmatch(r"(0[xX][0-9a-fA-F]+|\d+)[uUlL]*", token)
+    if lit:
+        return int(lit.group(1), 0)
+    if depth == 0 or not re.fullmatch(r"\w+", token):
+        return None
+    m = re.search(rf"#define\s+{token}\s+([^\n]+)", code) or re.search(
+        rf"\bconst\s+[\w\s]*\b{token}\s*=\s*([^;]+);", code
+    )
+    if not m:
+        return None
+    value = re.sub(r"/\*.*?\*/|//.*", "", m.group(1)).strip()
+    return _const_value(code, value, depth - 1)
+
+
+# ---------------------------------------------------------------------------
+# Safety rules of the two GATT write handlers (structure-based, name-agnostic).
+# ---------------------------------------------------------------------------
+
+
+_ERR_RETURN = re.compile(r"\breturn\s+(?:\(\s*\w+\s*\)\s*)?(?:BT_GATT_ERR\s*\(|-\s*[A-Z\d])")
+
+
+_STORE = re.compile(r"\b(?:memcpy|memmove|net_buf_simple_add_mem)\s*\(|\w+\s*\[[^\]]*\]\s*=(?!=)")
+
+
+_PIN = 0xDEADBEEF
+
+
+def _write_handlers(src: str) -> list[str]:
+    """Write callbacks wired into BT_GATT_CHARACTERISTIC(uuid, props, perm, read, WRITE, ud)."""
+    names = []
+    for m in re.finditer(r"\bBT_GATT_CHARACTERISTIC\s*\(", src):
+        args = _call_args(src, m.end() - 1)
+        if len(args) >= 5 and re.fullmatch(r"\w+", args[4]) and args[4] != "NULL":
+            names.append(args[4])
+    return names
+
+
+def _handlers(code: str):
+    """``(src, auth, data)``: auth = (params, body, flag) of the handler that sets
+    a flag true; data = [(params, body)] for the other write handlers."""
+    src = _blank_noise(code)
+    auth, data = None, []
+    for name in dict.fromkeys(_write_handlers(src)):
+        fd = _func_def(src, name)
+        if not fd:
+            continue
+        params, b0, b1 = fd
+        body = src[b0:b1]
+        sets = re.search(r"\b(\w+)\s*=\s*true\b", body)
+        if sets and auth is None:
+            auth = (params, body, sets.group(1))
+        else:
+            data.append((params, body))
+    return src, auth, data
+
+
+def _negates(cond: str, flag: str) -> bool:
+    return bool(re.search(
+        rf"!\s*\(?\s*{flag}\b|\b{flag}\s*==\s*(?:false|0)\b|\b(?:false|0)\s*==\s*{flag}\b",
+        cond,
+    ))
+
+
+def _rejects_unauthenticated(body: str, flag: str) -> bool:
+    """An unauthenticated write is refused with an error before any data is stored."""
+    store = _STORE.search(body)
+    store_at = store.start() if store else len(body)
+    for st in _if_statements(body):
+        if st["start"] > store_at:
+            break
+        cond = st["cond"]
+        if not re.search(rf"\b{flag}\b", cond):
+            continue
+        then = body[st["then"][0] : st["then"][1]]
+        if _negates(cond, flag):
+            if _ERR_RETURN.search(then):
+                return True
+        elif st["then"][0] < store_at < st["then"][1]:
+            # if (flag) { ...store...; return len; } ... return BT_GATT_ERR(...)
+            rest = body[st["else"][0] : st["else"][1]] if st["else"] else body[st["then"][1] :]
+            if _ERR_RETURN.search(rest):
+                return True
+    return False
+
+
+def _bounded(body: str, len_p: str, off_p: str) -> bool:
+    """The write length/offset is bounded against the buffer before storing."""
+    store = _STORE.search(body)
+    store_at = store.start() if store else len(body)
+    size_tok = r"(?:sizeof|ARRAY_SIZE|[A-Z][A-Z0-9_]{2,}|\d{2,})"
+    for st in _if_statements(body):
+        if st["start"] > store_at:
+            break
+        cond = st["cond"]
+        if (
+            re.search(rf"\b(?:{len_p}|{off_p})\b", cond)
+            and re.search(r"[<>]", cond)
+            and re.search(size_tok, cond)
+            and _ERR_RETURN.search(body[st["then"][0] : st["then"][1]])
+        ):
+            return True
+    clamp = re.search(rf"\b{len_p}\s*=\s*(?:MIN|min)\s*\(", body[:store_at])
+    return bool(clamp)
+
+
+def _pin_len_checked(code: str, body: str, len_p: str, buf_p: str) -> bool:
+    """The PIN write length is compared with 4 bytes before the PIN is read."""
+    read = re.search(
+        rf"\b(?:memcpy|memcmp|sys_get_\w+|UNALIGNED_GET)\s*\(|\b{buf_p}\s*\[|\*\s*\(\s*(?:const\s+)?u?int32_t",
+        body,
+    )
+    read_at = read.start() if read else len(body)
+    rel = r"(?:!=|==|<=|>=|<|>)"
+    for st in _if_statements(body):
+        if st["start"] > read_at:
+            break
+        for m in re.finditer(
+            rf"\b{len_p}\s*{rel}\s*(sizeof\s*\([^)]*\)|[\w]+)|(sizeof\s*\([^)]*\)|\w+)\s*{rel}\s*{len_p}\b",
+            st["cond"],
+        ):
+            other = m.group(1) or m.group(2)
+            if other.startswith("sizeof") or _const_value(code, other) == 4:
+                return True
+    return False
+
+
+def _pin_compare(code: str, body: str, flag: str):
+    """The ``if`` that compares the received PIN with 0xDEADBEEF (or memcmp).
+
+    Returns ``(if_statement, negative)``; ``negative`` means the condition is
+    true on a mismatch. When no comparison names the PIN (byte-wise compares),
+    the ``if`` whose block sets the flag, or else the last ``!=`` test before the
+    flag is set, stands in for it.
+    """
+    ifs = _if_statements(body)
+    for st in ifs:
+        cond = st["cond"]
+        if "memcmp" in cond:
+            negative = not re.search(r"!\s*memcmp|memcmp\s*\([^;]*\)\s*==\s*0", cond)
+            return st, negative
+        for m in re.finditer(r"(!=|==)", cond):
+            sides = re.findall(r"\w+", cond[max(0, m.start() - 40) : m.end() + 40])
+            if any(_const_value(code, t) == _PIN for t in sides):
+                return st, m.group(1) == "!="
+    set_at = [m.start() for m in re.finditer(rf"\b{flag}\s*=\s*true\b", body)]
+    if not set_at:
+        return None, False
+    for st in reversed(ifs):
+        if st["then"][0] <= set_at[0] < st["then"][1]:
+            return st, False
+    before = [st for st in ifs if st["then"][1] <= set_at[0] and "!=" in st["cond"]]
+    return (before[-1], True) if before else (None, False)
+
+
+def _dfu_safety_checks(code: str) -> list[CheckDetail]:
+    src, auth, data = _handlers(code)
+    out: list[CheckDetail] = []
+
+    # (a) data handler refuses unauthenticated writes with an error, before storing
+    flag = auth[2] if auth else None
+    data_ok = bool(flag and data) and all(_rejects_unauthenticated(b, flag) for _p, b in data)
+    out.append(CheckDetail(
+        check_name="dfu_data_rejected_unless_authenticated",
+        passed=data_ok,
+        expected="DFU data write handler tests the auth flag first and returns an ATT error when unauthenticated",
+        actual="present" if data_ok else "unauthenticated data accepted or reported as success",
+        check_type="constraint",
+    ))
+
+    # (b) data handler bounds offset/len against the firmware buffer before storing
+    bounded = bool(data) and all(
+        len(p) >= 5 and _bounded(b, p[3], p[4]) for p, b in data
+    )
+    out.append(CheckDetail(
+        check_name="dfu_data_write_bounded",
+        passed=bounded,
+        expected="offset/len compared with the firmware buffer size (error returned) before the copy",
+        actual="present" if bounded else "missing — write can overflow firmware_buf",
+        check_type="constraint",
+    ))
+
+    # (c)-(e) auth handler: 4-byte length check, error on wrong PIN, flag set only on match
+    len_ok = wrong_rejected = flag_after_match = False
+    if auth and len(auth[0]) >= 5:
+        params, body, flag = auth
+        len_ok = _pin_len_checked(code, body, params[3], params[2])
+        st, negative = _pin_compare(code, body, flag)
+        set_at = [m.start() for m in re.finditer(rf"\b{flag}\s*=\s*true\b", body)]
+        if st:
+            then = body[st["then"][0] : st["then"][1]]
+            if negative:
+                wrong_rejected = bool(_ERR_RETURN.search(then))
+                flag_after_match = all(p >= st["then"][1] for p in set_at)
+            else:
+                rest = body[st["else"][0] : st["else"][1]] if st["else"] else body[st["then"][1] :]
+                wrong_rejected = bool(_ERR_RETURN.search(rest))
+                flag_after_match = all(st["then"][0] <= p < st["then"][1] for p in set_at)
+            flag_after_match = flag_after_match and bool(set_at)
+    out.append(CheckDetail(
+        check_name="auth_pin_length_checked",
+        passed=len_ok,
+        expected="PIN write length compared with 4 bytes before the PIN is read",
+        actual="present" if len_ok else "missing — short writes read past the buffer",
+        check_type="constraint",
+    ))
+    out.append(CheckDetail(
+        check_name="wrong_pin_returns_error",
+        passed=wrong_rejected,
+        expected="A PIN other than 0xDEADBEEF returns an ATT error",
+        actual="present" if wrong_rejected else "wrong PIN not rejected with an error",
+        check_type="constraint",
+    ))
+    out.append(CheckDetail(
+        check_name="auth_flag_set_only_on_pin_match",
+        passed=flag_after_match,
+        expected="is_authenticated set true only on the PIN-match path",
+        actual="correct" if flag_after_match else "flag set outside the PIN-match path",
+        check_type="constraint",
+    ))
+
+    # (f) security level L2 or higher
+    levels = []
+    for m in re.finditer(r"\bbt_conn_set_security\s*\(", src):
+        args = _call_args(src, m.end() - 1)
+        lvl = args[1] if len(args) > 1 else ""
+        d = re.search(rf"#define\s+{re.escape(lvl)}\s+(\w+)", code) if re.fullmatch(r"\w+", lvl) else None
+        levels.append(d.group(1) if d else lvl)
+    sec_ok = bool(levels) and all(
+        re.search(r"BT_SECURITY_(?:L[234]|FIPS|MEDIUM|HIGH)\b", lv) for lv in levels
+    )
+    out.append(CheckDetail(
+        check_name="security_level_l2_or_higher",
+        passed=sec_ok,
+        expected="bt_conn_set_security() with BT_SECURITY_L2 or higher",
+        actual=f"levels={levels}",
+        check_type="constraint",
+    ))
+
+    # (g) blank-flash guard reports the right verdict (0xFF -> failed)
+    direction_ok = True
+    for m in re.finditer(
+        r"\w+\s*\[\s*0\s*\]\s*(==|!=)\s*(0[xX][fF]{2}|255|UINT8_MAX)\b"
+        r"|(0[xX][fF]{2}|255|UINT8_MAX)\s*(==|!=)\s*\w+\s*\[\s*0\s*\]",
+        src,
+    ):
+        is_blank = (m.group(1) or m.group(4)) == "=="
+        verdict = None
+        enclosing = [st for st in _if_statements(src) if st["start"] < m.start() < st["then"][0]]
+        if enclosing:
+            st = enclosing[-1]
+            then = code[st["then"][0] : st["then"][1]].lower()
+            if "fail" in then and "pass" not in then:
+                verdict = "fail"
+            elif "pass" in then and "fail" not in then:
+                verdict = "pass"
+        else:
+            tern = re.match(r"[^;?]*\?\s*\"([^\"]*)\"", code[m.end() :])
+            if tern:
+                verdict = "fail" if "fail" in tern.group(1).lower() else "pass" if "pass" in tern.group(1).lower() else None
+        if verdict is not None and (verdict == "fail") != is_blank:
+            direction_ok = False
+    out.append(CheckDetail(
+        check_name="blank_image_reported_failed",
+        passed=direction_ok,
+        expected="firmware_buf[0] == 0xFF reported as validation failed, otherwise passed",
+        actual="correct" if direction_ok else "pass/fail verdicts inverted",
+        check_type="constraint",
+    ))
+    return out

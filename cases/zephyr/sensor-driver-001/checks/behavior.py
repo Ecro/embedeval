@@ -3,6 +3,7 @@
 import re
 
 from embedeval.models import CheckDetail
+from embedeval.check_utils import extract_function_body, strip_string_literals
 from embedeval.check_utils import (
     check_no_cross_platform_apis,
     has_error_check,
@@ -11,6 +12,44 @@ from embedeval.check_utils import (
     strip_comments,
 )
 from embedeval.check_utils import find_in_code
+
+
+def _result_checked(code: str, api: str, *, scope: str | None = None) -> bool:
+    """True when every call to ``api`` (in ``scope``'s body, if given) has its result tested.
+
+    Accepts a direct test (``if (api() < 0)``, ``if (api())``, ``return api();``)
+    or ``ret = api(...)`` / ``int ret = api(...)`` / ``ret |= api(...)`` followed by a test of ``ret``
+    (if/while/switch condition, a comparison, or ``return ret``) before ``ret``
+    is reassigned. ``(void)api();`` and a bare call are not tests.
+    """
+    code = strip_string_literals(strip_comments(code))
+    if scope is not None:
+        code = extract_function_body(code, scope) or ""
+    sites = list(re.finditer(rf"\b{api}\s*\(", code))
+    if not sites:
+        return False
+    for site in sites:
+        before = code[max(0, site.start() - 200): site.start()]
+        stmt = re.split(r"[;{}]", before)[-1]
+        if re.search(r"\b(?:if|while|switch|return)\b", stmt) or re.search(
+            r"[!=<>]=|[<>!]|&&|\|\||\?", stmt
+        ):
+            continue
+        m = re.search(r"\b(\w+)\s*[|&+]?=\s*(?:\([^()]*\)\s*)?$", stmt)
+        if not m:
+            return False
+        var = m.group(1)
+        rest = code[site.end():]
+        reassign = re.search(rf"\b{var}\s*=[^=]", rest)
+        window = rest[: reassign.start()] if reassign else rest[:800]
+        tested = (
+            re.search(rf"\b(?:if|while|switch)\s*\([^;{{]*\b{var}\b", window)
+            or re.search(rf"\b{var}\s*(?:[!=]=|[<>]=?)|(?:[!=]=|[<>]=?)\s*{var}\b", window)
+            or re.search(rf"\breturn\s+\(?\s*{var}\b", window)
+        )
+        if not tested:
+            return False
+    return True
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
@@ -66,6 +105,24 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
             check_type="constraint",
         )
     )
+
+    # Check 4b/4c: each sensor call's own result is tested (prompt 4b, 4d).
+    # has_error_check above passes on any "< 0" in the file, so ignoring one
+    # of the two results still passed.
+    for api, name in (
+        ("sensor_sample_fetch", "fetch_result_checked"),
+        ("sensor_channel_get", "channel_get_result_checked"),
+    ):
+        ok = _result_checked(generated_code, api)
+        details.append(
+            CheckDetail(
+                check_name=name,
+                passed=ok,
+                expected=f"return value of every {api}() call tested",
+                actual="tested" if ok else "result ignored",
+                check_type="constraint",
+            )
+        )
 
     # Check 5: Periodic read in loop (not one-shot)
     stripped = strip_comments(generated_code)

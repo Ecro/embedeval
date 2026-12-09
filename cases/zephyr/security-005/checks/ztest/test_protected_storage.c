@@ -63,4 +63,14 @@ ZTEST(security_005, test_really_in_protected_storage)
 	zassert_mem_equal(buf, "stored", 6);
 }
 
+ZTEST(security_005, test_store_failure_is_reported)
+{
+	/* One byte more than an entry may hold: psa_ps_set() rejects it. */
+	static uint8_t big[CONFIG_SECURE_STORAGE_ITS_MAX_DATA_SIZE + 1];
+
+	memset(big, 0x42, sizeof(big));
+	zassert_true(secret_store(401, big, sizeof(big)) < 0,
+		     "a psa_ps_set() failure must be reported");
+}
+
 ZTEST_SUITE(security_005, NULL, setup, NULL, NULL, NULL);

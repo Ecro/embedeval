@@ -66,6 +66,86 @@ def _handshake_fields(code: str) -> set[str]:
     }
 
 
+def _flag_tests(body: str, handshake: set[str]) -> list[int]:
+    """Offsets of while/if conditions in ``body`` that read a handshake field."""
+    found = []
+    for m in re.finditer(r"\b(?:while|if)\s*\(", body):
+        depth, i = 1, m.end()
+        while i < len(body) and depth:
+            depth += {"(": 1, ")": -1}.get(body[i], 0)
+            i += 1
+        cond = body[m.end() : i - 1]
+        if any(re.search(rf"\b{re.escape(f)}\b", cond) for f in handshake):
+            found.append(m.start())
+    return found
+
+
+def _shared_accesses(body: str, roots: set[str], handshake: set[str]) -> list[tuple[int, bool]]:
+    """(offset, is_store) of every access to a non-handshake field of the shared region."""
+    out = []
+    for root in roots:
+        pat = re.compile(rf"(?<![\w.>])\b{re.escape(root)}\s*((?:(?:\.|->)\s*\w+|\[[^\]]*\])+)")
+        for m in pat.finditer(body):
+            fields = re.findall(r"\w+", re.sub(r"\[[^\]]*\]", "", m.group(1)))
+            if not fields or any(f in handshake for f in fields):
+                continue
+            after = body[m.end():]
+            is_store = bool(re.match(r"\s*(?:[-+*/|&^]?=(?!=)|\+\+|--)", after)) or bool(
+                re.search(r"\b(?:memcpy|memset|memmove)\s*\(\s*\(?[^,]*$", body[max(0, m.start() - 40): m.start()])
+                and re.match(r"[^,]*,", after)
+            )
+            out.append((m.start(), is_store))
+    return sorted(out)
+
+
+def _handshake_order(code: str) -> dict[str, list[str]]:
+    """Problems with when each side touches the payload relative to the flag.
+
+    producer: tests the flag before writing the payload (waits for the slot)
+    consumer: tests the flag before reading the payload, and hands the slot
+              back (its last flag store) only after its last payload read
+    Helpers whose only flag test is in their caller are accepted.
+    """
+    clean = strip_string_literals(strip_comments(code))
+    handshake = _handshake_fields(clean)
+    if not handshake:
+        return {}
+    stores = _stores(clean)
+    roots = {root for _f, root, field, _v, _p in stores if field in handshake}
+    bodies = dict(function_bodies(clean))
+    problems: dict[str, list[str]] = {"producer": [], "consumer": [], "release": []}
+
+    def caller_tests_first(func: str) -> bool:
+        callers = [
+            (name, m.start())
+            for name, body in bodies.items()
+            for m in re.finditer(rf"\b{re.escape(func)}\s*\(", body)
+            if name != func
+        ]
+        return bool(callers) and all(
+            any(t < pos for t in _flag_tests(bodies[name], handshake)) for name, pos in callers
+        )
+
+    for func, body in bodies.items():
+        if func == "main":
+            continue
+        accesses = _shared_accesses(body, roots, handshake)
+        writes = [pos for pos, st in accesses if st]
+        reads = [pos for pos, st in accesses if not st]
+        tests = _flag_tests(body, handshake)
+        if writes:
+            if not any(t < writes[0] for t in tests) and not caller_tests_first(func):
+                problems["producer"].append(func)
+            continue
+        if reads:
+            if not any(t < reads[0] for t in tests) and not caller_tests_first(func):
+                problems["consumer"].append(func)
+            releases = [pos for f2, _r, field, _v, pos in stores if f2 == func and field in handshake]
+            if releases and max(reads) > max(releases):
+                problems["release"].append(func)
+    return problems
+
+
 def run_checks(generated_code: str) -> list[CheckDetail]:
     details: list[CheckDetail] = []
     stripped = strip_comments(generated_code)
@@ -207,6 +287,35 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         passed=len(cross_plat) == 0,
         expected="No FreeRTOS/Arduino/STM32_HAL APIs",
         actual="clean" if not cross_plat else f"found: {[a for a, _ in cross_plat]}",
+        check_type="constraint",
+    ))
+
+    # Handshake discipline (requirements 3-5). Names and flag values are the
+    # model's own: the handshake field is any shared field stored with 2+
+    # constant values and tested in a condition.
+    order = _handshake_order(generated_code)
+    producer_ok = bool(order) and not order["producer"]
+    details.append(CheckDetail(
+        check_name="producer_waits_for_free_slot",
+        passed=producer_ok if order else True,
+        expected="Producer tests the handshake flag before writing the payload",
+        actual="ok" if producer_ok or not order else f"writes without checking the flag: {order['producer']}",
+        check_type="constraint",
+    ))
+    consumer_ok = bool(order) and not order["consumer"]
+    details.append(CheckDetail(
+        check_name="consumer_reads_only_when_flagged",
+        passed=consumer_ok if order else True,
+        expected="Consumer tests the handshake flag before reading the payload",
+        actual="ok" if consumer_ok or not order else f"reads without checking the flag: {order['consumer']}",
+        check_type="constraint",
+    ))
+    release_ok = bool(order) and not order["release"]
+    details.append(CheckDetail(
+        check_name="consumer_releases_after_read",
+        passed=release_ok if order else True,
+        expected="Consumer hands the slot back only after its last payload read",
+        actual="ok" if release_ok or not order else f"payload read after release: {order['release']}",
         check_type="constraint",
     ))
 

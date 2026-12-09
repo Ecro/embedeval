@@ -3,6 +3,7 @@
 #include <zephyr/fs/fs.h>
 #include <zephyr/storage/flash_map.h>
 #include <string.h>
+#include "embedeval_harness.h"
 
 extern struct fs_mount_t lfs_mnt;
 int storage_mount(void);
@@ -65,6 +66,35 @@ ZTEST(storage_007, test_recovers_then_keeps_data)
 	zassert_ok(storage_mount(), "second recovery failed");
 	write_file("/lfs/again.txt", "x");
 	zassert_ok(fs_unmount(&lfs_mnt));
+}
+
+/* main() writes a test file and closes it: after a remount the file system
+ * holds a non-empty file. An unclosed LittleFS file keeps its data in RAM, so
+ * it reads back empty.
+ */
+ZTEST(storage_007, test_main_file_reaches_flash)
+{
+	struct fs_dir_t dir;
+	struct fs_dirent ent;
+	bool found = false;
+
+	(void)fs_unmount(&lfs_mnt);
+	scribble_partition();
+
+	EMBEDEVAL_RUN_MAIN_EXPECT_OK(K_SECONDS(5));
+
+	(void)fs_unmount(&lfs_mnt); /* main() may have unmounted already */
+	zassert_ok(fs_mount(&lfs_mnt), "file system left by main() does not mount");
+	fs_dir_t_init(&dir);
+	zassert_ok(fs_opendir(&dir, "/lfs"));
+	while (fs_readdir(&dir, &ent) == 0 && ent.name[0] != '\0') {
+		if (ent.type == FS_DIR_ENTRY_FILE && ent.size > 0) {
+			found = true;
+		}
+	}
+	zassert_ok(fs_closedir(&dir));
+	zassert_ok(fs_unmount(&lfs_mnt));
+	zassert_true(found, "no non-empty file on flash after main(): file never written or closed");
 }
 
 ZTEST_SUITE(storage_007, NULL, NULL, NULL, NULL, NULL);

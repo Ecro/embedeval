@@ -6,6 +6,7 @@ from embedeval.check_utils import (
     libconfig_list_body,
     libconfig_list_entries,
     swupdate_hardware_compatibility_list,
+    swupdate_images_has_sha256,
 )
 from embedeval.models import CheckDetail
 
@@ -192,6 +193,34 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
             passed=len(image_entries) >= 1,
             expected="≥1 image entry",
             actual=f"{len(image_entries)}",
+            check_type="constraint",
+        )
+    )
+
+    # 11. Every image entry carries a sha256 integrity digest (prompt:
+    # "image entry (filename + device + sha256)"); without it SWUpdate
+    # writes the image unverified.
+    images_sha = swupdate_images_has_sha256(generated_code)
+    details.append(
+        CheckDetail(
+            check_name="each_image_has_sha256",
+            passed=images_sha,
+            expected="every images entry has sha256 =",
+            actual="yes" if images_sha else "no",
+            check_type="constraint",
+        )
+    )
+
+    # 12. Every sha256 value is a full 64-hex digest (a 32-hex value is
+    # md5-length and fails SWUpdate's integrity check / weakens it).
+    values = re.findall(r'\bsha256\s*[=:]\s*"([^"]*)"', generated_code)
+    bad = [v for v in values if not re.fullmatch(r"[0-9a-fA-F]{64}", v)]
+    details.append(
+        CheckDetail(
+            check_name="sha256_values_64_hex",
+            passed=bool(values) and not bad,
+            expected="every sha256 value is 64 hex characters",
+            actual=f"bad={[(len(v), v[:12]) for v in bad]}",
             check_type="constraint",
         )
     )

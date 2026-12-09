@@ -128,6 +128,28 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
+    # 5b. The failure is actually returned (not just printed). Accepts
+    # ``return register_netdevice_notifier(...)``, ``return <var>``,
+    # ``return -E...`` or a goto cleanup after the call.
+    init_code = strip_comments(init_body)
+    reg_returned = bool(re.search(r"\breturn\s+register_netdevice_notifier\s*\(", init_code))
+    if not reg_returned and lhs:
+        tail = init_code[init_code.find(lhs.group(0)) + len(lhs.group(0)):] if lhs.group(0) in init_code else ""
+        reg_returned = bool(
+            re.search(rf"\breturn\s+\(?\s*{re.escape(lhs.group(1))}\b", tail)
+            or re.search(r"\breturn\s+-\s*E\w+", tail)
+            or re.search(r"\bgoto\s+\w+", tail)
+        )
+    details.append(
+        CheckDetail(
+            check_name="register_failure_returned",
+            passed=reg_returned,
+            expected="init returns the register_netdevice_notifier() error",
+            actual="returned" if reg_returned else "registration error swallowed",
+            check_type="constraint",
+        )
+    )
+
     # 6. Callback returns NOTIFY_OK or NOTIFY_DONE (not 0 / -errno).
     cb_returns_notify = bool(
         re.search(r"return\s+NOTIFY_(OK|DONE)\b", cb_body)

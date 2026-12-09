@@ -1,9 +1,14 @@
 """Behavioral checks for BLE pairing with security."""
 
+import re
+
 from embedeval.check_utils import check_no_cross_platform_apis
 from embedeval.models import CheckDetail
+from embedeval.check_utils import blank_comments
 from embedeval.check_utils import scoped_contains
 from embedeval.check_utils import find_in_code
+from embedeval.check_utils import has_api_call
+from embedeval.check_utils import strip_comments
 
 _BLE_HALLUCINATED_APIS = [
     "BLEDevice.connect",
@@ -150,11 +155,9 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     )
 
     # Check 9: bt_enable error checked (strict)
-    enable_idx = find_in_code(generated_code, "bt_enable")
-    post_enable = generated_code[enable_idx:enable_idx + 100] if enable_idx != -1 else ""
-    has_enable_check = enable_idx != -1 and (
-        "if (err" in post_enable or "if (ret" in post_enable
-    )
+    # The result itself must be tested: a window after the call also matched
+    # the next call's `if (err)` when bt_enable() was called bare.
+    has_enable_check = _result_checked(generated_code, "bt_enable")
     details.append(
         CheckDetail(
             check_name="bt_enable_error_checked",
@@ -165,4 +168,108 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
+    # Check 10: "Check all return values" — the auth registrations and the
+    # security request are tested too, not only bt_enable().
+    reg_checked = _result_checked(generated_code, "bt_conn_auth_cb_register") and (
+        not has_api_call(strip_comments(generated_code), "bt_conn_auth_info_cb_register")
+        or _result_checked(generated_code, "bt_conn_auth_info_cb_register")
+    )
+    details.append(
+        CheckDetail(
+            check_name="auth_registration_checked",
+            passed=reg_checked,
+            expected="bt_conn_auth_cb_register()/bt_conn_auth_info_cb_register() results tested",
+            actual="present" if reg_checked else "registration failure ignored",
+            check_type="constraint",
+        )
+    )
+    sec_checked = _result_checked(generated_code, "bt_conn_set_security")
+    details.append(
+        CheckDetail(
+            check_name="set_security_result_checked",
+            passed=sec_checked,
+            expected="bt_conn_set_security() result tested",
+            actual="present" if sec_checked else "security request failure ignored",
+            check_type="constraint",
+        )
+    )
+
+    # Check 11: passkey_display wired into the auth callbacks. Without it the
+    # IO capability drops to no-display and pairing falls back to Just Works
+    # (no MITM), whatever security level is requested.
+    blanked = _blank_noise(generated_code)
+    display_cb = bool(re.search(r"\.passkey_display\s*=\s*(?!NULL\b)\w+", blanked))
+    details.append(
+        CheckDetail(
+            check_name="passkey_display_cb_assigned",
+            passed=display_cb,
+            expected="bt_conn_auth_cb has .passkey_display assigned (MITM-capable IO)",
+            actual="present" if display_cb else "missing — pairing cannot use passkey (no MITM)",
+            check_type="constraint",
+        )
+    )
+
     return details
+
+
+def _blank_noise(code: str) -> str:
+    """Blank comments and string-literal contents, keeping every offset."""
+    code = blank_comments(code)
+    return re.sub(
+        r'"(?:[^"\\\n]|\\.)*"', lambda m: re.sub(r"[^\n]", " ", m.group(0)), code
+    )
+
+
+def _in_test(prefix: str) -> bool:
+    """True when the statement text before a call puts it in a test.
+
+    Inside the parentheses of if/while/switch, after ``return``, or as an
+    operand of ``?:``/``&&``/``||``/assert.
+    """
+    if re.search(r"\breturn\b|\?|&&|\|\||\b(?:__ASSERT\w*|assert)\s*\(", prefix):
+        return True
+    for kw in re.finditer(r"\b(?:if|while|switch)\s*\(", prefix):
+        tail = prefix[kw.end() - 1 :]
+        if tail.count("(") > tail.count(")"):
+            return True
+    return False
+
+
+def _stmt_prefix(src: str, pos: int) -> str:
+    """Text of the current statement before ``pos``."""
+    start = max(src.rfind(";", 0, pos), src.rfind("{", 0, pos), src.rfind("}", 0, pos))
+    return src[start + 1 : pos]
+
+
+def _result_checked(code: str, api: str) -> bool:
+    """True when every call of ``api`` has its return value tested or returned.
+
+    Accepts ``if (api(...))``, ``if ((err = api(...)) < 0)``, ``return api(...)``
+    and ``x = api(...);`` whose next read of ``x`` is a test (if/while/switch/
+    return/?:/assert). A bare call, a ``(void)`` cast, or a result variable that
+    is overwritten before being tested is unchecked.
+    """
+    src = _blank_noise(code)
+    sites = list(re.finditer(rf"\b{re.escape(api)}\s*\(", src))
+    if not sites:
+        return False
+    for site in sites:
+        prefix = _stmt_prefix(src, site.start())
+        if _in_test(prefix):
+            continue
+        assign = re.search(r"(\w+)\s*=\s*(?:\(\s*\w+\s*\)\s*)?$", prefix)
+        if not assign:
+            return False
+        var = assign.group(1)
+        end = src.find(";", site.end())
+        if end == -1:
+            return False
+        use = re.search(rf"\b{re.escape(var)}\b", src[end:])
+        if not use:
+            return False
+        upos = end + use.start()
+        if re.match(rf"{re.escape(var)}\s*=(?!=)", src[upos:]):
+            return False
+        if not _in_test(_stmt_prefix(src, upos)):
+            return False
+    return True

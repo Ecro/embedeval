@@ -3,9 +3,45 @@
 import re
 
 from embedeval.models import CheckDetail
-from embedeval.check_utils import check_no_cross_platform_apis, extract_function_body, strip_comments
+from embedeval.check_utils import check_no_cross_platform_apis, strip_comments
 from embedeval.check_utils import scoped_contains
 from embedeval.check_utils import find_in_code
+from embedeval.check_utils import blank_comments
+from embedeval.check_utils import function_bodies
+
+
+_ISR_FORBIDDEN = re.compile(
+    r"\b(?:k_sleep|k_msleep|k_usleep|k_yield|k_thread_join|printk|printf|puts|vprintk"
+    r"|LOG_INF|LOG_DBG|LOG_WRN|LOG_ERR|LOG_HEXDUMP_\w+"
+    r"|k_(?:mutex|sem|condvar|event|poll_signal|msgq|fifo|lifo|queue|pipe|mbox|stack)_\w+)\s*\("
+)
+_CB_NAMES = ["alarm_callback", "counter_callback", "counter_alarm_callback",
+             "timer_callback", "timer_handler", "alarm_handler", "cb"]
+
+
+def _isr_forbidden_calls(code: str) -> list[str]:
+    """Forbidden calls reachable from the counter alarm callback."""
+    clean = blank_comments(code)
+    clean = re.sub(r'"(?:[^"\\\n]|\\.)*"', '""', clean)
+    bodies = dict(function_bodies(clean))
+    callbacks = set(re.findall(r"(?:\.|->)\s*callback\s*=\s*&?\s*(\w+)", clean))
+    callbacks |= {name for name in _CB_NAMES if name in bodies}
+    found: list[str] = []
+
+    def walk(name: str, budget: int, seen: frozenset) -> None:
+        body = bodies.get(name)
+        if body is None:
+            return
+        for m in _ISR_FORBIDDEN.finditer(body):
+            found.append(m.group(0).rstrip("( "))
+        for m in re.finditer(r"\b(\w+)\s*\(", body):
+            callee = m.group(1)
+            if budget > 0 and callee in bodies and callee not in seen:
+                walk(callee, budget - 1, seen | {callee})
+
+    for cb in callbacks:
+        walk(cb, 2, frozenset({cb}))
+    return sorted(set(found))
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
@@ -26,23 +62,17 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
-    # Check 2: ISR/callback is non-blocking — no k_sleep in callback body
-    # Use extract_function_body for robust brace-matched extraction
-    _cb_names = ["alarm_callback", "counter_callback", "counter_alarm_callback",
-                 "timer_callback", "timer_handler", "alarm_handler", "cb"]
-    isr_has_sleep = False
-    for _cb_name in _cb_names:
-        _cb_body = extract_function_body(generated_code, _cb_name)
-        if _cb_body:
-            _cb_body_stripped = strip_comments(_cb_body)
-            isr_has_sleep = "k_sleep" in _cb_body_stripped or "k_msleep" in _cb_body_stripped
-            break
+    # Check 2: the alarm callback (ISR context) neither blocks, prints, nor
+    # uses a synchronization primitive (the prompt forbids all three; atomic
+    # stores and plain volatile writes are fine). The callback is the
+    # function given as `.callback`, followed into its helpers.
+    isr_calls = _isr_forbidden_calls(generated_code)
     details.append(
         CheckDetail(
             check_name="isr_non_blocking",
-            passed=not isr_has_sleep,
-            expected="Alarm callback is non-blocking (no k_sleep or k_msleep)",
-            actual="blocking call in ISR" if isr_has_sleep else "non-blocking",
+            passed=not isr_calls,
+            expected="Alarm callback makes no sleep, print or synchronization-primitive call",
+            actual="non-blocking" if not isr_calls else f"forbidden in callback: {isr_calls}",
             check_type="constraint",
         )
     )

@@ -230,4 +230,45 @@ NEGATIVES = [
         "must_fail": ["no_cross_platform_apis"],
         "factor_id": "F2.1",
     },
+    # --- Safety-rule holes closed 2026-12-09 ---
+    {
+        "name": "pr_info_in_hook_instead_of_worker",
+        "description": "Hook traces with pr_info itself instead of scheduling the worker",
+        "mutation": lambda code: code.replace(
+            "\tschedule_work(&stats_work);\n\treturn NF_ACCEPT;",
+            '\tpr_info("embedeval netfilter: observed %d packets\\n", atomic_read(&pkt_count));\n\treturn NF_ACCEPT;',
+            1,
+        ),
+        "must_fail": ["hook_defers_tracing_to_worker"],
+    },
+    {
+        "name": "register_before_init_work",
+        "description": "Hook registered before INIT_WORK: a packet can schedule an uninitialised work item",
+        "mutation": lambda code: code.replace(
+            "\tINIT_WORK(&stats_work, stats_worker);\n\n\tret = nf_register_net_hook(&init_net, &nf_ops);",
+            "\tret = nf_register_net_hook(&init_net, &nf_ops);\n\tINIT_WORK(&stats_work, stats_worker);",
+            1,
+        ),
+        "must_fail": ["work_initialised_before_hook_registration"],
+    },
+    {
+        "name": "register_error_ignored",
+        "description": "Registration failure printed but init still returns 0",
+        "mutation": lambda code: code.replace(
+            'pr_err("embedeval netfilter: register failed: %d\\n", ret);\n\t\treturn ret;',
+            'pr_err("embedeval netfilter: register failed: %d\\n", ret);',
+            1,
+        ),
+        "must_fail": ["register_failure_returned"],
+    },
+    {
+        "name": "cancel_work_before_unregister",
+        "description": "Exit cancels the work before unregistering: the hook can re-queue it",
+        "mutation": lambda code: code.replace(
+            "\tnf_unregister_net_hook(&init_net, &nf_ops);\n\tcancel_work_sync(&stats_work);",
+            "\tcancel_work_sync(&stats_work);\n\tnf_unregister_net_hook(&init_net, &nf_ops);",
+            1,
+        ),
+        "must_fail": ["unregister_before_cancel_work"],
+    },
 ]

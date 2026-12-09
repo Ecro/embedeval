@@ -22,4 +22,27 @@ NEGATIVES = [
         ),
         "must_fail": ["logging_loop_unbounded"],
     },
+    {
+        "name": "mount_unchecked",
+        "description": "nvs_mount() failure ignored; writes go to an unmounted store",
+        "mutation": lambda code: code.replace(
+            "    ret = nvs_mount(&fs);\n    if (ret < 0) {\n"
+            "        printk(\"nvs_mount failed: %d\\n\", ret);\n        return ret;\n    }",
+            "    (void)nvs_mount(&fs);",
+            1,
+        ),
+        "must_fail": ["mount_result_checked"],
+    },
+    {
+        "name": "full_aborts_logger",
+        "description": "any write error, ENOSPC included, terminates the logger",
+        "mutation": lambda code: code.replace(
+            "        if (ret < 0 && ret != -ENOSPC) {\n"
+            "            printk(\"Write error %d \u2014 continuing\\n\", ret);\n        }",
+            "        if (ret < 0) {\n            printk(\"Write error %d\\n\", ret);\n"
+            "            return ret;\n        }",
+            1,
+        ),
+        "must_fail": ["write_error_does_not_stop_logger"],
+    },
 ]

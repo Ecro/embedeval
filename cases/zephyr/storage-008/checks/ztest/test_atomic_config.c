@@ -2,6 +2,8 @@
 #include <zephyr/ztest.h>
 #include <zephyr/fs/nvs.h>
 #include <errno.h>
+#include <string.h>
+#include <zephyr/storage/flash_map.h>
 
 struct app_config {
 	uint32_t version;
@@ -62,6 +64,38 @@ ZTEST(storage_008, test_stale_temp_is_discarded)
 	zassert_equal(nvs_read(&nvs, ID_TEMP, &tmp, sizeof(tmp)), -ENOENT,
 		      "stale temp entry survived config_init()");
 	expect_primary(10, 100);
+}
+
+/* Make nvs_mount() fail: write junk over the closing entry of every 4 KiB
+ * block, so every NVS sector, whatever the sector size, looks closed (-EDEADLK).
+ * config_init() must report the failure, or have really recovered from it.
+ */
+ZTEST(storage_008, test_zz_mount_failure_reported)
+{
+	const struct flash_area *fa;
+	static const uint8_t junk[16];
+	struct app_config cfg = {.version = 5, .value = 55};
+	int ret;
+
+	zassert_ok(flash_area_open(FIXED_PARTITION_ID(storage_partition), &fa));
+	zassert_ok(flash_area_erase(fa, 0, fa->fa_size));
+	for (off_t blk = 4096; blk <= (off_t)fa->fa_size; blk += 4096) {
+		zassert_ok(flash_area_write(fa, blk - sizeof(junk), junk, sizeof(junk)));
+	}
+
+	/* a failed nvs_mount() does not clear the flag an earlier mount set */
+	nvs.ready = false;
+	ret = config_init();
+	if (ret == 0) {
+		/* claimed success: the store must then actually work */
+		zassert_ok(config_commit(&cfg), "config_init() returned 0 but NVS is not mounted");
+		expect_primary(5, 55);
+	} else {
+		zassert_true(ret < 0, "config_init() returned %d", ret);
+	}
+
+	zassert_ok(flash_area_erase(fa, 0, fa->fa_size));
+	flash_area_close(fa);
 }
 
 ZTEST_SUITE(storage_008, NULL, NULL, NULL, NULL, NULL);

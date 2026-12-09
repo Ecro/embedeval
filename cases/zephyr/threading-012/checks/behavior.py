@@ -6,6 +6,7 @@ import re
 from embedeval.check_utils import (
     check_no_cross_platform_apis,
     extract_function_body,
+    function_bodies,
     strip_comments,
 )
 from embedeval.models import CheckDetail
@@ -146,6 +147,59 @@ def _decimation_factors(code: str) -> list[int]:
 
 
 
+_BLOCKING_SEND = ("k_msgq_put", "k_pipe_put", "k_pipe_write", "k_mbox_put")
+_OUTPUT_CALL = re.compile(
+    r"\b(?:printk|printf|puts|LOG_INF|LOG_DBG|LOG_WRN|LOG_ERR|uart_poll_out|uart_tx"
+    r"|uart_fifo_fill|console_putchar)\s*\("
+)
+
+
+def _blocking_sends_in_sensor_path(code: str) -> list[str]:
+    """Queue/pipe/mailbox sends that may block, on a thread that does no output.
+
+    The thread that hands samples to the UART side must not wait for it: a
+    send with any timeout other than K_NO_WAIT stalls the 100 ms read until
+    the 1 s output thread drains the queue. Sends made only by threads that
+    themselves write to the UART are not the sensor path.
+    """
+    clean = re.sub(r'"(?:[^"\\\n]|\\.)*"', '""', strip_comments(code))
+    bodies = dict(function_bodies(clean))
+    entries = {"main"}
+    for api, index in (("K_THREAD_DEFINE", 2), ("k_thread_create", 3)):
+        for args in _call_args(clean, api):
+            if len(args) > index:
+                entries.add(re.sub(r"[^\w]", "", args[index]))
+
+    def reach(name: str, budget: int = 3, seen: frozenset = frozenset()) -> set[str]:
+        body = bodies.get(name)
+        if body is None:
+            return set()
+        out = {name}
+        for m in re.finditer(r"\b(\w+)\s*\(", body):
+            callee = m.group(1)
+            if budget > 0 and callee in bodies and callee not in seen | {name}:
+                out |= reach(callee, budget - 1, seen | {name})
+        return out
+
+    reached = {e: reach(e) for e in entries if e in bodies}
+    bad = []
+    for func, body in bodies.items():
+        for api in _BLOCKING_SEND:
+            for args in _call_args(body, api):
+                if not args:
+                    continue
+                timeout = args[-1]
+                resolved = _define_body(clean, timeout) or timeout
+                if resolved == "K_NO_WAIT":
+                    continue
+                for entry, funcs in reached.items():
+                    if func in funcs and not any(
+                        _OUTPUT_CALL.search(bodies[f]) for f in funcs
+                    ):
+                        bad.append(f"{entry}: {api}(..., {timeout})")
+    return sorted(set(bad))
+
+
 def run_checks(generated_code: str) -> list[CheckDetail]:
     details: list[CheckDetail] = []
     stripped = strip_comments(generated_code)
@@ -254,6 +308,17 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         passed=len(cross_plat) == 0,
         expected="No FreeRTOS/Arduino/STM32_HAL APIs",
         actual="clean" if not cross_plat else f"found: {[a for a, _ in cross_plat]}",
+        check_type="constraint",
+    ))
+
+    # Check: the sensor path never waits on the UART side (requirement 4):
+    # no blocking queue/pipe/mailbox send on a thread that does no output.
+    blocking = _blocking_sends_in_sensor_path(generated_code)
+    details.append(CheckDetail(
+        check_name="sensor_send_non_blocking",
+        passed=not blocking,
+        expected="Sensor thread hands data over with K_NO_WAIT (never waits for the UART thread)",
+        actual="ok" if not blocking else f"blocking send on the sensor path: {blocking}",
         check_type="constraint",
     ))
 

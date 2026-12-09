@@ -1,9 +1,50 @@
 """Behavioral checks for multi-channel accelerometer read."""
 
+import re
+
 from embedeval.models import CheckDetail
+from embedeval.check_utils import extract_function_body, strip_comments, strip_string_literals
 from embedeval.check_utils import check_no_cross_platform_apis, has_sleep_call
 from embedeval.check_utils import scoped_contains
 from embedeval.check_utils import find_in_code
+
+
+def _result_checked(code: str, api: str, *, scope: str | None = None) -> bool:
+    """True when every call to ``api`` (in ``scope``'s body, if given) has its result tested.
+
+    Accepts a direct test (``if (api() < 0)``, ``if (api())``, ``return api();``)
+    or ``ret = api(...)`` / ``int ret = api(...)`` / ``ret |= api(...)`` followed by a test of ``ret``
+    (if/while/switch condition, a comparison, or ``return ret``) before ``ret``
+    is reassigned. ``(void)api();`` and a bare call are not tests.
+    """
+    code = strip_string_literals(strip_comments(code))
+    if scope is not None:
+        code = extract_function_body(code, scope) or ""
+    sites = list(re.finditer(rf"\b{api}\s*\(", code))
+    if not sites:
+        return False
+    for site in sites:
+        before = code[max(0, site.start() - 200): site.start()]
+        stmt = re.split(r"[;{}]", before)[-1]
+        if re.search(r"\b(?:if|while|switch|return)\b", stmt) or re.search(
+            r"[!=<>]=|[<>!]|&&|\|\||\?", stmt
+        ):
+            continue
+        m = re.search(r"\b(\w+)\s*[|&+]?=\s*(?:\([^()]*\)\s*)?$", stmt)
+        if not m:
+            return False
+        var = m.group(1)
+        rest = code[site.end():]
+        reassign = re.search(rf"\b{var}\s*=[^=]", rest)
+        window = rest[: reassign.start()] if reassign else rest[:800]
+        tested = (
+            re.search(rf"\b(?:if|while|switch)\s*\([^;{{]*\b{var}\b", window)
+            or re.search(rf"\b{var}\s*(?:[!=]=|[<>]=?)|(?:[!=]=|[<>]=?)\s*{var}\b", window)
+            or re.search(rf"\breturn\s+\(?\s*{var}\b", window)
+        )
+        if not tested:
+            return False
+    return True
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
@@ -100,6 +141,17 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         passed=len(cross_plat) == 0,
         expected="No FreeRTOS/Arduino/STM32_HAL/POSIX APIs",
         actual="clean" if not cross_plat else f"found: {[a for a, _ in cross_plat]}",
+        check_type="constraint",
+    ))
+
+    # Every sensor_channel_get() result is tested (prompt 6): a failed axis
+    # read must not be returned as a valid measurement.
+    get_ok = _result_checked(generated_code, "sensor_channel_get")
+    details.append(CheckDetail(
+        check_name="channel_get_results_checked",
+        passed=get_ok,
+        expected="return value of every sensor_channel_get() call tested",
+        actual="tested" if get_ok else "an axis read's result is ignored",
         check_type="constraint",
     ))
 

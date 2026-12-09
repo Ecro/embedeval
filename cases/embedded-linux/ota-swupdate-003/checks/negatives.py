@@ -149,6 +149,17 @@ NEGATIVES = [
         "factor_id": "F6.2",
     },
     {
+        "name": "encrypted_false_on_one_image",
+        "description": "rootfs entry sets encrypted = false: the encrypted payload is written undecrypted (or a plaintext image is accepted).",
+        "mutation": lambda code: code.replace(
+            'bbbb";\n                    encrypted = true;',
+            'bbbb";\n                    encrypted = false;',
+            1,
+        ),
+        "must_fail": ["encrypted_true_per_image"],
+        "factor_id": "F6.2",
+    },
+    {
         "name": "encrypted_as_string",
         "description": "Swap ``encrypted = true`` bool for string ``\"true\"``. libconfig type-mismatches; SWUpdate rejects the descriptor or accepts it and skips decryption.",
         "mutation": _encrypted_as_string,

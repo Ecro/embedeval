@@ -40,4 +40,12 @@ NEGATIVES = [
             "",
         ),
     },
+    {
+        "name": "mount_unchecked",
+        "description": "config_init() ignores a failed nvs_mount() and returns 0",
+        "mutation": lambda code: code.replace(
+            "\tif (ret < 0) {\n\t\tprintk(\"NVS mount failed: %d\\n\", ret);\n\t\treturn ret;\n\t}\n",
+            "",
+        ),
+    },
 ]

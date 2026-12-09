@@ -150,4 +150,39 @@ NEGATIVES = [
         "must_fail": ["init_error_path_cleanup"],
         "factor_id": "F4.1",
     },
+    # --- Safety-rule holes closed 2026-12-09 ---
+    {
+        "name": "copy_from_user_unchecked",
+        "description": "copy_from_user result ignored",
+        "mutation": lambda code: code.replace(
+            "\t\tif (copy_from_user(&karg, (struct ioctl_arg __user *)arg,\n\t\t\t\t   sizeof(karg)))\n\t\t\treturn -EFAULT;\n",
+            "\t\t(void)copy_from_user(&karg, (struct ioctl_arg __user *)arg,\n\t\t\t\t     sizeof(karg));\n",
+            1,
+        ),
+        "must_fail": ["copy_from_user_result_checked"],
+    },
+    {
+        "name": "get_memcpy",
+        "description": "GET writes to user memory with memcpy",
+        "mutation": lambda code: code.replace(
+            "\t\tif (copy_to_user((struct ioctl_arg __user *)arg, &stored_arg,\n\t\t\t\t sizeof(stored_arg)))\n\t\t\treturn -EFAULT;\n",
+            "\t\tmemcpy((void *)arg, &stored_arg, sizeof(stored_arg));\n",
+            1,
+        ),
+        "must_fail": ["no_kernel_copy_on_user_pointer"],
+    },
+    {
+        "name": "exit_no_class_destroy",
+        "description": "class_destroy missing from module exit",
+        "mutation": lambda code: code.replace(
+            "\tdevice_destroy(dev_class, dev_num);\n\tclass_destroy(dev_class);\n", "\tdevice_destroy(dev_class, dev_num);\n", 1
+        ),
+        "must_fail": ["exit_releases_all_resources"],
+    },
+    {
+        "name": "init_error_leaks_cdev",
+        "description": "class_create failure path leaks the cdev",
+        "mutation": lambda code: code.replace("\tif (IS_ERR(dev_class)) {\n\t\tcdev_del(&my_cdev);\n", "\tif (IS_ERR(dev_class)) {\n", 1),
+        "must_fail": ["init_failure_releases_all_held"],
+    },
 ]

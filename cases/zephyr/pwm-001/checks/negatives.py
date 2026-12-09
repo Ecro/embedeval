@@ -49,4 +49,30 @@ NEGATIVES = [
         ),
         "must_fail": ["sleep_between_steps"],
     },
+    {
+        "name": "duty_exceeds_period",
+        "description": (
+            "no clamp: the direction flips only once duty > period, so a "
+            "22 ms pulse is applied on a 20 ms period before fading down"
+        ),
+        "mutation": lambda code: code.replace(
+            "\t\tif (duty >= PWM_PERIOD_NS) {\n\t\t\tduty = PWM_PERIOD_NS;\n\t\t\tdir = -1;",
+            "\t\tif (duty > PWM_PERIOD_NS) {\n\t\t\tdir = -1;",
+            1,
+        ),
+        "must_fail": ["duty_clamped_to_period"],
+    },
+    {
+        "name": "period_pulse_swapped",
+        "description": (
+            "pwm_set_dt(spec, duty, PERIOD): the fading value becomes the "
+            "period and the pulse (20 ms) exceeds it"
+        ),
+        "mutation": lambda code: code.replace(
+            "pwm_set_dt(&pwm_led, PWM_PERIOD_NS, duty);",
+            "pwm_set_dt(&pwm_led, duty, PWM_PERIOD_NS);",
+            1,
+        ),
+        "must_fail": ["period_argument_is_fixed"],
+    },
 ]

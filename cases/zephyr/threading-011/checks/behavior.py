@@ -46,6 +46,81 @@ def _timing_branches(code: str) -> list[str]:
     return bodies
 
 
+def _block_spans(text: str, opener: str) -> list[tuple[int, int]]:
+    """(start, end) of the brace block or statement after each ``opener`` match."""
+    spans = []
+    for m in re.finditer(opener, text):
+        i = m.end()
+        if text[m.end() - 1] == "(":
+            depth = 1
+            while i < len(text) and depth:
+                depth += {"(": 1, ")": -1}.get(text[i], 0)
+                i += 1
+        rest = text[i:].lstrip()
+        start = len(text) - len(rest)
+        if rest.startswith("{"):
+            depth = 0
+            for k in range(start, len(text)):
+                depth += {"{": 1, "}": -1}.get(text[k], 0)
+                if depth == 0:
+                    break
+            spans.append((start, k))
+        else:
+            end = text.find(";", start)
+            spans.append((start, len(text) if end == -1 else end))
+    return spans
+
+
+def _schedule_not_rebased(code: str) -> list[str]:
+    """Absolute-deadline variables an overrun never moves forward.
+
+    A loop that advances ``next += PERIOD`` and sleeps until ``next`` must,
+    after an iteration overruns, re-base ``next`` (``next = now + P``,
+    ``next += missed * P``, ...) — otherwise every following iteration finds
+    its deadline already past and the loop bursts to catch up. Accepted: any
+    assignment to the deadline inside a conditional branch of the loop, or
+    one computed from a time sample. Loops without an absolute deadline
+    (relative sleeps, k_timer periods) are not affected.
+    """
+    clean = strip_string_literals(strip_comments(code))
+    loops = _block_spans(clean, r"\b(?:for|while)\s*\(|\bdo\b")
+    bad = []
+    for start, end in loops:
+        body = clean[start:end]
+        # time samples taken inside this loop (a deadline initialised from
+        # k_uptime_get() before the loop is not one)
+        samples = set(
+            re.findall(rf"\b(\w+)\s*=\s*(?:\(\s*\w+\s*\)\s*)?{_TIMING_API}\s*\(", body)
+        )
+        deadlines = {
+            m.group(1)
+            for m in re.finditer(r"\b(\w+)\s*(?:\+=|=\s*\1\s*\+)", body)
+        }
+        for d in sorted(deadlines):
+            later = "|".join(re.escape(t) for t in samples - {d}) or "(?!)"
+            used_as_deadline = re.search(
+                rf"K_TIMEOUT_ABS_\w+\s*\(\s*{d}\b"
+                rf"|\b{d}\s*-\s*(?:{_TIMING_API}\s*\(|(?:{later})\b)",
+                body,
+            )
+            if not used_as_deadline:
+                continue
+            branches = _block_spans(body, r"\bif\s*\(|\belse\b")
+            assigns = [
+                m for m in re.finditer(rf"\b{d}\s*(?:[-+]?=(?!=))\s*([^;]+);", body)
+            ]
+            rebased = any(
+                any(s < m.start() < e for s, e in branches) for m in assigns
+            ) or any(
+                re.search(rf"{_TIMING_API}\s*\(", m.group(1))
+                or any(re.search(rf"\b{t}\b", m.group(1)) for t in samples - {d})
+                for m in assigns
+            )
+            if not rebased:
+                bad.append(d)
+    return sorted(set(bad))
+
+
 _PRIO_ARG = {"K_THREAD_DEFINE": 6, "k_thread_create": 7}
 
 
@@ -226,6 +301,18 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         passed=len(cross_plat) == 0,
         expected="No FreeRTOS/Arduino/STM32_HAL/POSIX APIs",
         actual="clean" if not cross_plat else f"found: {[a for a, _ in cross_plat]}",
+        check_type="constraint",
+    ))
+
+    # Check: an overrun re-bases an absolute schedule (the prompt's overrun
+    # requirement). Without it, the iterations after a long one find their
+    # deadlines already past and run back-to-back.
+    stale = _schedule_not_rebased(generated_code)
+    details.append(CheckDetail(
+        check_name="overrun_rebases_schedule",
+        passed=not stale,
+        expected="After an overrun the next deadline is moved forward (no catch-up burst)",
+        actual="ok" if not stale else f"deadline never re-based on overrun: {stale}",
         check_type="constraint",
     ))
 

@@ -23,6 +23,54 @@ from embedeval.check_utils import (
 from embedeval.models import CheckDetail
 
 
+def _call_args(body: str, api: str) -> list[str] | None:
+    """Top-level argument strings of the first ``api(...)`` call in body."""
+    m = re.search(rf"\b{api}\s*\(", body)
+    if not m:
+        return None
+    depth, cur, args = 0, "", []
+    for ch in body[m.end():]:
+        if ch in "([{":
+            depth += 1
+        elif ch in ")]}":
+            if depth == 0:
+                args.append(cur.strip())
+                return args
+            depth -= 1
+        if ch == "," and depth == 0:
+            args.append(cur.strip())
+            cur = ""
+            continue
+        cur += ch
+    return None
+
+
+def _null_guard_block(body: str, var: str) -> str | None:
+    """Text guarded by ``if (!var)`` / ``if (var == NULL)`` (also
+    ``unlikely(...)``), or None when the pointer is never NULL-checked."""
+    v = re.escape(var)
+    m = re.search(
+        rf"\bif\s*\(\s*(?:unlikely\s*\(\s*)?(?:!\s*{v}\b|{v}\s*==\s*NULL\b|NULL\s*==\s*{v}\b)",
+        body,
+    )
+    if not m:
+        return None
+    # Skip to the end of the condition.
+    depth, i = 1, body.index("(", m.start()) + 1
+    while i < len(body) and depth:
+        depth += {"(": 1, ")": -1}.get(body[i], 0)
+        i += 1
+    rest = body[i:].lstrip()
+    if rest.startswith("{"):
+        depth, j = 0, 0
+        for j, ch in enumerate(rest):
+            depth += {"{": 1, "}": -1}.get(ch, 0)
+            if depth == 0:
+                break
+        return rest[: j + 1]
+    return rest.split(";", 1)[0] + ";"
+
+
 def _find_input_callback_body(code: str) -> str:
     """Find the input callback: either the function assigned to
     .input, or any ``void name(struct sk_buff *skb)`` at file scope."""
@@ -173,6 +221,104 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
             passed=cb_unicasts,
             expected="netlink_unicast / nlmsg_unicast to the sender's port id",
             actual="present" if cb_unicasts else "missing",
+            check_type="constraint",
+        )
+    )
+
+    # 10b. Reply allocation NULL-checked before use.
+    alloc_m = re.search(r"(\w+)\s*=\s*(?:nlmsg_new|alloc_skb|netlink_alloc_skb)\s*\(", cb_body)
+    alloc_guarded = bool(alloc_m) and _null_guard_block(cb_body, alloc_m.group(1)) is not None
+    details.append(
+        CheckDetail(
+            check_name="reply_alloc_null_checked",
+            passed=alloc_guarded,
+            expected="if (!reply) after nlmsg_new()",
+            actual="guarded" if alloc_guarded else "reply allocation used unchecked",
+            check_type="constraint",
+        )
+    )
+
+    # 10c. nlmsg_put() result NULL-checked, and the reply skb freed (or a
+    # cleanup label taken) on that failure path.
+    put_m = re.search(r"(\w+)\s*=\s*nlmsg_put\s*\(", cb_body)
+    put_guard = _null_guard_block(cb_body, put_m.group(1)) if put_m else None
+    details.append(
+        CheckDetail(
+            check_name="nlmsg_put_null_checked",
+            passed=put_guard is not None,
+            expected="if (!hdr) after nlmsg_put()",
+            actual="guarded" if put_guard is not None else "nlmsg_put result used unchecked",
+            check_type="constraint",
+        )
+    )
+    frees_on_put_fail = put_guard is not None and bool(
+        re.search(r"\b(?:nlmsg_free|kfree_skb|consume_skb)\s*\(|\bgoto\s+\w+", put_guard)
+    )
+    details.append(
+        CheckDetail(
+            check_name="reply_freed_on_nlmsg_put_failure",
+            passed=frees_on_put_fail,
+            expected="nlmsg_free(reply) (or goto cleanup) when nlmsg_put fails",
+            actual="freed" if frees_on_put_fail else "reply skb leaked on nlmsg_put failure",
+            check_type="constraint",
+        )
+    )
+
+    # 10d. nlmsg_put reserves room for the payload (5th argument is not 0).
+    put_args = _call_args(cb_body, "nlmsg_put")
+    room_ok = bool(put_args) and len(put_args) >= 5 and not re.fullmatch(
+        r"\(?\s*0[uU]?\s*\)?", put_args[4]
+    )
+    details.append(
+        CheckDetail(
+            check_name="nlmsg_put_reserves_payload",
+            passed=room_ok,
+            expected="nlmsg_put(..., payload_len, flags) with a non-zero payload size",
+            actual="ok" if room_ok else f"payload arg: {put_args[4] if put_args and len(put_args) >= 5 else None}",
+            check_type="constraint",
+        )
+    )
+
+    # 10e. Reply is addressed to the sender's port id (nlmsg_pid or
+    # NETLINK_CB(skb).portid), not 0 / the sequence number.
+    uni_args = _call_args(cb_body, "netlink_unicast") or _call_args(cb_body, "nlmsg_unicast")
+    dest_ok = False
+    if uni_args and len(uni_args) >= 3:
+        dest = uni_args[2]
+        src_re = r"nlmsg_pid|\.portid\b|->portid\b"
+        if re.search(src_re, dest):
+            dest_ok = True
+        elif re.fullmatch(r"\w+", dest):
+            assigns = re.findall(rf"\b{re.escape(dest)}\s*=\s*([^;]+);", cb_body)
+            dest_ok = bool(assigns) and all(re.search(src_re, a) for a in assigns)
+    details.append(
+        CheckDetail(
+            check_name="reply_unicast_to_sender_portid",
+            passed=dest_ok,
+            expected="unicast destination = nlh->nlmsg_pid / NETLINK_CB(skb).portid",
+            actual="ok" if dest_ok else f"destination: {uni_args[2] if uni_args and len(uni_args) >= 3 else None}",
+            check_type="constraint",
+        )
+    )
+
+    # 10f. Exit releases the endpoint only when the sock is non-NULL.
+    exit_code = strip_comments(exit_body)
+    rel_args = _call_args(exit_code, "netlink_kernel_release")
+    release_guarded = False
+    if rel_args:
+        sv = re.escape(rel_args[0].lstrip("&").strip())
+        rel_pos = re.search(r"\bnetlink_kernel_release\s*\(", exit_code).start()
+        before = exit_code[:rel_pos]
+        release_guarded = bool(
+            re.search(rf"\bif\s*\(\s*(?:likely\s*\(\s*)?(?:{sv}\s*(?:!=\s*NULL)?\s*\)|NULL\s*!=\s*{sv})", before)
+            or re.search(rf"\bif\s*\(\s*(?:!\s*{sv}|{sv}\s*==\s*NULL)\s*\)\s*return\b", before)
+        )
+    details.append(
+        CheckDetail(
+            check_name="release_guarded_by_null_check",
+            passed=release_guarded,
+            expected="if (sock) netlink_kernel_release(sock);",
+            actual="guarded" if release_guarded else "release called unconditionally",
             check_type="constraint",
         )
     )

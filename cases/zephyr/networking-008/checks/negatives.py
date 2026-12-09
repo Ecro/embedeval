@@ -22,4 +22,20 @@ NEGATIVES = [
         ),
         "must_fail": ["connect_error_handling"],
     },
+    {
+        "name": "will_assigned_after_connect",
+        "description": "will_topic/will_message/will_retain assigned after mqtt_connect()",
+        "mutation": lambda code: (
+            lambda c, blk: c.replace(blk, "", 1).replace(
+                '\tprintk("MQTT connecting with LWT topic=%s\\n", WILL_TOPIC);\n',
+                blk + '\tprintk("MQTT connecting with LWT topic=%s\\n", WILL_TOPIC);\n',
+                1,
+            )
+        )(
+            code,
+            "\tclient.will_topic = &will_topic;\n\tclient.will_message = &will_message;\n"
+            "\tclient.will_retain = 1;\n",
+        ),
+        "must_fail": ["will_assigned_before_connect_call"],
+    },
 ]

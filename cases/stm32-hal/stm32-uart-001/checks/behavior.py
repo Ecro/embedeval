@@ -27,6 +27,55 @@ def _reaches(bodies: dict[str, str], body: str, api: str, depth: int, seen: froz
     return False
 
 
+_RX_START = [
+    "HAL_UART_Receive_IT",
+    "HAL_UART_Receive_DMA",
+    "HAL_UARTEx_ReceiveToIdle_IT",
+    "HAL_UARTEx_ReceiveToIdle_DMA",
+]
+_ABORT_CALLBACKS = ["HAL_UART_AbortReceiveCpltCallback", "HAL_UART_AbortCpltCallback"]
+
+
+def _error_callback_recovers(code: str) -> bool:
+    """HAL_UART_ErrorCallback gets reception going again.
+
+    HAL stops interrupt reception on an overrun and reports it here, so an
+    error callback that only counts (or does nothing) leaves the echo dead.
+    Accepted: the callback reaches a receive start (directly or through local
+    helpers, re-initialising first is fine); it aborts and an abort-complete
+    callback restarts; or it sets a variable that another function tests in
+    a condition guarding a receive start (deferred restart from the main
+    loop).
+    """
+    blanked = _STRING.sub('""', strip_comments(code))
+    bodies = dict(function_bodies(blanked))
+    err = bodies.get("HAL_UART_ErrorCallback")
+    if err is None:
+        return False
+    seen = frozenset({"HAL_UART_ErrorCallback"})
+    if any(_reaches(bodies, err, api, 3, seen) for api in _RX_START):
+        return True
+    for cb in _ABORT_CALLBACKS:
+        if cb in bodies and any(
+            _reaches(bodies, bodies[cb], api, 3, frozenset({cb})) for api in _RX_START
+        ):
+            if re.search(r"\bHAL_UART_Abort\w*_IT\s*\(", err):
+                return True
+    flags = set(re.findall(r"\b([A-Za-z_]\w*)\s*(?:=(?!=)|\+\+|\+=|\|=)", err))
+    flags |= set(re.findall(r"\+\+\s*([A-Za-z_]\w*)", err))
+    flags -= {"huart"}
+    for name, body in bodies.items():
+        if name == "HAL_UART_ErrorCallback":
+            continue
+        for cond in re.finditer(r"\b(?:if|while)\s*\(([^{;]*)\)\s*\{?", body):
+            if not any(re.search(rf"\b{re.escape(f)}\b", cond.group(1)) for f in flags):
+                continue
+            tail = body[cond.end(): cond.end() + 600]
+            if any(_reaches(bodies, tail, api, 2, frozenset({name})) for api in _RX_START):
+                return True
+    return False
+
+
 def _uart_clock_before_init(code: str) -> bool:
     """USART clock is enabled before HAL_UART_Init touches the peripheral.
 
@@ -114,6 +163,20 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
             expected="HAL_UART_ErrorCallback override defined",
             actual="present" if has_error_callback else "missing",
             check_type="exact_match",
+        )
+    )
+
+    # Check 5b: the error callback restarts reception (prompt: handle UART
+    # errors appropriately). HAL aborts interrupt reception on an overrun,
+    # so a callback that does nothing leaves the echo dead.
+    recovers = _error_callback_recovers(generated_code)
+    details.append(
+        CheckDetail(
+            check_name="error_callback_restarts_reception",
+            passed=recovers,
+            expected="HAL_UART_ErrorCallback re-arms reception (directly or via a flag the main loop acts on)",
+            actual="restarts" if recovers else "reception is never restarted after an error",
+            check_type="constraint",
         )
     )
 

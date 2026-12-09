@@ -3,6 +3,7 @@
 #include <zephyr/drivers/sensor.h>
 #include <zephyr/drivers/emul.h>
 #include <zephyr/drivers/emul_sensor.h>
+#include <zephyr/drivers/i2c_emul.h>
 
 int read_accel_xyz(const struct device *dev, struct sensor_value xyz[3]);
 
@@ -49,6 +50,33 @@ ZTEST(sensor_driver_003, test_axes_in_order)
 	expect_reading(1500000, -2250000, 9750000);
 	/* a fresh measurement each call, not a stale one */
 	expect_reading(-3000000, 4500000, -1000000);
+}
+
+/* Every bus transfer to the sensor fails, so sensor_sample_fetch() fails. */
+static int fail_transfer(const struct emul *target, struct i2c_msg *msgs, int num_msgs, int addr)
+{
+	ARG_UNUSED(target);
+	ARG_UNUSED(msgs);
+	ARG_UNUSED(num_msgs);
+	ARG_UNUSED(addr);
+	return -EIO;
+}
+
+static struct i2c_emul_api fail_api = {.transfer = fail_transfer};
+
+ZTEST(sensor_driver_003, test_fetch_failure_is_reported)
+{
+	struct sensor_value xyz[3];
+	int ret;
+
+	zassert_true(device_is_ready(dev));
+	emul->bus.i2c->mock_api = &fail_api;
+	ret = read_accel_xyz(dev, xyz);
+	emul->bus.i2c->mock_api = NULL;
+	zassert_true(ret < 0, "read_accel_xyz() returned %d although sensor_sample_fetch() failed",
+		     ret);
+	/* the sensor works again afterwards */
+	expect_reading(500000, 250000, -750000);
 }
 
 ZTEST_SUITE(sensor_driver_003, NULL, NULL, NULL, NULL, NULL);

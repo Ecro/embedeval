@@ -3,12 +3,102 @@
 import re
 
 from embedeval.check_utils import (
+    _blank_code_noise,
     check_no_cross_platform_apis,
     extract_error_blocks,
+    extract_function_body,
+    extract_module_exit_body,
+    extract_module_init_body,
+    function_bodies,
     scoped_contains,
     strip_comments,
 )
 from embedeval.models import CheckDetail
+
+_BOUND_CALL = re.compile(r"\b(?:min|min_t|min3|umin|clamp|clamp_t|clamp_val)\s*\(")
+
+# Init-side acquisition -> exit-side release, in the order they are matched.
+_CHRDEV_PAIRS = (
+    (("alloc_chrdev_region", "register_chrdev_region"), "unregister_chrdev_region"),
+    (("register_chrdev",), "unregister_chrdev"),
+    (("cdev_add", "cdev_device_add"), "cdev_del|cdev_device_del"),
+    (("class_create",), "class_destroy"),
+    (("device_create",), "device_destroy|cdev_device_del"),
+)
+
+
+def _module_fn_body(code: str, macro: str) -> str | None:
+    """Body of the function registered with module_init()/module_exit()."""
+    clean = strip_comments(code)
+    m = re.search(rf"\b{macro}\s*\(\s*(\w+)\s*\)", clean)
+    body = extract_function_body(clean, m.group(1)) if m else None
+    if body is None:
+        body = (extract_module_init_body if macro == "module_init" else extract_module_exit_body)(code)
+    return body
+
+
+def _call_args(body: str, api: str) -> list[list[str]]:
+    """Top-level argument lists of every ``api(...)`` call in ``body``."""
+    out: list[list[str]] = []
+    for m in re.finditer(rf"\b{api}\s*\(", body):
+        depth, args, cur = 1, [], ""
+        for ch in body[m.end():]:
+            if ch in "([":
+                depth += 1
+            elif ch in ")]":
+                depth -= 1
+                if depth == 0:
+                    args.append(cur.strip())
+                    break
+            if ch == "," and depth == 1:
+                args.append(cur.strip())
+                cur = ""
+                continue
+            cur += ch
+        out.append(args)
+    return out
+
+
+def _length_bounded(body: str, length: str) -> bool:
+    """The length expression is capped (min/clamp, or compared and reassigned)."""
+    if _BOUND_CALL.search(length) or re.search(r"[<>][^?]*\?", length):
+        return True
+    var = re.fullmatch(r"\(?\s*(?:\(\s*\w+\s*\)\s*)?(\w+)\s*\)?", length)
+    if not var:
+        return False
+    v = re.escape(var.group(1))
+    if re.search(rf"\b{v}\s*=[^=;][^;]*?" + _BOUND_CALL.pattern, body):
+        return True
+    if re.search(rf"\b{v}\s*=[^=;][^;]*[<>][^;]*\?", body):  # ternary cap
+        return True
+    for cond in re.finditer(r"\bif\s*\(([^;{]*)\)", body):
+        if re.search(rf"\b{v}\b\s*[<>]|(?<!-)[<>]=?\s*\(?\s*(?:\(\s*\w+\s*\)\s*)?{v}\b", cond.group(1)):
+            return True
+    return False
+
+
+def _transfers_bounded(code: str, copy_api: str, simple_api: str) -> tuple[bool, str]:
+    """Every function that copies with ``copy_api`` caps its length."""
+    clean = _blank_code_noise(code)
+    seen = False
+    for name, body in function_bodies(clean):
+        calls = _call_args(body, copy_api)
+        if not calls:
+            continue
+        seen = True
+        for args in calls:
+            if len(args) < 3 or not _length_bounded(body, args[2]):
+                return False, f"{name}: {copy_api} length '{args[2] if len(args) > 2 else '?'}' is not capped"
+    if seen:
+        return True, "length capped"
+    if re.search(rf"\b{simple_api}\s*\(", clean):
+        return True, f"{simple_api} bounds the copy"
+    return True, f"no {copy_api}"
+
+
+def _first_call(body: str, names: str) -> int:
+    m = re.search(rf"\b(?:{names})\s*\(", body)
+    return m.start() if m else -1
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
@@ -281,6 +371,62 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         passed=len(cross_plat) == 0,
         expected="No FreeRTOS/Arduino/STM32_HAL APIs (Linux/POSIX is expected)",
         actual="clean" if not cross_plat else f"found: {[a for a, _ in cross_plat]}",
+        check_type="constraint",
+    ))
+
+    # Check: write() caps the copy at the buffer size (overflow of the static
+    # buffer otherwise). min()/clamp() or a compare-and-cap on the length all
+    # count; simple_write_to_buffer() bounds itself.
+    ok, why = _transfers_bounded(generated_code, "copy_from_user", "simple_write_to_buffer")
+    details.append(CheckDetail(
+        check_name="write_length_bounded",
+        passed=ok,
+        expected="write() bounds copy_from_user length by the buffer size",
+        actual=why,
+        check_type="constraint",
+    ))
+
+    # Check: read() caps the copy at the stored data (over-read / info leak).
+    ok, why = _transfers_bounded(generated_code, "copy_to_user", "simple_read_from_buffer")
+    details.append(CheckDetail(
+        check_name="read_length_bounded",
+        passed=ok,
+        expected="read() bounds copy_to_user length by the stored data length",
+        actual=why,
+        check_type="constraint",
+    ))
+
+    # Check: module exit releases everything init acquired, in reverse order.
+    init_body = _module_fn_body(generated_code, "module_init") or ""
+    exit_body = _module_fn_body(generated_code, "module_exit") or ""
+    init_clean = _blank_code_noise(init_body)
+    exit_clean = _blank_code_noise(exit_body)
+    missing: list[str] = []
+    order: list[tuple[int, int, str]] = []
+    for acquire, release in _CHRDEV_PAIRS:
+        a_pos = _first_call(init_clean, "|".join(acquire))
+        if a_pos == -1:
+            continue
+        r_pos = _first_call(exit_clean, release)
+        if r_pos == -1:
+            missing.append(release.split("|")[0])
+        else:
+            order.append((a_pos, r_pos, release.split("|")[0]))
+    details.append(CheckDetail(
+        check_name="exit_releases_all_resources",
+        passed=bool(exit_body) and not missing,
+        expected="module exit releases every resource registered in init",
+        actual="all released" if exit_body and not missing else f"missing in exit: {missing or 'no exit function'}",
+        check_type="constraint",
+    ))
+    order.sort()
+    rel = [r for _, r, _ in order]
+    reverse_ok = rel == sorted(rel, reverse=True)
+    details.append(CheckDetail(
+        check_name="exit_cleanup_reverse_order",
+        passed=reverse_ok,
+        expected="exit releases resources in reverse order of acquisition",
+        actual="reverse order" if reverse_ok else f"exit order {[n for _, _, n in sorted(order, key=lambda t: t[1])]}",
         check_type="constraint",
     ))
 

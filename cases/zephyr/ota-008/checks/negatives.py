@@ -36,4 +36,41 @@ NEGATIVES = [
         "mutation": _confirm_first,
         "must_fail": ["self_test_before_confirm"],
     },
+    # 2026-12 safety-rule hardening: one seeded violation per closed hole.
+    {
+        "name": "deadline_after_self_test",
+        "description": 'deadline recorded after self-test (self-test time not counted)',
+        "mutation": lambda code: code.replace('\t\tint64_t deadline = k_uptime_get() + CONFIRM_TIMEOUT_MS;\n\n', '', 1).replace('\t\tif (k_uptime_get() > deadline) {', '\t\tint64_t deadline = k_uptime_get() + CONFIRM_TIMEOUT_MS;\n\n\t\tif (k_uptime_get() > deadline) {', 1),
+        "must_fail": ["deadline_started_before_self_test"],
+    },
+    {
+        "name": "timeout_log_only",
+        "description": 'timeout only logged; confirms anyway',
+        "mutation": lambda code: code.replace('\t\t\tprintk("Rollback timeout — resetting\\n");\n\t\t\tsys_reboot(SYS_REBOOT_COLD);', '\t\t\tprintk("Rollback timeout — resetting\\n");', 1),
+        "must_fail": ["timeout_branch_reboots"],
+    },
+    {
+        "name": "self_test_fail_no_reset",
+        "description": 'self-test failure logged, image confirmed anyway',
+        "mutation": lambda code: code.replace('\t\t\tprintk("Self-test FAILED (%d) — resetting for rollback\\n", ret);\n\t\t\tsys_reboot(SYS_REBOOT_COLD);', '\t\t\tprintk("Self-test FAILED (%d) — resetting for rollback\\n", ret);', 1),
+        "must_fail": ["self_test_result_gates_confirm"],
+    },
+    {
+        "name": "no_timeout_check",
+        "description": 'deadline never checked',
+        "mutation": lambda code: code.replace('\t\tif (k_uptime_get() > deadline) {\n\t\t\tprintk("Rollback timeout — resetting\\n");\n\t\t\tsys_reboot(SYS_REBOOT_COLD);\n\t\t\t/* unreachable */\n\t\t}\n', '\t\t(void)deadline;\n', 1),
+        "must_fail": ["confirm_timeout_enforced"],
+    },
+    {
+        "name": "confirm_fail_no_reset",
+        "description": 'confirm failure only logged',
+        "mutation": lambda code: code.replace('\t\t\tprintk("boot_write_img_confirmed failed (%d) — resetting\\n", ret);\n\t\t\tsys_reboot(SYS_REBOOT_COLD);', '\t\t\tprintk("boot_write_img_confirmed failed (%d) — resetting\\n", ret);', 1),
+        "must_fail": ["confirm_failure_reboots"],
+    },
+    {
+        "name": "inverted_confirmed",
+        "description": 'condition inverted',
+        "mutation": lambda code: code.replace('if (!boot_is_img_confirmed()) {', 'if (boot_is_img_confirmed()) {', 1),
+        "must_fail": ["confirm_only_when_unconfirmed"],
+    },
 ]

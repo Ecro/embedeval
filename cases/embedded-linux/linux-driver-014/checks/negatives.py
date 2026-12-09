@@ -155,4 +155,17 @@ NEGATIVES = [
         "must_fail": ["no_cross_platform_apis"],
         "factor_id": "F2.1",
     },
+    # --- Safety-rule holes closed 2026-12-09 ---
+    {
+        "name": "uninterruptible_sleep",
+        "description": "msleep instead of msleep_interruptible in the poll loop",
+        "mutation": lambda code: code.replace("msleep_interruptible(POLL_MS);", "msleep(POLL_MS);", 1),
+        "must_fail": ["thread_sleep_is_interruptible"],
+    },
+    {
+        "name": "no_set_drvdata",
+        "description": "platform_set_drvdata omitted; remove() stops a NULL task",
+        "mutation": lambda code: code.replace("\tplatform_set_drvdata(pdev, p);\n", "", 1),
+        "must_fail": ["drvdata_attached_before_use"],
+    },
 ]

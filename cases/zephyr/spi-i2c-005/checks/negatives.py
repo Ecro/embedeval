@@ -18,4 +18,13 @@ NEGATIVES = [
         ),
         "must_fail": ["found_count_reported"],
     },
+    {
+        "name": "scan_stops_on_first_nack",
+        "description": "the scan breaks out of the loop at the first address that does not ACK",
+        "mutation": lambda code: code.replace(
+            "\t\t\tfound++;\n\t\t}\n",
+            "\t\t\tfound++;\n\t\t} else {\n\t\t\tbreak;\n\t\t}\n",
+        ),
+        "must_fail": ["scan_continues_after_nack"],
+    },
 ]

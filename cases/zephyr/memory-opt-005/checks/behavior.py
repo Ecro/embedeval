@@ -1,5 +1,6 @@
 """Behavioral checks for Zephyr memory domain with partitions."""
 
+from embedeval.check_utils import ordered_in_call_flow
 from embedeval.models import CheckDetail
 from embedeval.check_utils import check_no_cross_platform_apis
 from embedeval.check_utils import scoped_contains
@@ -107,5 +108,27 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         actual="clean" if not cross_plat else f"found: {[a for a, _ in cross_plat]}",
         check_type="constraint",
     ))
+
+    # --- safety rules (seeded-bug audit 2026-12) ---
+    def _add(name: str, ok: bool, expected: str) -> None:
+        details.append(
+            CheckDetail(
+                check_name=name,
+                passed=ok,
+                expected=expected,
+                actual="ok" if ok else "violated",
+                check_type="constraint",
+            )
+        )
+
+    _add("main_waits_for_user_thread",
+         ordered_in_call_flow(
+             generated_code,
+             ["k_thread_create"],
+             ["k_thread_join", "k_sem_take", "k_event_wait", "k_event_wait_all",
+              "k_poll", "k_condvar_wait", "k_msgq_get", "k_fifo_get", "k_queue_get"],
+             second_anywhere_after=True,
+         ),
+         "main() waits for the user thread to finish (k_thread_join or a completion signal)")
 
     return details

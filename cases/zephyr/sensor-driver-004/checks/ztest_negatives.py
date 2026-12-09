@@ -36,4 +36,31 @@ NEGATIVES = [
             "sensor_attr_set(dev, SENSOR_CHAN_GYRO_XYZ,\n\t\t\t      SENSOR_ATTR_SAMPLING_FREQUENCY, &odr);",
         ),
     },
+    {
+        "name": "odr_ret_unchecked",
+        "description": "a failed sampling-frequency attr_set is ignored",
+        "mutation": lambda code: code.replace(
+            "\tif (ret < 0) {\n\t\tprintk(\"Failed to set sampling frequency: %d\\n\", ret);\n\t\treturn ret;\n\t}\n",
+            "",
+            1,
+        ),
+    },
+    {
+        "name": "fs_ret_unchecked",
+        "description": "a failed full-scale attr_set is ignored",
+        "mutation": lambda code: code.replace(
+            "\tif (ret < 0) {\n\t\tprintk(\"Failed to set full-scale range: %d\\n\", ret);\n\t\treturn ret;\n\t}\n",
+            "",
+            1,
+        ),
+    },
+    {
+        "name": "configure_result_ignored",
+        "description": "main() prints the configured message even when sensor_configure() fails",
+        "mutation": lambda code: code.replace(
+            "\tret = sensor_configure(dev);\n\tif (ret < 0) {\n\t\treturn ret;\n\t}\n",
+            "\t(void)sensor_configure(dev);\n",
+            1,
+        ),
+    },
 ]

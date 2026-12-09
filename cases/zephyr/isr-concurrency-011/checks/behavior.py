@@ -163,6 +163,31 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
+    # Check 3b: the processing thread WAITS on the semaphore the ISR gives:
+    # some k_sem_take() on that semaphore with a blocking timeout (anything
+    # but K_NO_WAIT). Sleeping and polling instead leaves the signal unused.
+    given = {
+        m.group(1)
+        for body in isr_bodies
+        for m in re.finditer(r"\bk_sem_give\s*\(\s*&?\s*([\w.\->]+)", body)
+    }
+    clean = strip_string_literals(strip_comments(generated_code))
+    waited = {
+        m.group(1)
+        for m in re.finditer(r"\bk_sem_take\s*\(\s*&?\s*([\w.\->]+)\s*,\s*([^)]*\)?)", clean)
+        if not re.match(r"\s*K_NO_WAIT\b", m.group(2))
+    }
+    thread_waits = bool(given & waited)
+    details.append(
+        CheckDetail(
+            check_name="thread_waits_on_isr_semaphore",
+            passed=thread_waits,
+            expected="processing thread blocks in k_sem_take() on the semaphore the ISR gives",
+            actual="present" if thread_waits else "semaphore given by the ISR is never waited on",
+            check_type="constraint",
+        )
+    )
+
     # Check 4: No forbidden APIs in ISR (no malloc, no mutex lock, no sleep)
     # Same callback bodies as check 3 (brace-matched, comments/strings blanked)
     forbidden_in_isr = ["k_mutex_lock", "k_sleep", "k_msleep", "malloc", "k_malloc", "printk"]

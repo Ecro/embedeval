@@ -41,4 +41,62 @@ NEGATIVES = [
         ).replace(_INIT, _INIT + "    __HAL_RCC_SPI1_CLK_ENABLE();\n"),
         "must_fail": ["spi_clock_before_init"],
     },
+    {
+        "name": "cs_never_asserted",
+        "description": "the transfer runs without CS ever being driven low (the assert helper exists but is not called)",
+        "mutation": lambda code: code.replace(
+            "    SPI_CS_Assert();\n\n    status = HAL_SPI_Transmit", "    status = HAL_SPI_Transmit", 1
+        ),
+        "must_fail": ["cs_asserted_before_transfer"],
+    },
+    {
+        "name": "cs_left_low_on_tx_error",
+        "description": "the transmit-error path stops without raising CS",
+        "mutation": lambda code: code.replace(
+            "    if (status != HAL_OK) {\n        SPI_CS_Deassert();\n        /* Handle error */",
+            "    if (status != HAL_OK) {\n        /* Handle error */",
+            1,
+        ),
+        "must_fail": ["cs_released_on_error_path"],
+    },
+    {
+        "name": "cs_released_between_write_and_read",
+        "description": "CS is raised after the command byte, so the response is read outside the transaction",
+        "mutation": lambda code: code.replace(
+            "        while (1);\n    }\n\n    status = HAL_SPI_Receive",
+            "        while (1);\n    }\n    SPI_CS_Deassert();\n\n    status = HAL_SPI_Receive",
+            1,
+        ),
+        "must_fail": ["cs_held_between_write_and_read"],
+    },
+    {
+        "name": "tx_status_ignored",
+        "description": "the transmit status is overwritten by the receive before anything tests it",
+        "mutation": lambda code: code.replace(
+            "    if (status != HAL_OK) {\n        SPI_CS_Deassert();\n        /* Handle error */\n        while (1);\n    }\n",
+            "",
+            1,
+        ),
+        "must_fail": ["spi_transfer_status_checked"],
+    },
+    {
+        "name": "rx_status_ignored",
+        "description": "the receive status is never tested",
+        "mutation": lambda code: code.replace(
+            "    SPI_CS_Deassert();\n\n    if (status != HAL_OK) {\n        /* Handle error */\n        while (1);\n    }\n",
+            "    SPI_CS_Deassert();\n",
+            1,
+        ),
+        "must_fail": ["spi_transfer_status_checked"],
+    },
+    {
+        "name": "cs_idle_low",
+        "description": "CS is configured as an output without being driven high first, so it idles asserted",
+        "mutation": lambda code: code.replace(
+            "    HAL_GPIO_WritePin(SPI_CS_PORT, SPI_CS_PIN, GPIO_PIN_SET);\n    GPIO_InitStruct.Pin   = SPI_CS_PIN;",
+            "    GPIO_InitStruct.Pin   = SPI_CS_PIN;",
+            1,
+        ),
+        "must_fail": ["cs_idle_high_before_first_assert"],
+    },
 ]

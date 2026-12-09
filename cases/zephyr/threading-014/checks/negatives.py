@@ -54,4 +54,23 @@ NEGATIVES = [
         "mutation": lambda code: code.replace(_WAIT, ""),
         "must_fail": ["consumer_waits_for_flag"],
     },
+    {
+        "name": "plain_data_no_producer_barrier",
+        "description": "data is a plain int and the producer's barrier is gone: the compiler may "
+        "sink the data store below the flag store (the consumer's barrier does not help)",
+        "mutation": lambda code: code.replace(
+            "static volatile int shared_value;", "static int shared_value;", 1
+        ).replace(_PRODUCER, "\tshared_value = 42;\n\tready_flag = 1;\n", 1),
+        "must_fail": ["producer_fence_before_flag"],
+    },
+    {
+        "name": "value_read_before_wait",
+        "description": "the consumer copies the value before waiting for the flag",
+        "mutation": lambda code: code.replace(
+            _WAIT + '\tprintk("value=%d\\n", shared_value);',
+            "\tint v = shared_value;\n\n" + _WAIT + '\tprintk("value=%d\\n", v);',
+            1,
+        ),
+        "must_fail": ["consumer_reads_after_flag"],
+    },
 ]

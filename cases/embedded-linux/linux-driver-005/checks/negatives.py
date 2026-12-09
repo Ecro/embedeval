@@ -138,4 +138,35 @@ NEGATIVES = [
         "must_fail": ["no_cross_platform_apis"],
         "factor_id": "F5.1",
     },
+    # --- Safety-rule holes closed 2026-12-09 ---
+    {
+        "name": "store_accepts_garbage",
+        "description": "parse error swallowed; store returns count",
+        "mutation": lambda code: code.replace(
+            "\tif (ret)\n\t\treturn -EINVAL;\n\n\tmyvalue = val;", "\tif (ret)\n\t\treturn count;\n\n\tmyvalue = val;", 1
+        ),
+        "must_fail": ["store_rejects_parse_error"],
+    },
+    {
+        "name": "attrs_no_null",
+        "description": "attribute array missing its NULL terminator",
+        "mutation": lambda code: code.replace("\t&dev_attr_myvalue.attr,\n\tNULL,\n", "\t&dev_attr_myvalue.attr,\n", 1),
+        "must_fail": ["attrs_array_null_terminated"],
+    },
+    {
+        "name": "probe_ignores_error",
+        "description": "sysfs_create_group failure ignored",
+        "mutation": lambda code: code.replace(
+            "\tret = sysfs_create_group(&pdev->dev.kobj, &mydev_attr_group);\n\tif (ret)\n\t\treturn ret;\n",
+            "\tret = sysfs_create_group(&pdev->dev.kobj, &mydev_attr_group);\n",
+            1,
+        ),
+        "must_fail": ["probe_propagates_create_group_error"],
+    },
+    {
+        "name": "remove_not_wired",
+        "description": ".remove not set; the group is never removed",
+        "mutation": lambda code: code.replace("\t.remove = mydev_remove,\n", "", 1),
+        "must_fail": ["remove_callback_removes_group"],
+    },
 ]

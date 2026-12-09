@@ -9,7 +9,44 @@ from embedeval.check_utils import (
     strip_comments,
 )
 from embedeval.models import CheckDetail
-from embedeval.check_utils import find_in_code
+from embedeval.check_utils import extract_function_body, find_in_code, strip_string_literals
+
+
+def _result_checked(code: str, api: str) -> bool:
+    """True when every call to ``api`` has its result tested.
+
+    Accepts a direct test (``if (api() != PSA_SUCCESS)``, ``if (api())``,
+    ``return api();``) or ``st = api(...)`` followed by a test of ``st``
+    (if/while/switch, a comparison, or ``return st``) before ``st`` is
+    reassigned. ``(void)st;`` is not a test.
+    """
+    code = strip_string_literals(strip_comments(code))
+    sites = list(re.finditer(rf"\b{api}\s*\(", code))
+    if not sites:
+        return False
+    for site in sites:
+        before = code[max(0, site.start() - 200): site.start()]
+        stmt = re.split(r"[;{}]", before)[-1]
+        if re.search(r"\b(?:if|while|switch|return)\b", stmt) or re.search(
+            r"[!=<>]=|[<>!]|&&|\|\||\?", stmt
+        ):
+            continue
+        m = re.search(r"\b(\w+)\s*=\s*(?:\([^()]*\)\s*)?$", stmt)
+        if not m:
+            return False
+        var = m.group(1)
+        rest = code[site.end():]
+        reassign = re.search(rf"\b{var}\s*=[^=]", rest)
+        window = rest[: reassign.start()] if reassign else rest
+        tested = (
+            re.search(rf"\b(?:if|while|switch)\s*\([^;{{]*\b{var}\b", window)
+            or re.search(rf"\b{var}\s*[!=]=|[!=]=\s*{var}\b", window)
+            or re.search(rf"\breturn\s+\(?\s*{var}\b", window)
+        )
+        if not tested:
+            return False
+    return True
+
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
@@ -176,5 +213,19 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         actual="clean" if not cross_plat else f"found: {[a for a, _ in cross_plat]}",
         check_type="constraint",
     ))
+
+
+    # main() must gate its OK/FAILED report on load_tls_credentials()'s result
+    main_body = extract_function_body(generated_code, "main") or ""
+    main_gates = _result_checked(main_body, "load_tls_credentials")
+    details.append(
+        CheckDetail(
+            check_name="main_checks_load_result",
+            passed=main_gates,
+            expected="main() tests load_tls_credentials()'s return value",
+            actual="tested" if main_gates else "result ignored or not called from main",
+            check_type="constraint",
+        )
+    )
 
     return details

@@ -136,4 +136,23 @@ NEGATIVES = [
         "must_fail": ["no_cross_platform_apis"],
         "factor_id": "F5.1",
     },
+    # --- Safety-rule holes closed 2026-12-09 ---
+    {
+        "name": "unsupported_returns_ok",
+        "description": "default case returns IIO_VAL_INT with garbage instead of an error",
+        "mutation": lambda code: code.replace(
+            "\tdefault:\n\t\treturn -EINVAL;", "\tdefault:\n\t\treturn IIO_VAL_INT;", 1
+        ),
+        "must_fail": ["read_raw_rejects_unsupported_mask"],
+    },
+    {
+        "name": "non_devm_register",
+        "description": "iio_device_register with no remove/unregister",
+        "mutation": lambda code: code.replace(
+            "return devm_iio_device_register(&pdev->dev, indio_dev);",
+            "return iio_device_register(indio_dev);",
+            1,
+        ),
+        "must_fail": ["iio_register_released"],
+    },
 ]

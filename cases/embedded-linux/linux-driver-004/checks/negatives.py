@@ -147,4 +147,73 @@ NEGATIVES = [
         "must_fail": ["no_cross_platform_apis"],
         "factor_id": "F5.1",
     },
+    # --- Safety-rule holes closed 2026-12-09 ---
+    {
+        "name": "irq_no_spinlock",
+        "description": "IRQ handler writes data_buf/flag without the spinlock",
+        "mutation": lambda code: code.replace(
+            "\tspin_lock_irqsave(&data_lock, flags);\n\tsnprintf(data_buf, BUF_SIZE, \"irq=%d\\n\", irq);\n"
+            "\tdata_len   = strlen(data_buf);\n\tdata_ready = 1;\n\tspin_unlock_irqrestore(&data_lock, flags);",
+            "\tsnprintf(data_buf, BUF_SIZE, \"irq=%d\\n\", irq);\n\tdata_len   = strlen(data_buf);\n"
+            "\tdata_ready = 1;\n\t(void)flags;",
+            1,
+        ),
+        "must_fail": ["irq_sets_flag_under_spinlock"],
+    },
+    {
+        "name": "read_no_spinlock",
+        "description": "read clears the flag and reads data_len without the lock",
+        "mutation": lambda code: code.replace(
+            "\tspin_lock_irqsave(&data_lock, flags);\n\tlen        = min((int)count, data_len);\n"
+            "\tdata_ready = 0;\n\tspin_unlock_irqrestore(&data_lock, flags);",
+            "\tlen        = min((int)count, data_len);\n\tdata_ready = 0;\n\t(void)flags;",
+            1,
+        ),
+        "must_fail": ["read_clears_flag_under_spinlock"],
+    },
+    {
+        "name": "wake_before_flag",
+        "description": "readers woken before the flag/data are published (lost wake-up)",
+        "mutation": lambda code: code.replace(
+            "\tspin_lock_irqsave(&data_lock, flags);\n\tsnprintf(data_buf",
+            "\twake_up_interruptible(&data_wq);\n\tspin_lock_irqsave(&data_lock, flags);\n\tsnprintf(data_buf",
+            1,
+        ).replace(
+            "\tspin_unlock_irqrestore(&data_lock, flags);\n\n\twake_up_interruptible(&data_wq);\n\treturn IRQ_HANDLED;",
+            "\tspin_unlock_irqrestore(&data_lock, flags);\n\n\treturn IRQ_HANDLED;",
+            1,
+        ),
+        "must_fail": ["irq_wakes_after_publishing"],
+    },
+    {
+        "name": "sleep_in_irq",
+        "description": "IRQ handler waits for the reader to consume previous data",
+        "mutation": lambda code: code.replace(
+            "\tunsigned long flags;\n\n\tspin_lock_irqsave(&data_lock, flags);\n\tsnprintf(",
+            "\tunsigned long flags;\n\n\twait_event_interruptible(data_wq, data_ready == 0);\n"
+            "\tspin_lock_irqsave(&data_lock, flags);\n\tsnprintf(",
+            1,
+        ),
+        "must_fail": ["no_sleep_in_irq_handler"],
+    },
+    {
+        "name": "flag_not_cleared",
+        "description": "data_ready never cleared; subsequent reads never block",
+        "mutation": lambda code: code.replace(
+            "\tlen        = min((int)count, data_len);\n\tdata_ready = 0;\n",
+            "\tlen        = min((int)count, data_len);\n",
+            1,
+        ),
+        "must_fail": ["read_clears_ready_flag"],
+    },
+    {
+        "name": "free_irq_after_cdev_del",
+        "description": "cdev removed first, then the IRQ freed",
+        "mutation": lambda code: code.replace(
+            "\tif (irq_num > 0)\n\t\tfree_irq(irq_num, &data_wq);\n\n\tcdev_del(&my_cdev);\n",
+            "\tcdev_del(&my_cdev);\n\tif (irq_num > 0)\n\t\tfree_irq(irq_num, &data_wq);\n\n",
+            1,
+        ),
+        "must_fail": ["free_irq_before_cdev_del"],
+    },
 ]

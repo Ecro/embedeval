@@ -64,4 +64,35 @@ NEGATIVES = [
         "should_fail": ["completion_synchronization"],
         "bug_description": "k_sem_take removed — main thread does not wait for DMA completion before verifying the buffer",
     },
+    # --- safety-rule holes closed 2026-12 ---
+    {
+        "name": "wait_forever",
+        "description": "k_sem_take with K_FOREVER.",
+        "mutation": lambda c: c.replace("k_sem_take(&dma_sem, K_SECONDS(1))", "k_sem_take(&dma_sem, K_FOREVER)", 1),
+        "must_fail": ["completion_wait_bounded"],
+    },
+    {
+        "name": "verify_one_byte",
+        "description": "Only the first byte is compared.",
+        "mutation": lambda c: c.replace("memcmp(src_buf, dst_buf, TRANSFER_SIZE) == 0", "memcmp(src_buf, dst_buf, 1) == 0", 1),
+        "must_fail": ["verify_covers_whole_buffer"],
+    },
+    {
+        "name": "timeout_ignored",
+        "description": "k_sem_take result ignored; timeout falls through to verify.",
+        "mutation": lambda c: c.replace('\tret = k_sem_take(&dma_sem, K_SECONDS(1));\n\tif (ret < 0) {\n\t\tprintk("DMA transfer timed out\\n");\n\t\treturn ret;\n\t}\n', '\t(void)k_sem_take(&dma_sem, K_SECONDS(1));\n', 1),
+        "must_fail": ["completion_timeout_handled"],
+    },
+    {
+        "name": "config_error_ignored",
+        "description": "dma_config return value not checked.",
+        "mutation": lambda c: c.replace('\tif (ret < 0) {\n\t\tprintk("DMA config failed: %d\\n", ret);\n\t\treturn ret;\n\t}\n', '', 1),
+        "must_fail": ["dma_config_result_checked"],
+    },
+    {
+        "name": "start_error_ignored",
+        "description": "dma_start return value not checked.",
+        "mutation": lambda c: c.replace('\tif (ret < 0) {\n\t\tprintk("DMA start failed: %d\\n", ret);\n\t\treturn ret;\n\t}\n', '', 1),
+        "must_fail": ["dma_start_result_checked"],
+    },
 ]

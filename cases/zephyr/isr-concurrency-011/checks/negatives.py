@@ -51,4 +51,22 @@ NEGATIVES = [
         ),
         "must_fail": ["stack_overflow_protection_configured"],
     },
+    {
+        "name": "thread_sleeps_not_waits",
+        "description": "the processing thread sleeps 100 ms instead of waiting on the semaphore",
+        "mutation": lambda code: code.replace(
+            "        k_sem_take(&data_ready_sem, K_FOREVER);\n", "        k_msleep(100);\n", 1
+        ),
+        "must_fail": ["thread_waits_on_isr_semaphore"],
+    },
+    {
+        "name": "thread_polls_semaphore",
+        "description": "the processing thread polls the semaphore with K_NO_WAIT",
+        "mutation": lambda code: code.replace(
+            "        k_sem_take(&data_ready_sem, K_FOREVER);\n",
+            "        (void)k_sem_take(&data_ready_sem, K_NO_WAIT);\n",
+            1,
+        ),
+        "must_fail": ["thread_waits_on_isr_semaphore"],
+    },
 ]

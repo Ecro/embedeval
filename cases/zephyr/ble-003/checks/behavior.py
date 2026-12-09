@@ -1,7 +1,10 @@
 """Behavioral checks for BLE peripheral with notifications."""
 
+import re
+
 from embedeval.check_utils import check_no_cross_platform_apis
 from embedeval.models import CheckDetail
+from embedeval.check_utils import blank_comments
 from embedeval.check_utils import scoped_contains
 from embedeval.check_utils import find_in_code
 
@@ -141,8 +144,9 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     )
 
     # Check 8: Notify return value checked
-    has_notify_check = scoped_contains(generated_code, 'bt_gatt_notify', scope='code_only') and (
-        scoped_contains(generated_code, 'if (err', scope='code_only') or scoped_contains(generated_code, 'if (ret', scope='code_only') or scoped_contains(generated_code, '< 0', scope='code_only')
+    # The notify result itself must be tested (any `if (err` in the file passed).
+    has_notify_check = _results_checked(
+        generated_code, ["bt_gatt_notify", "bt_gatt_notify_cb", "bt_gatt_notify_uuid"]
     )
     details.append(
         CheckDetail(
@@ -154,4 +158,143 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
+    # Check 9: bt_enable() return value tested (prompt: "check return value")
+    enable_checked = _result_checked(generated_code, "bt_enable")
+    details.append(
+        CheckDetail(
+            check_name="bt_enable_error_checked",
+            passed=enable_checked,
+            expected="bt_enable() return value tested",
+            actual="present" if enable_checked else "missing — bt_enable() failure ignored",
+            check_type="constraint",
+        )
+    )
+
+    # Check 10: disconnected() clears current_conn after releasing it
+    cleared = _conn_cleared_on_disconnect(generated_code)
+    details.append(
+        CheckDetail(
+            check_name="current_conn_cleared_on_disconnect",
+            passed=cleared,
+            expected="disconnected callback sets the tracked bt_conn pointer to NULL",
+            actual="present" if cleared else "missing — dangling connection pointer after unref",
+            check_type="constraint",
+        )
+    )
+
     return details
+
+
+def _blank_noise(code: str) -> str:
+    """Blank comments and string-literal contents, keeping every offset."""
+    code = blank_comments(code)
+    return re.sub(
+        r'"(?:[^"\\\n]|\\.)*"', lambda m: re.sub(r"[^\n]", " ", m.group(0)), code
+    )
+
+
+def _in_test(prefix: str) -> bool:
+    """True when the statement text before a call puts it in a test.
+
+    Inside the parentheses of if/while/switch, after ``return``, or as an
+    operand of ``?:``/``&&``/``||``/assert.
+    """
+    if re.search(r"\breturn\b|\?|&&|\|\||\b(?:__ASSERT\w*|assert)\s*\(", prefix):
+        return True
+    for kw in re.finditer(r"\b(?:if|while|switch)\s*\(", prefix):
+        tail = prefix[kw.end() - 1 :]
+        if tail.count("(") > tail.count(")"):
+            return True
+    return False
+
+
+def _stmt_prefix(src: str, pos: int) -> str:
+    """Text of the current statement before ``pos``."""
+    start = max(src.rfind(";", 0, pos), src.rfind("{", 0, pos), src.rfind("}", 0, pos))
+    return src[start + 1 : pos]
+
+
+def _result_checked(code: str, api: str) -> bool:
+    """True when every call of ``api`` has its return value tested or returned.
+
+    Accepts ``if (api(...))``, ``if ((err = api(...)) < 0)``, ``return api(...)``
+    and ``x = api(...);`` whose next read of ``x`` is a test (if/while/switch/
+    return/?:/assert). A bare call, a ``(void)`` cast, or a result variable that
+    is overwritten before being tested is unchecked.
+    """
+    src = _blank_noise(code)
+    sites = list(re.finditer(rf"\b{re.escape(api)}\s*\(", src))
+    if not sites:
+        return False
+    for site in sites:
+        prefix = _stmt_prefix(src, site.start())
+        if _in_test(prefix):
+            continue
+        assign = re.search(r"(\w+)\s*=\s*(?:\(\s*\w+\s*\)\s*)?$", prefix)
+        if not assign:
+            return False
+        var = assign.group(1)
+        end = src.find(";", site.end())
+        if end == -1:
+            return False
+        use = re.search(rf"\b{re.escape(var)}\b", src[end:])
+        if not use:
+            return False
+        upos = end + use.start()
+        if re.match(rf"{re.escape(var)}\s*=(?!=)", src[upos:]):
+            return False
+        if not _in_test(_stmt_prefix(src, upos)):
+            return False
+    return True
+
+
+def _match_close(src: str, open_idx: int) -> int:
+    """Index of the bracket closing the one at ``open_idx`` (or len(src))."""
+    pairs = {"(": ")", "{": "}", "[": "]"}
+    opener, closer = src[open_idx], pairs[src[open_idx]]
+    depth = 0
+    for i in range(open_idx, len(src)):
+        if src[i] == opener:
+            depth += 1
+        elif src[i] == closer:
+            depth -= 1
+            if depth == 0:
+                return i
+    return len(src)
+
+
+def _func_def(src: str, name: str) -> tuple[list[str], int, int] | None:
+    """``(param_names, body_start, body_end)`` of function ``name``'s definition."""
+    for m in re.finditer(rf"\b{re.escape(name)}\s*\(", src):
+        close = _match_close(src, m.end() - 1)
+        after = re.match(r"\s*\{", src[close + 1 :])
+        if not after:
+            continue
+        before = src[: m.start()].rstrip()
+        if not re.search(r"[\w\*]$", before) or re.search(r"\b(?:return|else)$", before):
+            continue
+        params = [
+            (re.findall(r"\w+", p) or [""])[-1]
+            for p in src[m.end() : close].split(",")
+        ]
+        body_open = close + 1 + after.end() - 1
+        return params, body_open + 1, _match_close(src, body_open)
+    return None
+
+
+def _conn_cleared_on_disconnect(code: str) -> bool:
+    """The disconnected callback NULLs the file-scope bt_conn pointer it releases."""
+    src = _blank_noise(code)
+    cb = re.search(r"\.disconnected\s*=\s*(\w+)", src)
+    fd = _func_def(src, cb.group(1)) if cb else None
+    if not fd:
+        return False
+    body = src[fd[1] : fd[2]]
+    globals_ = re.findall(r"^(?:static\s+)?struct\s+bt_conn\s*\*\s*(\w+)", src, re.M)
+    return any(re.search(rf"\b{g}\s*=\s*NULL\b", body) for g in globals_)
+
+
+def _results_checked(code: str, apis: list[str]) -> bool:
+    """At least one of ``apis`` is called, and every call of each is tested."""
+    called = [a for a in apis if re.search(rf"\b{a}\s*\(", _blank_noise(code))]
+    return bool(called) and all(_result_checked(code, a) for a in called)

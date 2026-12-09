@@ -34,4 +34,15 @@ NEGATIVES = [
         ),
         "must_fail": ["high_priority_thread"],
     },
+    {
+        "name": "overrun_no_resync",
+        "description": "an overrun skips the sleep but leaves next_wakeup behind, so later "
+        "iterations burst to catch up",
+        "mutation": lambda code: code.replace(
+            "            next_wakeup = k_uptime_get() + CONTROL_PERIOD_MS;\n            continue;",
+            "            continue;",
+            1,
+        ),
+        "must_fail": ["overrun_rebases_schedule"],
+    },
 ]

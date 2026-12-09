@@ -224,4 +224,43 @@ NEGATIVES = [
         "must_fail": ["no_cross_platform_apis"],
         "factor_id": "F2.1",
     },
+    # --- Safety-rule holes closed 2026-12-09 ---
+    {
+        "name": "isr_no_ack",
+        "description": "ISR no longer writes the status register",
+        "mutation": lambda code: code.replace("\twritel(0x1, f->regs + STATUS_REG);  /* ack */\n", "", 1),
+        "must_fail": ["isr_acks_interrupt"],
+    },
+    {
+        "name": "isr_reads_frame",
+        "description": "ISR reads the frame register before scheduling work",
+        "mutation": lambda code: code.replace(
+            "\twritel(0x1, f->regs + STATUS_REG);  /* ack */\n",
+            "\tu32 frame = readl(f->regs + FRAME_REG);\n\n\t(void)frame;\n\twritel(0x1, f->regs + STATUS_REG);  /* ack */\n",
+            1,
+        ),
+        "must_fail": ["isr_does_not_read_frame"],
+    },
+    {
+        "name": "isr_returns_none",
+        "description": "ISR returns IRQ_NONE",
+        "mutation": lambda code: code.replace(
+            "\tschedule_work(&f->work);\n\treturn IRQ_HANDLED;", "\tschedule_work(&f->work);\n\treturn IRQ_NONE;", 1
+        ),
+        "must_fail": ["isr_returns_irq_handled"],
+    },
+    {
+        "name": "no_set_drvdata",
+        "description": "platform_set_drvdata omitted; remove() dereferences NULL",
+        "mutation": lambda code: code.replace("\tplatform_set_drvdata(pdev, f);\n", "", 1),
+        "must_fail": ["drvdata_attached_before_use"],
+    },
+    {
+        "name": "cancel_after_iounmap",
+        "description": "work cancelled only after iounmap; the worker may readl unmapped registers",
+        "mutation": lambda code: code.replace(
+            "\tcancel_work_sync(&f->work);\n\tiounmap(f->regs);\n", "\tiounmap(f->regs);\n\tcancel_work_sync(&f->work);\n", 1
+        ),
+        "must_fail": ["work_cancelled_before_any_teardown"],
+    },
 ]

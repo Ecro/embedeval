@@ -2,9 +2,74 @@
 
 import re
 
+from embedeval.check_utils import blank_comments
 from embedeval.models import CheckDetail
 from embedeval.check_utils import check_no_cross_platform_apis, has_output_call
 from embedeval.check_utils import scoped_contains
+
+
+# --- safety rules (seeded-bug audit 2026-12) ---
+# Result-flow helpers: where an API's return value is tested and what the
+# branches that test it do. Comments and string literals are blanked first.
+
+
+def _fl_blank(code: str) -> str:
+    def _b(m: "re.Match[str]") -> str:
+        return re.sub(r"[^\n]", " ", m.group(0))
+
+    code = blank_comments(code)
+    code = re.sub(r'"(?:[^"\\\n]|\\.)*"', _b, code)
+    return re.sub(r"'(?:[^'\\\n]|\\.)+'", _b, code)
+
+def _fl_close(code: str, open_idx: int, pair: str = "()") -> int:
+    depth = 0
+    for i in range(open_idx, len(code)):
+        if code[i] == pair[0]:
+            depth += 1
+        elif code[i] == pair[1]:
+            depth -= 1
+            if depth == 0:
+                return i
+    return len(code) - 1
+
+_FL_SIG = re.compile(r"^[A-Za-z_][\w \t\*]*?\b(\w+)\s*\([^;{]*?\)\s*\{", re.MULTILINE | re.DOTALL)
+
+def _fl_functions(b: str) -> list[tuple[str, int, int]]:
+    out = []
+    for m in _FL_SIG.finditer(b):
+        if m.group(1) in ("if", "while", "for", "switch"):
+            continue
+        ob = m.end() - 1
+        out.append((m.group(1), ob, _fl_close(b, ob, "{}")))
+    return out
+
+
+def _warns_below_threshold(code: str) -> bool:
+    """The warning fires when the unused space is BELOW the threshold parameter."""
+    b = _fl_blank(code)
+    for _name, ob, cb in _fl_functions(b):
+        body = b[ob:cb]
+        m = re.search(r"\bk_thread_stack_space_get\s*\([^;]*?&\s*(\w+)\s*\)", body)
+        if not m:
+            continue
+        var = m.group(1)
+        sig = b[b.rfind("\n", 0, b.rfind("(", 0, ob)) : ob]
+        params = set(re.findall(r"(\w+)\s*[,)]", sig))
+        cmps = []
+        for h in re.finditer(r"\bif\s*\(", body):
+            cond = body[h.end(): _fl_close(body, h.end() - 1)]
+            for kind, pat in (
+                ("below", rf"\b{var}\s*<=?\s*\(?\s*(\w+)|\b(\w+)\s*\)?\s*>=?\s*{var}\b"),
+                ("above", rf"\b{var}\s*>=?\s*\(?\s*(\w+)|\b(\w+)\s*\)?\s*<=?\s*{var}\b"),
+            ):
+                for c in re.finditer(pat, cond):
+                    cmps.append((kind, c.group(1) or c.group(2)))
+        if any(o in params for _k, o in cmps):
+            if any(k == "below" and o in params for k, o in cmps):
+                return True
+        elif any(k == "below" for k, _o in cmps):
+            return True
+    return False
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
@@ -98,5 +163,20 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         actual="clean" if not cross_plat else f"found: {[a for a, _ in cross_plat]}",
         check_type="constraint",
     ))
+
+    # --- safety rules (seeded-bug audit 2026-12) ---
+    def _add(name: str, ok: bool, expected: str) -> None:
+        details.append(
+            CheckDetail(
+                check_name=name,
+                passed=ok,
+                expected=expected,
+                actual="ok" if ok else "violated",
+                check_type="constraint",
+            )
+        )
+
+    _add("warns_when_headroom_below_threshold", _warns_below_threshold(generated_code),
+         "warning branch is taken when unused stack < warn threshold (not >)")
 
     return details

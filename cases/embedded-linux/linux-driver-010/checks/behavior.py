@@ -15,15 +15,98 @@ Failure modes covered:
 import re
 
 from embedeval.check_utils import (
+    _blank_code_noise,
     check_no_cross_platform_apis,
     extract_function_body,
     extract_module_init_body,
     has_api_call,
-    sleepable_calls_in_atomic_ctx,
     scoped_contains,
+    sleepable_calls_in_atomic_ctx,
     strip_comments,
 )
 from embedeval.models import CheckDetail
+
+
+def _matching_paren(text: str, open_idx: int) -> int:
+    depth = 0
+    for i in range(open_idx, len(text)):
+        if text[i] == "(":
+            depth += 1
+        elif text[i] == ")":
+            depth -= 1
+            if depth == 0:
+                return i
+    return len(text)
+
+
+def _branch_after(text: str, close_paren: int) -> str:
+    """Statement (or brace block) that follows an ``if (...)`` condition."""
+    i = close_paren + 1
+    while i < len(text) and text[i].isspace():
+        i += 1
+    if i < len(text) and text[i] == "{":
+        depth = 0
+        for j in range(i, len(text)):
+            depth += {"{": 1, "}": -1}.get(text[j], 0)
+            if depth == 0:
+                return text[i : j + 1]
+        return text[i:]
+    end = text.find(";", i)
+    return text[i : (end + 1 if end != -1 else len(text))]
+
+
+def _error_exit(branch: str, var: str | None) -> bool:
+    """The branch leaves with an error: goto, or return of -E*/PTR_ERR/the result."""
+    if re.search(r"\bgoto\s+\w+", branch):
+        return True
+    for m in re.finditer(r"\breturn\b([^;]*);", branch):
+        expr = m.group(1).strip()
+        if re.search(r"-\s*E[A-Z]{2,}\b|\bPTR_ERR\s*\(|\bdev_err_probe\s*\(", expr):
+            return True
+        if var and re.fullmatch(rf"\(?\s*{re.escape(var)}\s*\)?", expr):
+            return True
+    return False
+
+
+def _result_propagated(body: str, api: str) -> bool | None:
+    """Every call of ``api`` in ``body`` has its failure turned into an error exit.
+
+    Accepts ``if (api(...)) return -E..;``, ``return api(...);``,
+    ``x = api(...); if (x ...) { ... return x / -E.. / goto ..; }`` and the
+    ``if (x == 0) {...} return x;`` shape. None when ``api`` is not called.
+    """
+    sites = [m for m in re.finditer(rf"\b{re.escape(api)}\s*\(", body)]
+    if not sites:
+        return None
+    for m in sites:
+        call_end = _matching_paren(body, m.end() - 1)
+        stmt_start = max(body.rfind(";", 0, m.start()), body.rfind("{", 0, m.start()), body.rfind("}", 0, m.start()))
+        prefix = body[stmt_start + 1 : m.start()]
+        if re.search(r"\breturn\b", prefix):
+            continue
+        cond = re.search(r"\b(?:if|while)\s*\(", prefix)
+        if cond:
+            close = _matching_paren(body, stmt_start + 1 + cond.end() - 1)
+            if _error_exit(_branch_after(body, close), None):
+                continue
+            return False
+        lhs = re.search(r"([A-Za-z_][\w\.\->\[\]]*)\s*=\s*(?:\(\s*\w+\s*\*?\s*\)\s*)?$", prefix)
+        if not lhs:
+            return False
+        var = re.sub(r"\s+", "", lhs.group(1))
+        rest = body[call_end + 1 :]
+        ok = False
+        for c in re.finditer(r"\bif\s*\(", rest):
+            close = _matching_paren(rest, c.end() - 1)
+            if re.search(rf"(?<![\w>.]){re.escape(var)}\b", re.sub(r"\s+", "", rest[c.end() : close])):
+                if _error_exit(_branch_after(rest, close), var):
+                    ok = True
+                    break
+        if not ok and re.search(rf"\breturn\s*\(?\s*{re.escape(var)}\s*\)?\s*;", rest):
+            ok = True
+        if not ok:
+            return False
+    return True
 
 
 def _find_isr_body(code: str) -> str:
@@ -224,5 +307,65 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
             check_type="constraint",
         )
     )
+
+    # --- Safety rules closed 2026-12-09 ---
+    clean = _blank_code_noise(generated_code)
+    rd = re.search(r"\.read\s*=\s*&?\s*(\w+)", clean)
+    read_body = (extract_function_body(clean, rd.group(1)) if rd else None) or ""
+
+    # read() sleeps interruptibly and honours a signal (no pop from an empty ring).
+    interruptible = bool(re.search(r"\bwait_event_interruptible\w*\s*\(", read_body)) and not re.search(
+        r"\bwait_event(?:_timeout)?\s*\(", read_body
+    )
+    details.append(CheckDetail(
+        check_name="read_waits_interruptibly",
+        passed=interruptible,
+        expected="read() blocks with wait_event_interruptible*(), not an uninterruptible wait",
+        actual="interruptible" if interruptible else "uninterruptible or missing wait in read()",
+        check_type="constraint",
+    ))
+    waits = [m.group(0).rstrip("( ") for m in re.finditer(r"\bwait_event_interruptible\w*\s*\(", read_body)]
+    sig_ok = bool(waits) and all(_result_propagated(read_body, w) for w in set(waits))
+    details.append(CheckDetail(
+        check_name="read_returns_on_signal",
+        passed=sig_ok,
+        expected="a non-zero wait_event_interruptible() result is returned (-ERESTARTSYS)",
+        actual="propagated" if sig_ok else "signal ignored: read continues on an empty ring",
+        check_type="constraint",
+    ))
+
+    # Traditional IRQ lifecycle: request_irq() + explicit free_irq() in remove(),
+    # before the state the handler touches is unmapped or freed.
+    rm = re.search(r"\.remove(?:_new)?\s*=\s*&?\s*(\w+)", clean)
+    rm_body = (extract_function_body(clean, rm.group(1)) if rm else None) or ""
+    non_devm = bool(re.search(r"(?<!devm_)\brequest_(?:threaded_)?irq\s*\(", clean)) and not re.search(
+        r"\bdevm_request_(?:threaded_)?irq\s*\(", clean
+    )
+    fi = re.search(r"\bfree_irq\s*\(", rm_body)
+    details.append(CheckDetail(
+        check_name="irq_non_devm_freed_in_remove",
+        passed=non_devm and bool(fi),
+        expected="request_irq() (non-devm) and free_irq() in remove()",
+        actual=f"non_devm={non_devm}, free_irq_in_remove={bool(fi)}",
+        check_type="constraint",
+    ))
+    teardown = [m.start() for m in re.finditer(r"\b(?:iounmap|kfree|put_device|kref_put|vfree)\s*\(", rm_body)]
+    irq_first = bool(fi) and all(fi.start() < t for t in teardown)
+    details.append(CheckDetail(
+        check_name="free_irq_before_state_teardown",
+        passed=irq_first,
+        expected="free_irq() before iounmap()/kfree() of the state the handler uses",
+        actual="IRQ freed first" if irq_first else "state torn down while the IRQ can still fire",
+        check_type="constraint",
+    ))
+    cdev_added = bool(re.search(r"\bcdev(?:_device)?_add\s*\(", clean))
+    cdev_gone = not cdev_added or bool(re.search(r"\bcdev(?:_device)?_del\s*\(", rm_body))
+    details.append(CheckDetail(
+        check_name="remove_deletes_cdev",
+        passed=cdev_gone,
+        expected="remove() deletes the cdev that probe added",
+        actual="deleted" if cdev_gone else "cdev left registered after remove()",
+        check_type="constraint",
+    ))
 
     return details

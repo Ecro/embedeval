@@ -36,4 +36,44 @@ NEGATIVES = [
         "mutation": _single_option,
         "must_fail": ["uri_path_one_option_per_segment"],
     },
+    {
+        "name": 'parse_unchecked',
+        "description": 'Safety rule (seeded-bug audit 2026-12): coap_packet_parse result ignored',
+        "mutation": lambda code: code.replace(
+            '\tif (ret < 0) {\n\t\tprintk("Failed to parse CoAP response: %d\\n", ret);\n\t\tzsock_close(sock);\n\t\treturn ret;\n\t}\n',
+            '',
+            1,
+        ),
+        "must_fail": ['parse_result_checked'],
+    },
+    {
+        "name": 'recv_unchecked',
+        "description": 'Safety rule (seeded-bug audit 2026-12): recvfrom result unchecked; a negative length is parsed',
+        "mutation": lambda code: code.replace(
+            '\tif (ret < 0) {\n\t\tprintk("Failed to receive response: %d\\n", ret);\n\t\tzsock_close(sock);\n\t\treturn ret;\n\t}\n',
+            '',
+            1,
+        ),
+        "must_fail": ['recvfrom_result_checked'],
+    },
+    {
+        "name": 'no_close',
+        "description": 'Safety rule (seeded-bug audit 2026-12): socket never closed on the success path',
+        "mutation": lambda code: code.replace(
+            '\tzsock_close(sock);\n\treturn 0;',
+            '\treturn 0;',
+            1,
+        ),
+        "must_fail": ['socket_closed_after_use'],
+    },
+    {
+        "name": 'leak_on_parse_error',
+        "description": 'Safety rule (seeded-bug audit 2026-12): socket leaked on parse error',
+        "mutation": lambda code: code.replace(
+            'printk("Failed to parse CoAP response: %d\\n", ret);\n\t\tzsock_close(sock);',
+            'printk("Failed to parse CoAP response: %d\\n", ret);',
+            1,
+        ),
+        "must_fail": ['socket_closed_on_error_paths'],
+    },
 ]

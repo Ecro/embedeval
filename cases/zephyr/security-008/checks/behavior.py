@@ -4,57 +4,170 @@ import re
 
 from embedeval.check_utils import (
     check_no_cross_platform_apis,
+    function_bodies,
     scoped_contains,
+    strip_comments,
+    strip_string_literals,
 )
 from embedeval.models import CheckDetail
 from embedeval.check_utils import find_in_code, ordered_in_call_flow
 
 
-def _label_tail(code: str, label: str) -> str:
-    """Text from ``label:`` to the first return (or the end of its function)."""
-    match = re.search(rf"^\s*{re.escape(label)}\s*:(?!:)", code, re.MULTILINE)
-    if not match:
-        return ""
+def _code_view(code: str) -> str:
+    """Comments and string literals removed: calls in printk text are not calls."""
+    return strip_string_literals(strip_comments(code))
+
+
+def _result_checked(code: str, api: str) -> bool:
+    """True when every call to ``api`` has its result tested.
+
+    Accepts a direct test (``if (api() != PSA_SUCCESS)``, ``if (api())``,
+    ``return api();``) or ``st = api(...)`` followed by a test of ``st``
+    (if/while/switch, a comparison, or ``return st``) before ``st`` is
+    reassigned. ``(void)st;`` is not a test.
+    """
+    code = _code_view(code)
+    sites = list(re.finditer(rf"\b{api}\s*\(", code))
+    if not sites:
+        return False
+    for site in sites:
+        before = code[max(0, site.start() - 200): site.start()]
+        stmt = re.split(r"[;{}]", before)[-1]
+        if re.search(r"\b(?:if|while|switch|return)\b", stmt) or re.search(
+            r"[!=<>]=|[<>!]|&&|\|\||\?", stmt
+        ):
+            continue
+        m = re.search(r"\b(\w+)\s*=\s*(?:\([^()]*\)\s*)?$", stmt)
+        if not m:
+            return False
+        var = m.group(1)
+        rest = code[site.end():]
+        reassign = re.search(rf"\b{var}\s*=[^=]", rest)
+        window = rest[: reassign.start()] if reassign else rest
+        tested = (
+            re.search(rf"\b(?:if|while|switch)\s*\([^;{{]*\b{var}\b", window)
+            or re.search(rf"\b{var}\s*[!=]=|[!=]=\s*{var}\b", window)
+            or re.search(rf"\breturn\s+\(?\s*{var}\b", window)
+        )
+        if not tested:
+            return False
+    return True
+
+
+def _match_paren(code: str, open_idx: int) -> int:
+    """Index just past the ')' matching code[open_idx] == '('."""
     depth = 0
-    for i in range(match.end(), len(code)):
-        ch = code[i]
-        if ch == "{":
+    for i in range(open_idx, len(code)):
+        if code[i] == "(":
             depth += 1
-        elif ch == "}":
+        elif code[i] == ")":
             depth -= 1
-            if depth < 0:
-                return code[match.end() : i]
-        elif depth == 0 and code.startswith("return", i):
-            end = code.find(";", i)
-            return code[match.end() : end + 1 if end != -1 else len(code)]
-    return code[match.end() :]
-
-
-def _extract_psa_error_blocks(code: str) -> list[str]:
-    """Extract PSA-style error blocks: if (status != PSA_SUCCESS) { ... }"""
-    blocks = []
-    for match in re.finditer(
-        r"if\s*\([^)]*(?:PSA_SUCCESS|!=\s*0|<\s*0)[^)]*\)\s*\{",
-        code,
-    ):
-        start = match.end()
-        depth = 1
-        for i in range(start, len(code)):
-            if code[i] == "{":
-                depth += 1
-            elif code[i] == "}":
-                depth -= 1
             if depth == 0:
-                block = code[start:i]
-                # A `goto fail;` error path does its cleanup under the label:
-                # count the label's tail as part of the block. Without this the
-                # single-exit cleanup idiom never matched and failed both
-                # cleanup checks while doing exactly what they ask.
-                for label in re.findall(r"\bgoto\s+(\w+)\s*;", block):
-                    block += "\n" + _label_tail(code, label)
-                blocks.append(block)
-                break
-    return blocks
+                return i + 1
+    return len(code)
+
+
+def _statement_span(code: str, start: int) -> int:
+    """End index of the statement or brace block starting at ``start``."""
+    i = start
+    while i < len(code) and code[i].isspace():
+        i += 1
+    if i < len(code) and code[i] == "{":
+        depth = 0
+        for j in range(i, len(code)):
+            if code[j] == "{":
+                depth += 1
+            elif code[j] == "}":
+                depth -= 1
+                if depth == 0:
+                    return j + 1
+        return len(code)
+    m = re.match(r"(?:if|while|for)\s*\(", code[i:])
+    if m:
+        end = _match_paren(code, i + m.end() - 1)
+        return _statement_span(code, end)
+    semi = code.find(";", i)
+    return len(code) if semi == -1 else semi + 1
+
+
+_SUCCESS_TEST = re.compile(
+    r"==\s*(?:PSA_SUCCESS|0)\b|\b(?:PSA_SUCCESS|0)\s*==|^\s*!\s*\w+\s*$"
+)
+
+
+def _error_path(body: str, site: re.Match, full_code: str) -> str:
+    """Text that runs when the call at ``site`` fails, as best read statically.
+
+    The failure branch of the first if that tests the call (or its status
+    variable); a branch that does not leave the function also runs the rest
+    of the function. A success-gated if (``== PSA_SUCCESS``) makes the rest
+    of the function the failure path. ``goto`` targets and the bodies of
+    helper functions called there are included.
+    """
+    before = body[max(0, site.start() - 200): site.start()]
+    stmt = re.split(r"[;{}]", before)[-1]
+    cond = branch = None
+    after_if = len(body)
+    own_if = re.search(r"\bif\s*\($", stmt.rstrip()) or re.search(r"\bif\s*\(", stmt)
+    if own_if:
+        if_pos = site.start() - len(stmt) + own_if.start()
+        lp = body.index("(", if_pos)
+        cend = _match_paren(body, lp)
+        cond = body[lp + 1: cend - 1]
+        bend = _statement_span(body, cend)
+        branch = body[cend:bend]
+        after_if = bend
+    else:
+        m = re.search(r"\b(\w+)\s*=\s*(?:\([^()]*\)\s*)?$", stmt)
+        call_end = _statement_span(body, site.start())
+        if m:
+            var = m.group(1)
+            rest = body[call_end:]
+            reassign = re.search(rf"\b{var}\s*=[^=]", rest)
+            limit = reassign.start() if reassign else len(rest)
+            for im in re.finditer(r"\bif\s*\(", rest[:limit]):
+                lp = call_end + im.end() - 1
+                cend = _match_paren(body, lp)
+                c = body[lp + 1: cend - 1]
+                if re.search(rf"\b{var}\b", c):
+                    cond = c
+                    bend = _statement_span(body, cend)
+                    branch = body[cend:bend]
+                    after_if = bend
+                    break
+        if cond is None:
+            return body[call_end:]
+    rest_of_fn = body[after_if:]
+    if _SUCCESS_TEST.search(cond.replace(site.group(0), "")):
+        path = rest_of_fn
+    elif re.search(r"\b(?:return|goto)\b", branch):
+        path = branch
+    else:
+        path = branch + rest_of_fn
+    for label in re.findall(r"\bgoto\s+(\w+)\s*;", path):
+        lm = re.search(rf"^\s*{label}\s*:(?!:)", body, re.MULTILINE)
+        if lm:
+            path += "\n" + body[lm.end():]
+    for name, fbody in function_bodies(full_code):
+        if re.search(rf"\b{name}\s*\(", path) and fbody:
+            path += "\n" + fbody
+    return path
+
+
+def _error_paths_do(code: str, apis: list[str], cleanup: str) -> list[str]:
+    """APIs (of ``apis``) whose failure path does not call ``cleanup``."""
+    view = _code_view(code)
+    missing = []
+    for api in apis:
+        found = False
+        for _name, body in function_bodies(view):
+            for site in re.finditer(rf"\b{api}\s*\(", body):
+                found = True
+                if not re.search(rf"\b{cleanup}\s*\(", _error_path(body, site, view)):
+                    missing.append(api)
+        if not found:
+            missing.append(api)
+    return sorted(set(missing))
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
@@ -145,29 +258,51 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
-    # Check 7: Error paths call psa_destroy_key (no key slot leak)
-    # LLM failure: hitting error in mac_update, not cleaning up the key slot
-    error_blocks = _extract_psa_error_blocks(generated_code)
-    error_has_key_cleanup = any("psa_destroy_key" in block for block in error_blocks)
+    # Every PSA status is tested (prompt step 2 and 11): a failed init or a
+    # failed MAC step must not be reported as a MAC.
+    unchecked = [
+        api
+        for api in ("psa_crypto_init", "psa_mac_sign_setup", "psa_mac_update",
+                    "psa_mac_sign_finish")
+        if not _result_checked(generated_code, api)
+    ]
     details.append(
         CheckDetail(
-            check_name="error_path_key_destroyed",
-            passed=error_has_key_cleanup,
-            expected="psa_destroy_key() called in MAC operation error paths",
-            actual="key cleanup in error path" if error_has_key_cleanup else "key may leak on error",
+            check_name="psa_results_checked",
+            passed=not unchecked,
+            expected="psa_crypto_init/psa_mac_sign_setup/update/finish results tested",
+            actual="all tested" if not unchecked else f"untested: {unchecked}",
             check_type="constraint",
         )
     )
 
-    # Check 8: psa_mac_abort called in error paths (operation cleanup)
-    # LLM failure: not aborting the MAC operation on error, leaving it in bad state
-    error_has_mac_abort = any("psa_mac_abort" in block for block in error_blocks)
+    # Each MAC step's own failure path cleans up (step 14): the key is
+    # destroyed after any failure once it exists, and the operation is aborted
+    # once it has been set up. Judged per call (early return, goto label,
+    # cleanup helper, or a success-gated chain with cleanup at the end); an
+    # "any error block has it" test let one leaking path hide behind another.
+    no_destroy = _error_paths_do(
+        generated_code, ["psa_mac_sign_setup", "psa_mac_update", "psa_mac_sign_finish"],
+        "psa_destroy_key",
+    )
+    details.append(
+        CheckDetail(
+            check_name="error_path_key_destroyed",
+            passed=not no_destroy,
+            expected="psa_destroy_key() on the failure path of setup, update and finish",
+            actual="all paths" if not no_destroy else f"key leaked when failing: {no_destroy}",
+            check_type="constraint",
+        )
+    )
+    no_abort = _error_paths_do(
+        generated_code, ["psa_mac_update", "psa_mac_sign_finish"], "psa_mac_abort"
+    )
     details.append(
         CheckDetail(
             check_name="mac_abort_in_error_paths",
-            passed=error_has_mac_abort,
-            expected="psa_mac_abort() called in error paths to clean up MAC operation",
-            actual="abort in error path" if error_has_mac_abort else "MAC operation may leak on error",
+            passed=not no_abort,
+            expected="psa_mac_abort() on the failure path of update and finish",
+            actual="all paths" if not no_abort else f"not aborted when failing: {no_abort}",
             check_type="constraint",
         )
     )

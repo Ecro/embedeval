@@ -3,13 +3,84 @@
 import re
 
 from embedeval.check_utils import (
+    _blank_code_noise,
     check_no_cross_platform_apis,
     extract_error_blocks,
+    extract_function_body,
+    extract_module_exit_body,
+    extract_module_init_body,
     scoped_contains,
     strip_comments,
 )
 from embedeval.models import CheckDetail
 from embedeval.check_utils import strip_comments
+
+
+_LOCK = re.compile(r"\bspin_lock(?:_irqsave|_irq|_bh)?\s*\(")
+_UNLOCK = re.compile(r"\bspin_unlock(?:_irqrestore|_irq|_bh)?\s*\(")
+_SLEEPING = re.compile(
+    r"\b(?:wait_event\w*|msleep\w*|ssleep|usleep_range\w*|schedule\w*|mutex_lock\w*"
+    r"|down|down_interruptible|down_killable|wait_for_completion\w*|copy_to_user"
+    r"|copy_from_user|vmalloc)\s*\("
+)
+
+
+def _module_fn_body(code: str, macro: str) -> str | None:
+    """Body of the function registered with module_init()/module_exit()."""
+    clean = strip_comments(code)
+    m = re.search(rf"\b{macro}\s*\(\s*(\w+)\s*\)", clean)
+    body = extract_function_body(clean, m.group(1)) if m else None
+    if body is None:
+        body = (extract_module_init_body if macro == "module_init" else extract_module_exit_body)(code)
+    return body
+
+
+def _irq_handlers(clean: str) -> list[str]:
+    """Bodies of the hard-IRQ handlers passed to request_irq/request_threaded_irq."""
+    names = re.findall(
+        r"\b(?:devm_)?request(?:_threaded)?_irq\s*\((?:[^,]*,){1,2}?\s*&?\s*(\w+)\s*,", clean
+    )
+    names = [n for n in names if n not in ("NULL", "irq_num", "irq")]
+    if not names:
+        names = re.findall(r"\birqreturn_t\s+(\w+)\s*\(", clean)
+    bodies = [extract_function_body(clean, n) for n in dict.fromkeys(names)]
+    return [b for b in bodies if b]
+
+
+def _ready_flags(clean: str) -> list[str]:
+    """Identifiers in the wait_event*() condition (the data-ready flag)."""
+    flags: list[str] = []
+    for m in re.finditer(r"\bwait_event\w*\s*\(\s*[^,]+,(.*?)\)\s*[;)]", clean, re.S):
+        for ident in re.findall(r"\b([A-Za-z_]\w*)\b", m.group(1)):
+            if ident not in ("READ_ONCE", "atomic_read", "test_bit", "true", "false", "NULL") and ident not in flags:
+                flags.append(ident)
+    return flags
+
+
+def _flag_write(body: str, flags: list[str], clearing: bool | None) -> int:
+    """Offset of the first write to a ready flag (set, clear, or either)."""
+    best = -1
+    for f in flags:
+        fe = re.escape(f)
+        pats = []
+        zero = r"(?:0|false)\b"
+        if clearing is None:
+            pats = [rf"\b{fe}\s*=[^=]", rf"\b(?:WRITE_ONCE|atomic_set|atomic_xchg|xchg)\s*\(\s*&?\s*{fe}\b",
+                    rf"\b\w*(?:set|clear)_bit\s*\([^;]*\b{fe}\b"]
+        elif clearing:
+            pats = [rf"\b{fe}\s*=\s*{zero}", rf"\b(?:WRITE_ONCE|atomic_set|atomic_xchg|xchg)\s*\(\s*&?\s*{fe}\s*,\s*{zero}",
+                    rf"\b\w*clear_bit\s*\([^;]*\b{fe}\b", rf"\batomic_dec\w*\s*\(\s*&\s*{fe}\b"]
+        for p in pats:
+            m = re.search(p, body)
+            if m and (best == -1 or m.start() < best):
+                best = m.start()
+    return best
+
+
+def _bracketed_by_lock(body: str, pos: int) -> bool:
+    return any(m.start() < pos for m in _LOCK.finditer(body)) and any(
+        m.start() > pos for m in _UNLOCK.finditer(body)
+    )
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
@@ -149,6 +220,77 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         passed=len(cross_plat) == 0,
         expected="No FreeRTOS/Arduino/STM32_HAL APIs (Linux/POSIX is expected)",
         actual="clean" if not cross_plat else f"found: {[a for a, _ in cross_plat]}",
+        check_type="constraint",
+    ))
+
+    # --- Shared-flag protocol between the IRQ handler and read() ---
+    clean = _blank_code_noise(generated_code)
+    flags = _ready_flags(clean)
+    handlers = _irq_handlers(clean)
+
+    # Handler publishes data + flag under the spinlock, then wakes readers.
+    pub_locked = False
+    wake_after = False
+    sleeps: list[str] = []
+    for hb in handlers:
+        set_pos = _flag_write(hb, flags, None)
+        if set_pos != -1 and _bracketed_by_lock(hb, set_pos):
+            pub_locked = True
+        wake = re.search(r"\bwake_up\w*\s*\(", hb)
+        if set_pos != -1 and wake and wake.start() > set_pos:
+            wake_after = True
+        sleeps += [m.group(0).rstrip("( ") for m in _SLEEPING.finditer(hb)]
+    details.append(CheckDetail(
+        check_name="irq_sets_flag_under_spinlock",
+        passed=pub_locked,
+        expected="IRQ handler sets the ready flag between spin_lock and spin_unlock",
+        actual=f"flags={flags}, locked={pub_locked}",
+        check_type="constraint",
+    ))
+    details.append(CheckDetail(
+        check_name="irq_wakes_after_publishing",
+        passed=wake_after,
+        expected="wake_up_interruptible() after the flag/data are published",
+        actual="wake after publish" if wake_after else "no wake-up after the flag is set",
+        check_type="constraint",
+    ))
+    details.append(CheckDetail(
+        check_name="no_sleep_in_irq_handler",
+        passed=bool(handlers) and not sleeps,
+        expected="no sleeping call (wait_event, msleep, mutex, copy_*_user) in the IRQ handler",
+        actual="clean" if handlers and not sleeps else f"sleeping calls: {sleeps or 'handler not found'}",
+        check_type="constraint",
+    ))
+
+    # read() consumes the flag (clears it) while holding the spinlock.
+    rd = re.search(r"\.read\s*=\s*&?\s*(\w+)", clean)
+    rbody = extract_function_body(clean, rd.group(1)) if rd else None
+    clr = _flag_write(rbody or "", flags, True)
+    details.append(CheckDetail(
+        check_name="read_clears_ready_flag",
+        passed=clr != -1,
+        expected="read() clears the data-ready flag",
+        actual="cleared" if clr != -1 else "flag never cleared in read()",
+        check_type="constraint",
+    ))
+    details.append(CheckDetail(
+        check_name="read_clears_flag_under_spinlock",
+        passed=clr != -1 and _bracketed_by_lock(rbody or "", clr),
+        expected="read() clears the flag / snapshots data inside spin_lock..spin_unlock",
+        actual="locked" if clr != -1 and _bracketed_by_lock(rbody or "", clr) else "flag/data consumed without the lock",
+        check_type="constraint",
+    ))
+
+    # module_exit frees the IRQ before the cdev goes away.
+    exit_clean = _blank_code_noise(_module_fn_body(generated_code, "module_exit") or "")
+    fi = re.search(r"\bfree_irq\s*\(", exit_clean)
+    cd = re.search(r"\bcdev_del\s*\(", exit_clean)
+    fi_first = bool(fi and cd and fi.start() < cd.start())
+    details.append(CheckDetail(
+        check_name="free_irq_before_cdev_del",
+        passed=fi_first,
+        expected="free_irq() before cdev_del() in module exit",
+        actual="ordered" if fi_first else "free_irq missing or after cdev_del",
         check_type="constraint",
     ))
 

@@ -69,4 +69,14 @@ NEGATIVES = [
         ),
         "must_fail": ["no_blocking_io_in_sensor"],
     },
+    {
+        "name": "sensor_blocks_on_queue",
+        "description": "the sensor thread waits on a full queue until the 1 Hz UART thread drains it",
+        "mutation": lambda code: code.replace(
+            "        if (k_msgq_put(&filtered_msgq, &filtered, K_NO_WAIT) != 0) {\n",
+            "        if (k_msgq_put(&filtered_msgq, &filtered, K_FOREVER) != 0) {\n",
+            1,
+        ),
+        "must_fail": ["sensor_send_non_blocking"],
+    },
 ]

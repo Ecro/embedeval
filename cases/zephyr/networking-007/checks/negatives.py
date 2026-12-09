@@ -28,4 +28,45 @@ NEGATIVES = [
         ),
         "must_fail": ["uses_default_context"],
     },
+    {
+        "name": "resolve_timeout_forever",
+        "description": "dns_resolve_name() given SYS_FOREVER_MS instead of the finite timeout",
+        "mutation": lambda code: code.replace(
+            "&dns_id, dns_result_cb, NULL,\n\t\t\t       DNS_TIMEOUT);",
+            "&dns_id, dns_result_cb, NULL,\n\t\t\t       SYS_FOREVER_MS);",
+            1,
+        ),
+        "must_fail": ["resolve_timeout_arg_finite"],
+    },
+    {
+        "name": "resolve_result_unchecked",
+        "description": "dns_resolve_name() result ignored; main goes on to wait",
+        "mutation": lambda code: code.replace(
+            "if (ret < 0) {\n\t\tprintk(\"DNS resolve_name failed: %d\\n\", ret);\n\t\treturn ret;\n\t}",
+            "",
+            1,
+        ),
+        "must_fail": ["resolve_result_checked_and_returns"],
+    },
+    {
+        "name": "main_does_not_wait",
+        "description": "main returns right after submitting the query",
+        "mutation": lambda code: code.replace(
+            "ret = k_sem_take(&dns_sem, K_MSEC(DNS_TIMEOUT + 500));\n\tif (ret < 0) {\n"
+            "\t\tprintk(\"DNS timed out waiting for result\\n\");\n\t\treturn ret;\n\t}\n",
+            "",
+            1,
+        ),
+        "must_fail": ["waits_for_resolution"],
+    },
+    {
+        "name": "alldone_never_signals",
+        "description": "DNS_EAI_ALLDONE branch returns without giving the semaphore main waits on",
+        "mutation": lambda code: code.replace(
+            "printk(\"DNS: query complete\\n\");\n\t\tk_sem_give(&dns_sem);",
+            "printk(\"DNS: query complete\\n\");",
+            1,
+        ),
+        "must_fail": ["alldone_signals_completion"],
+    },
 ]

@@ -178,4 +178,25 @@ NEGATIVES = [
         "must_fail": ["no_cross_platform_apis"],
         "factor_id": "F2.1",
     },
+    # --- Safety-rule holes closed 2026-12-09 ---
+    {
+        "name": "alloc_fail_returns_handled",
+        "description": "allocation failure in the ISR returns IRQ_HANDLED",
+        "mutation": lambda code: code.replace("\tif (!r)\n\t\treturn IRQ_NONE;", "\tif (!r)\n\t\treturn IRQ_HANDLED;", 1),
+        "must_fail": ["isr_alloc_failure_returns_irq_none"],
+    },
+    {
+        "name": "remove_drain_without_lock",
+        "description": "remove() drains the list without the spinlock",
+        "mutation": lambda code: code.replace(
+            "\tspin_lock_irqsave(&d->lock, flags);\n\tlist_for_each_entry_safe", "\t(void)flags;\n\tlist_for_each_entry_safe", 1
+        ).replace("\t}\n\tspin_unlock_irqrestore(&d->lock, flags);\n\n\tiounmap", "\t}\n\n\tiounmap", 1),
+        "must_fail": ["remove_drains_list_under_lock"],
+    },
+    {
+        "name": "remove_no_iounmap",
+        "description": "remove() never iounmaps the registers",
+        "mutation": lambda code: code.replace("\tiounmap(d->regs);\n\tkfree(d);\n\treturn 0;", "\tkfree(d);\n\treturn 0;", 1),
+        "must_fail": ["remove_unmaps_registers"],
+    },
 ]

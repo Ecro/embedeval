@@ -11,4 +11,28 @@ NEGATIVES = [
         ),
         "must_fail": ["relative_alarm_offset"],
     },
+    {
+        "name": "printk_in_callback",
+        "description": "the alarm callback prints (forbidden in the ISR-context callback)",
+        "mutation": lambda code: code.replace(
+            "\tcounter_get_value(dev, (uint32_t *)&alarm_ticks);\n}",
+            "\tcounter_get_value(dev, (uint32_t *)&alarm_ticks);\n\tprintk(\"alarm at %u\\n\", alarm_ticks);\n}",
+            1,
+        ),
+        "must_fail": ["isr_non_blocking"],
+    },
+    {
+        "name": "sem_in_callback",
+        "description": "the alarm callback signals a semaphore (no synchronization primitives allowed)",
+        "mutation": lambda code: code.replace(
+            "static volatile uint32_t alarm_ticks;",
+            "static volatile uint32_t alarm_ticks;\nK_SEM_DEFINE(alarm_sem, 0, 1);",
+            1,
+        ).replace(
+            "\tcounter_get_value(dev, (uint32_t *)&alarm_ticks);\n}",
+            "\tcounter_get_value(dev, (uint32_t *)&alarm_ticks);\n\tk_sem_give(&alarm_sem);\n}",
+            1,
+        ),
+        "must_fail": ["isr_non_blocking"],
+    },
 ]

@@ -169,4 +169,34 @@ NEGATIVES = [
         "must_fail": ["perror_on_failure"],
         "factor_id": "E2.1",
     },
+    {
+        "name": 'message_ioctl_unchecked',
+        "description": 'Safety rule (seeded-bug audit 2026-12): SPI_IOC_MESSAGE result ignored',
+        "mutation": lambda code: code.replace(
+            '\tif (ioctl(fd, SPI_IOC_MESSAGE(1), &tr) < 0) {\n\t\tperror("SPI_IOC_MESSAGE");\n\t\tgoto out_close;\n\t}',
+            '\tioctl(fd, SPI_IOC_MESSAGE(1), &tr);',
+            1,
+        ),
+        "must_fail": ['every_ioctl_result_checked'],
+    },
+    {
+        "name": 'error_exit_zero',
+        "description": 'Safety rule (seeded-bug audit 2026-12): ret initialised to 0, so ioctl failures exit 0',
+        "mutation": lambda code: code.replace(
+            '\tint ret = 1;',
+            '\tint ret = 0;',
+            1,
+        ),
+        "must_fail": ['ioctl_failure_exits_nonzero'],
+    },
+    {
+        "name": 'error_path_no_close',
+        "description": 'Safety rule (seeded-bug audit 2026-12): transfer failure returns without closing fd',
+        "mutation": lambda code: code.replace(
+            '\t\tperror("SPI_IOC_MESSAGE");\n\t\tgoto out_close;',
+            '\t\tperror("SPI_IOC_MESSAGE");\n\t\treturn 1;',
+            1,
+        ),
+        "must_fail": ['ioctl_error_paths_close_fd'],
+    },
 ]

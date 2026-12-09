@@ -2,6 +2,7 @@
 
 import re
 
+from embedeval.check_utils import blank_comments
 from embedeval.models import CheckDetail
 from embedeval.check_utils import check_no_cross_platform_apis, strip_comments
 from embedeval.check_utils import strip_string_literals
@@ -16,6 +17,65 @@ def _call_count(code: str, api: str) -> int:
     submission that reports its allocation failures looked unbalanced.
     """
     return len(re.findall(rf"\b{api}\s*\(", strip_string_literals(strip_comments(code))))
+
+
+# --- safety rules (seeded-bug audit 2026-12) ---
+# Result-flow helpers: where an API's return value is tested and what the
+# branches that test it do. Comments and string literals are blanked first.
+
+
+def _fl_blank(code: str) -> str:
+    def _b(m: "re.Match[str]") -> str:
+        return re.sub(r"[^\n]", " ", m.group(0))
+
+    code = blank_comments(code)
+    code = re.sub(r'"(?:[^"\\\n]|\\.)*"', _b, code)
+    return re.sub(r"'(?:[^'\\\n]|\\.)+'", _b, code)
+
+def _fl_close(code: str, open_idx: int, pair: str = "()") -> int:
+    depth = 0
+    for i in range(open_idx, len(code)):
+        if code[i] == pair[0]:
+            depth += 1
+        elif code[i] == pair[1]:
+            depth -= 1
+            if depth == 0:
+                return i
+    return len(code) - 1
+
+def _fl_sites(b: str, name: str) -> list[int]:
+    sites = []
+    for m in re.finditer(rf"\b{re.escape(name)}\s*\(", b):
+        prev = re.search(r"(\w+|\S)\s*$", b[: m.start()])
+        tok = prev.group(1) if prev else ""
+        if tok == "*" or (re.fullmatch(r"\w+", tok) and tok not in ("return", "else", "do", "case")):
+            continue  # definition / prototype
+        sites.append(m.start())
+    return sites
+
+
+_NO_WAIT = {"K_NO_WAIT", "K_MSEC(0)", "K_USEC(0)", "K_NSEC(0)", "K_TICKS(0)", "K_SECONDS(0)", "Z_TIMEOUT_NO_WAIT"}
+
+
+def _alloc_nonblocking(code: str, apis: tuple) -> bool:
+    """Every call of the allocators passes a no-wait timeout (last argument)."""
+    b = _fl_blank(code)
+    for api in apis:
+        for s in _fl_sites(b, api):
+            op = b.index("(", s)
+            args = b[op + 1: _fl_close(b, op)]
+            depth, last = 0, 0
+            for i, ch in enumerate(args):
+                depth += {"(": 1, ")": -1}.get(ch, 0)
+                if ch == "," and depth == 0:
+                    last = i + 1
+            arg = re.sub(r"\s+", "", args[last:])
+            d = re.search(rf"#define\s+{re.escape(arg)}\s+(.+)", b) if re.fullmatch(r"\w+", arg) else None
+            if d:
+                arg = re.sub(r"\s+", "", d.group(1))
+            if arg.strip("()") not in _NO_WAIT and arg not in _NO_WAIT:
+                return False
+    return True
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
@@ -165,5 +225,23 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         actual="clean" if not cross_plat else f"found: {[a for a, _ in cross_plat]}",
         check_type="constraint",
     ))
+
+    # --- safety rules (seeded-bug audit 2026-12) ---
+    def _add(name: str, ok: bool, expected: str) -> None:
+        details.append(
+            CheckDetail(
+                check_name=name,
+                passed=ok,
+                expected=expected,
+                actual="ok" if ok else "violated",
+                check_type="constraint",
+            )
+        )
+
+    _add("heap_alloc_non_blocking",
+         _alloc_nonblocking(generated_code, ("k_heap_alloc", "k_heap_aligned_alloc", "k_heap_calloc")),
+         "k_heap_alloc() called with K_NO_WAIT (non-blocking)")
+    _add("slab_alloc_non_blocking", _alloc_nonblocking(generated_code, ("k_mem_slab_alloc",)),
+         "k_mem_slab_alloc() called with K_NO_WAIT (non-blocking)")
 
     return details

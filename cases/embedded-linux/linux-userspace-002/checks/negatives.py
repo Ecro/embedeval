@@ -165,4 +165,29 @@ NEGATIVES = [
         "must_fail": ["libgpiod_v2_edge_api_used", "events_read_on_wait_success"],
         "factor_id": "E2.1",
     },
+    # --- Safety-rule holes closed 2026-12-09 ---
+    {
+        "name": "timeout_breaks_loop",
+        "description": "a wait timeout exits the loop instead of re-iterating",
+        "mutation": lambda code: code.replace("\t\tif (n == 0)\n\t\t\tcontinue;", "\t\tif (n == 0)\n\t\t\tbreak;", 1),
+        "must_fail": ["wait_timeout_reiterates"],
+    },
+    {
+        "name": "handler_not_async_safe",
+        "description": "signal handler also calls printf",
+        "mutation": lambda code: code.replace(
+            "\t(void)signo;\n\texit_flag = 1;", "\t(void)signo;\n\tprintf(\"terminating\\n\");\n\texit_flag = 1;", 1
+        ),
+        "must_fail": ["signal_handler_only_sets_flag"],
+    },
+    {
+        "name": "cleanup_order_request_first",
+        "description": "request released before the event buffer is freed",
+        "mutation": lambda code: code.replace(
+            "\tret = 0;\n\n\tgpiod_edge_event_buffer_free(buf);\nout_request:",
+            "\tret = 0;\n\n\tgpiod_line_request_release(request);\n\tgpiod_edge_event_buffer_free(buf);\n\tgoto out_req_cfg;\nout_request:",
+            1,
+        ),
+        "must_fail": ["buffer_freed_before_request_release"],
+    },
 ]

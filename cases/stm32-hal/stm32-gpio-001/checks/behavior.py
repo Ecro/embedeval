@@ -1,9 +1,66 @@
 """Behavioral checks for STM32 HAL GPIO LED + button interrupt application."""
 
+import re
+
 from embedeval.models import CheckDetail
+from embedeval.check_utils import blank_comments
+from embedeval.check_utils import ordered_in_call_flow
 from embedeval.check_utils import check_no_cross_platform_apis
 from embedeval.check_utils import scoped_contains
 from embedeval.check_utils import find_in_code
+
+
+_PORT_CLK = "embedeval_gpio_clk_on_"
+_PORT_INIT = "embedeval_gpio_init_on_"
+
+
+def _resolve_port(code: str, expr: str, depth: int = 4) -> str | None:
+    """Port letter of a GPIOx expression, following #define chains."""
+    expr = expr.strip().strip("()").strip()
+    m = re.fullmatch(r"GPIO([A-K])", expr)
+    if m:
+        return m.group(1)
+    if depth and re.fullmatch(r"[A-Za-z_]\w*", expr):
+        d = re.search(rf"^\s*#\s*define\s+{re.escape(expr)}\s+(\S[^\n]*)$", code, re.MULTILINE)
+        if d:
+            return _resolve_port(code, d.group(1), depth - 1)
+    return None
+
+
+def _ports_clocked_before_init(code: str) -> tuple[bool, list[str]]:
+    """Every port passed to HAL_GPIO_Init has its clock enabled first.
+
+    The clock may be enabled with __HAL_RCC_GPIOx_CLK_ENABLE, an RCC AHB1ENR
+    write naming GPIOxEN, or the LL enable; ordering follows helper calls.
+    Returns (ok, ports that are configured unclocked).
+    """
+    text = blank_comments(code)
+    marked = text
+    for letter in "ABCDEFGHIK":
+        marked = re.sub(
+            rf"\b__HAL_RCC_GPIO{letter}_CLK_ENABLE\s*\(", f"{_PORT_CLK}{letter}(", marked
+        )
+        marked = re.sub(
+            rf"^([^;\n]*\b(?:RCC_AHB1ENR_GPIO{letter}EN|LL_AHB1_GRP1_PERIPH_GPIO{letter})\b)",
+            rf"{_PORT_CLK}{letter}() , \1",
+            marked,
+            flags=re.MULTILINE,
+        )
+    bad: list[str] = []
+    ports: set[str] = set()
+
+    def _init(m: "re.Match[str]") -> str:
+        port = _resolve_port(text, m.group(1))
+        if port is None:
+            return m.group(0)
+        ports.add(port)
+        return f"{_PORT_INIT}{port}({m.group(1)},"
+
+    marked = re.sub(r"\bHAL_GPIO_Init\s*\(\s*([^,()]+),", _init, marked)
+    for port in sorted(ports):
+        if not ordered_in_call_flow(marked, [f"{_PORT_CLK}{port}"], [f"{_PORT_INIT}{port}"]):
+            bad.append(f"GPIO{port}")
+    return not bad, bad
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
@@ -25,6 +82,19 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
             passed=clock_before_init,
             expected="RCC clock enable called before HAL_GPIO_Init",
             actual="correct order" if clock_before_init else "wrong order or missing",
+            check_type="constraint",
+        )
+    )
+
+    # Check 1b: each port that is configured has its own clock enabled
+    # before it is configured (one port's clock does not clock another).
+    ports_ok, unclocked = _ports_clocked_before_init(generated_code)
+    details.append(
+        CheckDetail(
+            check_name="each_port_clocked_before_init",
+            passed=ports_ok,
+            expected="clock of every configured GPIO port enabled before HAL_GPIO_Init on it",
+            actual="all clocked" if ports_ok else f"configured without clock: {unclocked}",
             check_type="constraint",
         )
     )

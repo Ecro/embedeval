@@ -218,4 +218,41 @@ NEGATIVES = [
         "mutation": lambda code: code.replace("#include <net/genetlink.h>\n", ""),
         "must_fail": ["genetlink_header_included"],
     },
+    # --- Safety-rule holes closed 2026-12-09 ---
+    {
+        "name": "reply_leaked_on_nla_put_failure",
+        "description": "nla_put failure cancels the header but never frees the reply skb",
+        "mutation": lambda code: code.replace(
+            "\t\tgenlmsg_cancel(reply, hdr);\n\t\tnlmsg_free(reply);\n\t\treturn ret;",
+            "\t\tgenlmsg_cancel(reply, hdr);\n\t\treturn ret;",
+            1,
+        ),
+        "must_fail": ["reply_freed_on_nla_put_failure"],
+    },
+    {
+        "name": "reply_header_unchecked",
+        "description": "genlmsg_put_reply() NULL result used unchecked",
+        "mutation": lambda code: code.replace(
+            "\tif (!hdr) {\n\t\tnlmsg_free(reply);\n\t\treturn -EMSGSIZE;\n\t}\n", "", 1
+        ),
+        "must_fail": ["reply_header_null_checked_and_freed"],
+    },
+    {
+        "name": "alloc_failure_returns_zero",
+        "description": "genlmsg_new() failure reported as success",
+        "mutation": lambda code: code.replace(
+            "\tif (!reply)\n\t\treturn -ENOMEM;", "\tif (!reply)\n\t\treturn 0;", 1
+        ),
+        "must_fail": ["reply_alloc_failure_returns_errno"],
+    },
+    {
+        "name": "register_family_error_ignored",
+        "description": "genl_register_family() failure printed, init still returns 0",
+        "mutation": lambda code: code.replace(
+            'pr_err("embedeval genl: register failed: %d\\n", ret);\n\t\treturn ret;',
+            'pr_err("embedeval genl: register failed: %d\\n", ret);',
+            1,
+        ),
+        "must_fail": ["register_family_error_returned"],
+    },
 ]

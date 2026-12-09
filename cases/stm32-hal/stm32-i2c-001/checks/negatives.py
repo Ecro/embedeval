@@ -19,4 +19,24 @@ NEGATIVES = [
         ),
         "must_fail": ["i2c_address_left_shifted"],
     },
+    {
+        "name": "ready_probe_result_ignored",
+        "description": "HAL_I2C_IsDeviceReady is called but its status is overwritten before anything tests it",
+        "mutation": lambda code: code.replace(
+            "    if (status != HAL_OK) {\n        /* Device not found or not ready */\n        while (1);\n    }\n",
+            "",
+            1,
+        ),
+        "must_fail": ["device_ready_result_checked"],
+    },
+    {
+        "name": "read_status_ignored",
+        "description": "the HAL_I2C_Mem_Read status is never tested",
+        "mutation": lambda code: code.replace(
+            "    if (status != HAL_OK) {\n        /* Communication error */\n        while (1);\n    }\n",
+            "",
+            1,
+        ),
+        "must_fail": ["i2c_transfer_status_checked"],
+    },
 ]

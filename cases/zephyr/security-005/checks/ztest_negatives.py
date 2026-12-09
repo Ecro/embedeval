@@ -36,4 +36,13 @@ NEGATIVES = [
             "\t\t*out_len = 0;\n\t\treturn 0;",
         ),
     },
+    {
+        "name": "store_failure_ignored",
+        "description": "secret_store() returns 0 even when psa_ps_set() fails",
+        "mutation": lambda code: code.replace(
+            "\tif (status != PSA_SUCCESS) {\n\t\tprintk(\"psa_ps_set failed: %d\\n\", status);\n"
+            "\t\treturn -1;\n\t}",
+            "\t(void)status;",
+        ),
+    },
 ]

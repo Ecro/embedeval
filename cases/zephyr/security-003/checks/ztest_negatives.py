@@ -40,4 +40,13 @@ NEGATIVES = [
             "psa_status_t status = psa_generate_random(buf, len / 2);",
         ),
     },
+    {
+        "name": "rng_failure_ignored",
+        "description": "fill_random() returns 0 even when psa_generate_random() fails",
+        "mutation": lambda code: code.replace(
+            "\tif (status != PSA_SUCCESS) {\n\t\tprintk(\"psa_generate_random failed: %d\\n\", status);\n"
+            "\t\treturn -1;\n\t}\n\treturn 0;",
+            "\t(void)status;\n\treturn 0;",
+        ),
+    },
 ]

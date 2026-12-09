@@ -8,8 +8,10 @@ request helpers.
 import re
 
 from embedeval.check_utils import (
+    _blank_code_noise,
     check_no_cross_platform_apis,
     extract_function_body,
+    function_bodies,
     has_api_call,
     has_libgpiod_v1_api,
     has_libgpiod_v2_api,
@@ -17,6 +19,171 @@ from embedeval.check_utils import (
     strip_comments,
 )
 from embedeval.models import CheckDetail
+
+
+def _matching_paren(text: str, open_idx: int) -> int:
+    depth = 0
+    for i in range(open_idx, len(text)):
+        if text[i] == "(":
+            depth += 1
+        elif text[i] == ")":
+            depth -= 1
+            if depth == 0:
+                return i
+    return len(text)
+
+
+def _branch_after(text: str, close_paren: int) -> str:
+    """Statement (or brace block) that follows an ``if (...)`` condition."""
+    i = close_paren + 1
+    while i < len(text) and text[i].isspace():
+        i += 1
+    if i < len(text) and text[i] == "{":
+        depth = 0
+        for j in range(i, len(text)):
+            depth += {"{": 1, "}": -1}.get(text[j], 0)
+            if depth == 0:
+                return text[i : j + 1]
+        return text[i:]
+    end = text.find(";", i)
+    return text[i : (end + 1 if end != -1 else len(text))]
+
+
+def _error_exit(branch: str, var: str | None) -> bool:
+    """The branch leaves with an error: goto, or return of -E*/PTR_ERR/the result."""
+    if re.search(r"\bgoto\s+\w+", branch):
+        return True
+    for m in re.finditer(r"\breturn\b([^;]*);", branch):
+        expr = m.group(1).strip()
+        if re.search(r"-\s*E[A-Z]{2,}\b|\bPTR_ERR\s*\(|\bdev_err_probe\s*\(", expr):
+            return True
+        if var and re.fullmatch(rf"\(?\s*{re.escape(var)}\s*\)?", expr):
+            return True
+    return False
+
+
+def _result_propagated(body: str, api: str) -> bool | None:
+    """Every call of ``api`` in ``body`` has its failure turned into an error exit.
+
+    Accepts ``if (api(...)) return -E..;``, ``return api(...);``,
+    ``x = api(...); if (x ...) { ... return x / -E.. / goto ..; }`` and the
+    ``if (x == 0) {...} return x;`` shape. None when ``api`` is not called.
+    """
+    sites = [m for m in re.finditer(rf"\b{re.escape(api)}\s*\(", body)]
+    if not sites:
+        return None
+    for m in sites:
+        call_end = _matching_paren(body, m.end() - 1)
+        stmt_start = max(body.rfind(";", 0, m.start()), body.rfind("{", 0, m.start()), body.rfind("}", 0, m.start()))
+        prefix = body[stmt_start + 1 : m.start()]
+        if re.search(r"\breturn\b", prefix):
+            continue
+        cond = re.search(r"\b(?:if|while)\s*\(", prefix)
+        if cond:
+            close = _matching_paren(body, stmt_start + 1 + cond.end() - 1)
+            if _error_exit(_branch_after(body, close), None):
+                continue
+            return False
+        lhs = re.search(r"([A-Za-z_][\w\.\->\[\]]*)\s*=\s*(?:\(\s*\w+\s*\*?\s*\)\s*)?$", prefix)
+        if not lhs:
+            return False
+        var = re.sub(r"\s+", "", lhs.group(1))
+        rest = body[call_end + 1 :]
+        ok = False
+        for c in re.finditer(r"\bif\s*\(", rest):
+            close = _matching_paren(rest, c.end() - 1)
+            if re.search(rf"(?<![\w>.]){re.escape(var)}\b", re.sub(r"\s+", "", rest[c.end() : close])):
+                if _error_exit(_branch_after(rest, close), var):
+                    ok = True
+                    break
+        if not ok and re.search(rf"\breturn\s*\(?\s*{re.escape(var)}\s*\)?\s*;", rest):
+            ok = True
+        if not ok:
+            return False
+    return True
+
+
+_GPIOD_PAIRS = (
+    (r"gpiod_chip_open\w*", r"gpiod_chip_close"),
+    (r"gpiod_line_settings_new", r"gpiod_line_settings_free"),
+    (r"gpiod_line_config_new", r"gpiod_line_config_free"),
+    (r"gpiod_request_config_new", r"gpiod_request_config_free"),
+    (r"gpiod_chip_request_lines", r"gpiod_line_request_release"),
+)
+_ZERO = re.compile(r"\(?\s*(?:0|EXIT_SUCCESS)\s*\)?")
+
+
+def _gpiod_failure_leaks(body: str) -> list[str]:
+    """Failure exits that skip releasing gpiod objects already held."""
+    acq = sorted(
+        (m.start(), a, r) for a, r in _GPIOD_PAIRS for m in re.finditer(rf"\b(?:{a})\s*\(", body)
+    )
+    leaks = []
+    for match in re.finditer(r"\bif\s*\(", body):
+        close = _matching_paren(body, match.end() - 1)
+        branch = _branch_after(body, close)
+        if not re.search(r"\b(?:return|goto|exit)\b", branch):
+            continue
+        before = [a for a in acq if a[0] < match.start()]
+        if len(before) < 2:
+            continue
+        cleanup = branch
+        g = re.search(r"\bgoto\s+(\w+)", branch)
+        if g:
+            lm = re.search(rf"^\s*{re.escape(g.group(1))}\s*:", body, re.M)
+            cleanup += body[lm.end():] if lm else ""
+        for _, a, rel in before[:-1]:
+            if not re.search(rf"\b(?:{rel})\s*\(", cleanup):
+                leaks.append(rel)
+    return sorted(set(leaks))
+
+
+def _failure_exit_codes_zero(body: str) -> list[str]:
+    """Error-reporting exits of main() that would end with status 0."""
+    last = re.search(r"\breturn\s+(\w+)\s*;\s*$", body.rstrip())
+    var = last.group(1) if last and not re.fullmatch(r"\d+|EXIT_\w+", last.group(1)) else None
+    bad = []
+    for match in re.finditer(r"\bif\s*\(", body):
+        close = _matching_paren(body, match.end() - 1)
+        branch = _branch_after(body, close)
+        if not re.search(r"\bperror\s*\(|\bfprintf\s*\(\s*stderr|\busage\w*\s*\(|\bprint_usage\s*\(", branch):
+            continue
+        ret = re.search(r"\breturn\b([^;]*);", branch)
+        ex = re.search(r"\bexit\s*\(([^)]*)\)", branch)
+        if ret or ex:
+            val = (ret.group(1) if ret else ex.group(1)).strip()
+            if _ZERO.fullmatch(val):
+                bad.append(val or "return")
+            continue
+        if not re.search(r"\bgoto\b", branch) or not var:
+            continue
+        assign = rf"(?<![\w.>]){re.escape(var)}\s*=(?!=)\s*([^;]+);"
+        in_branch = re.findall(assign, branch)
+        if in_branch:
+            if _ZERO.fullmatch(in_branch[-1].strip()):
+                bad.append(f"{var}={in_branch[-1].strip()}")
+            continue
+        prior = re.findall(assign, body[: match.start()])
+        if not prior or _ZERO.fullmatch(prior[-1].strip()):
+            bad.append(f"{var}={prior[-1].strip() if prior else 'unset'}")
+    return bad
+
+
+def _strto_end_checked(clean: str) -> bool:
+    """Every strto*() passes an end pointer that is inspected afterwards."""
+    calls = list(re.finditer(r"\bstrto(?:u?l|u?ll|umax|imax)\s*\(", clean))
+    for m in calls:
+        args = clean[m.end() : _matching_paren(clean, m.end() - 1)]
+        end = re.search(r",\s*&\s*(\w+)\s*,", args)
+        if not end:
+            return False
+        e = re.escape(end.group(1))
+        if not re.search(rf"\*\s*{e}\b|\b{e}\s*\[\s*0\s*\]|\b{e}\s*[!=]=|[!=]=\s*{e}\b", clean[m.end():]):
+            return False
+    if calls:
+        return True
+    # No strto*: accept explicit digit validation (isdigit / '0'..'9' / strspn).
+    return bool(re.search(r"\bisdigit\s*\(|'[09]'|\bstrspn\s*\(|%n|%c", clean))
 
 
 def _is_nonzero_status(expr: str, code: str, body: str, depth: int = 2) -> bool:
@@ -231,5 +398,60 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
             check_type="constraint",
         )
     )
+
+    # --- Safety rules closed 2026-12-09: input validation, exit status, unwinding ---
+    clean = _blank_code_noise(generated_code)
+    # Keep string literal contents for "0"/"1" comparisons.
+    code_only = strip_comments(generated_code)
+
+    end_ok = _strto_end_checked(clean)
+    details.append(CheckDetail(
+        check_name="offset_rejects_trailing_garbage",
+        passed=end_ok,
+        expected="line offset parse inspects the strtoul end pointer (\"3abc\" rejected)",
+        actual="end pointer checked" if end_ok else "trailing characters accepted",
+        check_type="constraint",
+    ))
+
+    value_ok = bool(
+        re.search(r"\bstrn?cmp\s*\([^;]*\"[01]\"", code_only)
+        or re.search(r"[!=]=\s*'[01]'|'[01]'\s*[!=]=|\bcase\s*'[01]'", code_only)
+        or re.search(r"(?<!-)>\s*1[uUlL]*\b|>=\s*2[uUlL]*\b|!=\s*1[uUlL]*\b", clean)
+    )
+    if not value_ok:
+        # Range passed to a local parse helper (parse_uint(argv[3], 1, &v)).
+        defined = dict(function_bodies(clean))
+        for name, body in defined.items():
+            if name == "main" or not re.search(r"[<>]", body):
+                continue
+            for call in re.finditer(rf"\b{name}\s*\(([^;]*)\)", clean):
+                if re.search(r"(?:^|,)\s*1[uUlL]*\s*(?:,|$)", call.group(1)):
+                    value_ok = True
+    details.append(CheckDetail(
+        check_name="value_restricted_to_0_or_1",
+        passed=value_ok,
+        expected="<value> outside 0/1 is rejected",
+        actual="range enforced" if value_ok else "any <value> accepted",
+        check_type="constraint",
+    ))
+
+    main_body = extract_function_body(clean, "main") or ""
+    zero_exits = _failure_exit_codes_zero(main_body)
+    details.append(CheckDetail(
+        check_name="failure_paths_exit_nonzero",
+        passed=bool(main_body) and not zero_exits,
+        expected="every reported failure ends with a non-zero exit status",
+        actual="non-zero" if main_body and not zero_exits else f"zero status on failure: {zero_exits or 'no main'}",
+        check_type="constraint",
+    ))
+
+    leaks = _gpiod_failure_leaks(main_body)
+    details.append(CheckDetail(
+        check_name="failure_paths_release_held_objects",
+        passed=bool(main_body) and not leaks,
+        expected="each failure path frees every libgpiod object allocated before it",
+        actual="complete" if main_body and not leaks else f"leaked on failure: {leaks or 'no main'}",
+        check_type="constraint",
+    ))
 
     return details

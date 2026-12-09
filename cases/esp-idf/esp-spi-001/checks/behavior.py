@@ -3,7 +3,7 @@ from embedeval.models import CheckDetail
 from embedeval.check_utils import check_no_cross_platform_apis
 from embedeval.check_utils import scoped_contains
 from embedeval.check_utils import find_in_code
-from embedeval.check_utils import function_bodies, strip_string_literals
+from embedeval.check_utils import blank_comments, function_bodies, strip_string_literals
 
 import re
 
@@ -31,6 +31,10 @@ def result_checked(code: str, api: str, depth: int = 2) -> bool:
                 rest = body[m.end():]
                 if assign:
                     var = re.escape(assign.group(1))
+                    # a test after the variable is reassigned checks another call
+                    reassigned = re.search(rf"\b{var}\s*=(?!=)", rest)
+                    if reassigned:
+                        rest = rest[: reassigned.start()]
                     tested = (
                         rf"\b{var}\s*(?:!=|==)|(?:!=|==)\s*{var}\b"
                         rf"|\bif\s*\(\s*!?\s*{var}\s*\)"
@@ -49,18 +53,136 @@ def result_checked(code: str, api: str, depth: int = 2) -> bool:
     return checked(api, depth)
 
 
+def _balanced(text: str, open_pos: int, open_ch: str = "(", close_ch: str = ")") -> int:
+    """Index just past the bracket matching the one at ``open_pos``."""
+    depth = 0
+    for i in range(open_pos, len(text)):
+        if text[i] == open_ch:
+            depth += 1
+        elif text[i] == close_ch:
+            depth -= 1
+            if depth == 0:
+                return i + 1
+    return len(text)
+
+
+def _statement_after(text: str, pos: int) -> str:
+    """The statement starting at ``pos``: a ``{...}`` block or up to ``;``."""
+    while pos < len(text) and text[pos].isspace():
+        pos += 1
+    if pos < len(text) and text[pos] == "{":
+        return text[pos:_balanced(text, pos, "{", "}")]
+    end = text.find(";", pos)
+    return text[pos:] if end == -1 else text[pos:end + 1]
+
+
+def failure_path_reaches(code: str, api: str, cleanup: list[str], depth: int = 2) -> bool:
+    """True when the failure path of some ``api`` call reaches a ``cleanup`` call.
+
+    The failure path is the branch that tests the call's result (``if (api(..)
+    != ESP_OK)`` or ``ret = api(..); if (ret != ESP_OK)``), a ``goto`` target
+    taken from it (or from ESP_GOTO_ON_ERROR), and, when the call sits in a
+    helper that hands its esp_err_t back (``return api(..)``, ``return ret``,
+    ESP_RETURN_ON_ERROR), the caller's failure path for that helper. Calls into
+    the file's own helpers are followed. ESP_ERROR_CHECK aborts the program,
+    which releases everything, so it counts as handled.
+    """
+    text = strip_string_literals(blank_comments(code))
+    bodies = function_bodies(text)
+    by_name = dict(bodies)
+    cleanup_re = re.compile(r"\b(?:" + "|".join(map(re.escape, cleanup)) + r")\s*\(")
+
+    def reaches(chunk: str, budget: int, seen: frozenset[str]) -> bool:
+        if cleanup_re.search(chunk):
+            return True
+        for name in re.findall(r"\b(\w+)\s*\(", chunk):
+            if budget > 0 and name in by_name and name not in seen:
+                if reaches(by_name[name], budget - 1, seen | {name}):
+                    return True
+        return False
+
+    def path_ok(body: str, branch: str) -> bool:
+        if reaches(branch, 2, frozenset()):
+            return True
+        for label in re.findall(r"\bgoto\s+(\w+)\s*;", branch):
+            m = re.search(rf"^\s*{re.escape(label)}\s*:", body, re.MULTILINE)
+            if m and reaches(body[m.end():], 2, frozenset()):
+                return True
+        return False
+
+    def site_ok(fname: str, body: str, name: str, budget: int) -> bool:
+        for m in re.finditer(rf"\b{re.escape(name)}\s*\(", body):
+            call_end = _balanced(body, body.find("(", m.start()))
+            pre = re.split(r"[;{}]", body[: m.start()])[-1]
+            if re.search(r"\bESP_ERROR_CHECK\w*\s*\(\s*$", pre):
+                return True
+            goto = re.search(r"\bESP_GOTO_ON_\w*\s*\(\s*$", pre)
+            if goto:
+                args = body[call_end:_balanced(body, body.rfind("(", 0, m.start()))]
+                label = re.match(r"\s*,\s*(\w+)", args)
+                if label and path_ok(body, f"goto {label.group(1)};"):
+                    return True
+                continue
+            propagates = bool(re.search(r"\b(?:return|ESP_RETURN_ON_\w*\s*\()\s*$", pre))
+            in_if = re.search(r"\bif\s*\(", pre)
+            if in_if:
+                if_open = m.start() - len(pre) + in_if.end() - 1
+                if path_ok(body, _statement_after(body, _balanced(body, if_open))):
+                    return True
+                continue
+            assign = re.search(r"(\w+)\s*=\s*$", pre)
+            if assign:
+                var = re.escape(assign.group(1))
+                rest = body[call_end:]
+                reassigned = re.search(rf"\b{var}\s*=(?!=)", rest)
+                if reassigned:
+                    rest = rest[: reassigned.start()]
+                if re.search(rf"\bESP_ERROR_CHECK\w*\s*\(\s*{var}\b", rest):
+                    return True
+                for g in re.finditer(rf"\bESP_GOTO_ON_\w*\s*\(\s*{var}\s*,\s*(\w+)", rest):
+                    if path_ok(body, f"goto {g.group(1)};"):
+                        return True
+                for cm in re.finditer(r"\bif\s*\(", rest):
+                    close = _balanced(rest, cm.end() - 1)
+                    if re.search(rf"\b{var}\b", rest[cm.end():close]):
+                        if path_ok(body, _statement_after(rest, close)):
+                            return True
+                        break
+                if re.search(rf"\b(?:return\s+|ESP_RETURN_ON_\w*\s*\(\s*){var}\b", rest):
+                    propagates = True
+            if propagates and budget > 0:
+                for caller, cbody in bodies:
+                    if caller != fname and site_ok(caller, cbody, fname, budget - 1):
+                        return True
+        return False
+
+    return any(site_ok(fname, body, api, depth) for fname, body in bodies)
+
+
 def run_checks(generated_code: str) -> list[CheckDetail]:
     details: list[CheckDetail] = []
 
-    # Check 1: spi_bus_initialize error checked
-    init_pos = find_in_code(generated_code, "spi_bus_initialize")
-    post_init = generated_code[init_pos:init_pos + 300] if init_pos != -1 else ""
-    has_init_check = "ESP_OK" in post_init or "!= ESP_OK" in post_init or "ret" in post_init
+    # Check 1: spi_bus_initialize / spi_bus_add_device results checked
+    # ("Handle all error return values with esp_err_t checks").
+    for api in ("spi_bus_initialize", "spi_bus_add_device"):
+        ok = result_checked(generated_code, api)
+        details.append(CheckDetail(
+            check_name=f"{api}_error_checked",
+            passed=ok,
+            expected=f"{api}() return value checked",
+            actual="present" if ok else "missing (result ignored)",
+            check_type="constraint",
+        ))
+
+    # Check 1b: a failed spi_bus_add_device must not leak the initialised bus:
+    # its failure path frees the bus (directly, through a goto cleanup label or
+    # a helper, or in the caller of a helper that returns the error).
+    freed = failure_path_reaches(generated_code, "spi_bus_add_device", ["spi_bus_free"])
     details.append(CheckDetail(
-        check_name="spi_bus_initialize_error_checked",
-        passed=has_init_check,
-        expected="spi_bus_initialize() return value checked",
-        actual="present" if has_init_check else "missing",
+        check_name="bus_freed_when_add_device_fails",
+        passed=freed,
+        expected="spi_bus_free() on the spi_bus_add_device() failure path",
+        actual="present" if freed else "missing (bus left initialised on error)",
         check_type="constraint",
     ))
 

@@ -5,6 +5,123 @@ import re
 from embedeval.models import CheckDetail
 from embedeval.check_utils import check_no_cross_platform_apis, has_error_check, strip_comments
 from embedeval.check_utils import scoped_contains, strip_string_literals
+from embedeval.check_utils import blank_comments, function_bodies
+
+
+_ERRNO_NEG = re.compile(r"-\s*\(?\s*E[A-Z][A-Z0-9_]*\b")
+_PM_CALLS = (
+    "pm_device_action_run",
+    "pm_device_runtime_get",
+    "pm_device_runtime_put",
+    "pm_device_runtime_put_async",
+    "pm_device_runtime_enable",
+    "pm_device_runtime_disable",
+)
+
+
+def _blank_noise(code: str) -> str:
+    """Blank comments and string-literal contents, keeping every offset."""
+    code = blank_comments(code)
+    return re.sub(
+        r'"(?:[^"\\\n]|\\.)*"', lambda m: " " * len(m.group(0)), code
+    )
+
+
+def _close_brace(code: str, open_brace: int) -> int:
+    depth = 0
+    for i in range(open_brace, len(code)):
+        if code[i] == "{":
+            depth += 1
+        elif code[i] == "}":
+            depth -= 1
+            if depth == 0:
+                return i
+    return len(code)
+
+
+def _result_checked(blanked: str, pos: int) -> bool:
+    """True when the call starting at ``pos`` has its result tested.
+
+    Accepted: the call inside an if/while/switch condition or a return
+    (propagated to the caller), or its result stored in a variable that a
+    later condition, ternary or return reads before the variable is
+    overwritten.
+    """
+    start = max(blanked.rfind(";", 0, pos), blanked.rfind("{", 0, pos),
+                blanked.rfind("}", 0, pos)) + 1
+    prefix = blanked[start:pos]
+    if re.search(r"\b(if|while|switch|return)\b|[!?<]|(?<!-)>|==|&&|\|\|", prefix):
+        return True
+    m = re.search(r"\b(\w+)\s*[|+&]?=\s*(?:\(\s*\w+\s*\)\s*)?$", prefix)
+    if not m:
+        return False
+    var = m.group(1)
+    end = blanked.find(";", pos)
+    depth = blanked.count("{", 0, pos) - blanked.count("}", 0, pos)
+    stop = len(blanked)
+    for i in range(pos, len(blanked)):
+        if blanked[i] == "{":
+            depth += 1
+        elif blanked[i] == "}":
+            depth -= 1
+            if depth <= 0:
+                stop = i
+                break
+    rest = blanked[end + 1 : stop] if end != -1 else ""
+    nxt = re.search(rf"\b{re.escape(var)}\s*=(?!=)", rest)
+    seg = rest[: nxt.start()] if nxt else rest
+    return bool(
+        re.search(rf"\b(?:if|while|switch)\s*\([^;{{]*\b{re.escape(var)}\b", seg)
+        or re.search(rf"\breturn\b[^;]*\b{re.escape(var)}\b", seg)
+        or re.search(rf"\b{re.escape(var)}\b[^;]*\?", seg)
+    )
+
+
+def unchecked_pm_calls(code: str) -> list[str]:
+    """PM API calls whose return value is never tested."""
+    blanked = _blank_noise(code)
+    bad = []
+    for api in _PM_CALLS:
+        for m in re.finditer(rf"\b{api}\s*\(", blanked):
+            if not _result_checked(blanked, m.start()):
+                line = blanked[: m.start()].count("\n") + 1
+                bad.append(f"{api}@line{line}")
+    return bad
+
+
+def default_action_not_error(code: str) -> list[str]:
+    """PM callbacks whose unsupported-action path does not return -Exxx."""
+    blanked = _blank_noise(code)
+    bad = []
+    for name, body in function_bodies(blanked):
+        if not re.search(r"\bcase\s+PM_DEVICE_ACTION_\w+\s*:", body):
+            continue
+        m = re.search(r"\bdefault\s*:", body)
+        if m:
+            sw = body.rfind("switch", 0, m.start())
+            brace = body.find("{", sw) if sw != -1 else -1
+            end = _close_brace(body, brace) if brace != -1 else len(body)
+            branch = body[m.end():end]
+            nxt = re.search(r"\bcase\b[^:]*:", branch)
+            if nxt:
+                branch = branch[: nxt.start()]
+            if _ERRNO_NEG.search(branch):
+                continue
+            ret = re.search(r"\breturn\b\s*([^;]*);", branch)
+            if ret:
+                var = ret.group(1).strip()
+                if re.fullmatch(r"\w+", var) and re.search(
+                    rf"\b{re.escape(var)}\s*=\s*-\s*E[A-Z]", body
+                ):
+                    continue
+                bad.append(name)
+                continue
+            if re.search(r"\b\w+\s*=(?!=)", branch):
+                bad.append(name)  # default overwrites the result, not with -Exxx
+                continue
+        if not _ERRNO_NEG.search(body):
+            bad.append(name)
+    return bad
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
@@ -111,6 +228,27 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         passed=bool(registered),
         expected="PM action callback passed to PM_DEVICE_DEFINE / PM_DEVICE_DT_DEFINE",
         actual=f"callbacks={callbacks}, registered={registered}",
+        check_type="constraint",
+    ))
+
+    # Check: unsupported actions report an error (not success).
+    bad_default = default_action_not_error(generated_code)
+    details.append(CheckDetail(
+        check_name="unsupported_action_returns_errno",
+        passed=not bad_default,
+        expected="PM callback's default/unsupported path returns a negative errno",
+        actual="ok" if not bad_default else f"returns success in {bad_default}",
+        check_type="constraint",
+    ))
+
+    # Check: every PM call's return value is tested (prompt: check return
+    # values from the PM calls).
+    unchecked = unchecked_pm_calls(generated_code)
+    details.append(CheckDetail(
+        check_name="pm_call_results_checked",
+        passed=not unchecked,
+        expected="each pm_device_* call's result tested (if/return/ternary)",
+        actual="all checked" if not unchecked else f"unchecked: {unchecked}",
         check_type="constraint",
     ))
 

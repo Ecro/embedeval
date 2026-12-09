@@ -3,7 +3,9 @@
 import re
 
 from embedeval.check_utils import (
+    _blank_code_noise,
     check_no_cross_platform_apis,
+    extract_function_body,
     has_api_call,
     has_libgpiod_v1_api,
     has_libgpiod_v2_api,
@@ -11,6 +13,88 @@ from embedeval.check_utils import (
     strip_comments,
 )
 from embedeval.models import CheckDetail
+
+
+def _matching_paren(text: str, open_idx: int) -> int:
+    depth = 0
+    for i in range(open_idx, len(text)):
+        if text[i] == "(":
+            depth += 1
+        elif text[i] == ")":
+            depth -= 1
+            if depth == 0:
+                return i
+    return len(text)
+
+
+def _branch_after(text: str, close_paren: int) -> str:
+    """Statement (or brace block) that follows an ``if (...)`` condition."""
+    i = close_paren + 1
+    while i < len(text) and text[i].isspace():
+        i += 1
+    if i < len(text) and text[i] == "{":
+        depth = 0
+        for j in range(i, len(text)):
+            depth += {"{": 1, "}": -1}.get(text[j], 0)
+            if depth == 0:
+                return text[i : j + 1]
+        return text[i:]
+    end = text.find(";", i)
+    return text[i : (end + 1 if end != -1 else len(text))]
+
+
+def _error_exit(branch: str, var: str | None) -> bool:
+    """The branch leaves with an error: goto, or return of -E*/PTR_ERR/the result."""
+    if re.search(r"\bgoto\s+\w+", branch):
+        return True
+    for m in re.finditer(r"\breturn\b([^;]*);", branch):
+        expr = m.group(1).strip()
+        if re.search(r"-\s*E[A-Z]{2,}\b|\bPTR_ERR\s*\(|\bdev_err_probe\s*\(", expr):
+            return True
+        if var and re.fullmatch(rf"\(?\s*{re.escape(var)}\s*\)?", expr):
+            return True
+    return False
+
+
+def _result_propagated(body: str, api: str) -> bool | None:
+    """Every call of ``api`` in ``body`` has its failure turned into an error exit.
+
+    Accepts ``if (api(...)) return -E..;``, ``return api(...);``,
+    ``x = api(...); if (x ...) { ... return x / -E.. / goto ..; }`` and the
+    ``if (x == 0) {...} return x;`` shape. None when ``api`` is not called.
+    """
+    sites = [m for m in re.finditer(rf"\b{re.escape(api)}\s*\(", body)]
+    if not sites:
+        return None
+    for m in sites:
+        call_end = _matching_paren(body, m.end() - 1)
+        stmt_start = max(body.rfind(";", 0, m.start()), body.rfind("{", 0, m.start()), body.rfind("}", 0, m.start()))
+        prefix = body[stmt_start + 1 : m.start()]
+        if re.search(r"\breturn\b", prefix):
+            continue
+        cond = re.search(r"\b(?:if|while)\s*\(", prefix)
+        if cond:
+            close = _matching_paren(body, stmt_start + 1 + cond.end() - 1)
+            if _error_exit(_branch_after(body, close), None):
+                continue
+            return False
+        lhs = re.search(r"([A-Za-z_][\w\.\->\[\]]*)\s*=\s*(?:\(\s*\w+\s*\*?\s*\)\s*)?$", prefix)
+        if not lhs:
+            return False
+        var = re.sub(r"\s+", "", lhs.group(1))
+        rest = body[call_end + 1 :]
+        ok = False
+        for c in re.finditer(r"\bif\s*\(", rest):
+            close = _matching_paren(rest, c.end() - 1)
+            if re.search(rf"(?<![\w>.]){re.escape(var)}\b", re.sub(r"\s+", "", rest[c.end() : close])):
+                if _error_exit(_branch_after(rest, close), var):
+                    ok = True
+                    break
+        if not ok and re.search(rf"\breturn\s*\(?\s*{re.escape(var)}\s*\)?\s*;", rest):
+            ok = True
+        if not ok:
+            return False
+    return True
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
@@ -214,5 +298,64 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
             check_type="constraint",
         )
     )
+
+    # --- Safety rules closed 2026-12-09 ---
+    clean = _blank_code_noise(generated_code)
+
+    # A wait timeout (return 0) re-iterates the loop; only errors/exit leave it.
+    timeout_exits = []
+    for m in re.finditer(r"([A-Za-z_]\w*)\s*=\s*gpiod_line_request_wait_edge_events\s*\(", clean):
+        v = re.escape(m.group(1))
+        zero = rf"\b{v}\s*==\s*0\b|\b0\s*==\s*{v}\b|!\s*{v}\b(?!\s*=)|\b{v}\s*<=\s*0\b|\b{v}\s*<\s*1\b"
+        for c in re.finditer(r"\bif\s*\(", clean[m.end():]):
+            start = m.end() + c.end() - 1
+            close = _matching_paren(clean, start)
+            if not re.search(zero, clean[start:close]):
+                continue
+            branch = _branch_after(clean, close)
+            leave = re.search(r"\b(?:break|return|goto|exit)\b", branch)
+            cont = re.search(r"\bcontinue\b", branch)
+            if leave and not (cont and cont.start() < leave.start()):
+                timeout_exits.append(m.group(1))
+            break
+    details.append(CheckDetail(
+        check_name="wait_timeout_reiterates",
+        passed=not timeout_exits,
+        expected="a 0 (timeout) return from wait_edge_events re-iterates the loop",
+        actual="re-iterates" if not timeout_exits else "timeout leaves the event loop",
+        check_type="constraint",
+    ))
+
+    # The SIGTERM handler only flips the flag: no calls at all.
+    handlers = set(re.findall(r"\.sa_(?:handler|sigaction)\s*=\s*&?\s*(\w+)", clean))
+    handlers |= set(re.findall(r"\bsignal\s*\(\s*SIG\w+\s*,\s*&?\s*(\w+)\s*\)", clean))
+    handlers -= {"SIG_IGN", "SIG_DFL"}
+    unsafe = []
+    for h in handlers:
+        body = extract_function_body(clean, h) or ""
+        for call in re.finditer(r"\b([A-Za-z_]\w*)\s*\(", body):
+            if call.group(1) not in ("if", "while", "for", "switch", "sizeof", "return", "void"):
+                unsafe.append(call.group(1))
+    details.append(CheckDetail(
+        check_name="signal_handler_only_sets_flag",
+        passed=bool(handlers) and not unsafe,
+        expected="signal handler only assigns the volatile sig_atomic_t flag (no calls)",
+        actual="async-signal-safe" if handlers and not unsafe else f"handler calls {sorted(set(unsafe)) or 'no handler found'}",
+        check_type="constraint",
+    ))
+
+    # Cleanup order: event buffer freed before the request is released.
+    misordered = False
+    for rel in re.finditer(r"\bgpiod_line_request_release\s*\(", clean):
+        nxt = re.search(r"\bgpiod_edge_event_buffer_free\s*\(|\breturn\b|\bgoto\b|\bexit\s*\(", clean[rel.end():])
+        if nxt and nxt.group(0).startswith("gpiod_edge_event_buffer_free"):
+            misordered = True
+    details.append(CheckDetail(
+        check_name="buffer_freed_before_request_release",
+        passed=not misordered,
+        expected="gpiod_edge_event_buffer_free before gpiod_line_request_release",
+        actual="ordered" if not misordered else "request released before the event buffer is freed",
+        check_type="constraint",
+    ))
 
     return details

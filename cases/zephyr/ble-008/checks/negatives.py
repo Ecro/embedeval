@@ -93,4 +93,16 @@ NEGATIVES = [
         "should_fail": ["conn_cleanup_on_failed_connect"],
         "bug_description": "Connection ref leaked on failed connect — unref only in disconnect, not in error path",
     },
+    {
+        "name": "disconnected_no_null",
+        "description": "dangling default_conn; scanner never reconnects",
+        "mutation": lambda code: code.replace("\t\tbt_conn_unref(default_conn);\n\t\tdefault_conn = NULL;\n\t}\n}\n\nBT_CONN_CB_DEFINE", "\t\tbt_conn_unref(default_conn);\n\t}\n}\n\nBT_CONN_CB_DEFINE", 1),
+        "must_fail": ["default_conn_cleared_on_disconnect"],
+    },
+    {
+        "name": "name_prefix_match",
+        "description": "no length check: any name that is a prefix of the target matches",
+        "mutation": lambda code: code.replace("if (data->data_len == strlen(TARGET_NAME) &&\n\t\t    memcmp(", "if (memcmp(", 1),
+        "must_fail": ["target_name_match_exact"],
+    },
 ]

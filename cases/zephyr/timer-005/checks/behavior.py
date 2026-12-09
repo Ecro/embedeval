@@ -5,6 +5,43 @@ import re
 from embedeval.models import CheckDetail
 from embedeval.check_utils import check_no_cross_platform_apis
 from embedeval.check_utils import scoped_contains
+from embedeval.check_utils import blank_comments
+from embedeval.check_utils import function_bodies
+
+
+def _plain_atomic_accesses(code: str) -> list[str]:
+    """Uses of an ``atomic_t`` variable outside the atomic_*() API.
+
+    ``x = x + 1``, ``x++`` or passing ``x`` itself (not ``&x``) to printk is a
+    plain, non-atomic access. Every use must take the address (``&x`` into
+    atomic_inc/atomic_get or a helper) — except the declaration itself.
+    """
+    clean = blank_comments(code)
+    clean = re.sub(r'"(?:[^"\\\n]|\\.)*"', lambda m: " " * len(m.group(0)), clean)
+    file_scope = clean
+    for _name, body in function_bodies(clean):
+        file_scope = file_scope.replace(body, "")
+    names: set[str] = set()
+    for decl in re.finditer(
+        r"^[ \t]*(?:(?:static|extern|volatile)\s+)*atomic_t\s+([^;(){}]+);", file_scope, re.MULTILINE
+    ):
+        for part in decl.group(1).split(","):
+            m = re.match(r"\s*\**\s*(\w+)", part)
+            if m:
+                names.add(m.group(1))
+    bad = []
+    for name in sorted(names):
+        for m in re.finditer(rf"\b{re.escape(name)}\b", clean):
+            before = clean[: m.start()].rstrip()
+            if before.endswith("&"):
+                continue
+            if re.search(r"\batomic_t(?:\s+[^;]*,)?\s*\**$", before):
+                continue  # declaration
+            if re.search(r"\bsizeof\s*\(?$", before):
+                continue
+            line = clean[clean.rfind("\n", 0, m.start()) + 1 : clean.find("\n", m.end())]
+            bad.append(line.strip())
+    return bad
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
@@ -70,6 +107,19 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         passed=len(cross_plat) == 0,
         expected="No FreeRTOS/Arduino/STM32_HAL/POSIX APIs",
         actual="clean" if not cross_plat else f"found: {[a for a, _ in cross_plat]}",
+        check_type="constraint",
+    ))
+
+    # Check: the shared counters are touched only through the atomic API —
+    # atomic_inc() in the expiry functions, atomic_get() for the prints. A
+    # plain read-modify-write in a timer ISR, or a plain read in main(), is
+    # exactly the race the prompt rules out.
+    plain = _plain_atomic_accesses(generated_code)
+    details.append(CheckDetail(
+        check_name="atomics_only_via_atomic_api",
+        passed=not plain,
+        expected="atomic_t counters accessed only through atomic_*() (by address)",
+        actual="ok" if not plain else f"plain access: {plain[:3]}",
         check_type="constraint",
     ))
 

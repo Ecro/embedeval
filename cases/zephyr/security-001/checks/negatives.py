@@ -63,4 +63,24 @@ NEGATIVES = [
         "should_fail": ["no_ecb_mode"],
         "bug_description": "CBC replaced with ECB — ECB is semantically insecure for multi-block data (identical blocks produce identical ciphertext)",
     },
+    {
+        "name": "init_result_ignored",
+        "description": "psa_crypto_init() status ignored; the program carries on with an unusable PSA core",
+        "mutation": lambda code: code.replace(
+            "\tstatus = psa_crypto_init();\n\tif (status != PSA_SUCCESS) {\n"
+            "\t\tprintk(\"PSA crypto init failed: %d\\n\", status);\n\t\treturn -1;\n\t}",
+            "\tstatus = psa_crypto_init();\n\t(void)status;",
+        ),
+        "must_fail": ["psa_init_result_checked"],
+    },
+    {
+        "name": "roundtrip_not_compared",
+        "description": "main() reports success after checking only the decrypted length",
+        "mutation": lambda code: code.replace(
+            "\tif (pt_len == sizeof(plaintext) &&\n"
+            "\t    memcmp(plaintext, decrypted, sizeof(plaintext)) == 0) {",
+            "\tif (pt_len == sizeof(plaintext)) {",
+        ),
+        "must_fail": ["decrypted_compared_to_plaintext"],
+    },
 ]

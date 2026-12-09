@@ -61,4 +61,44 @@ ZTEST(security_007, test_pem_lengths_include_the_nul)
 	}
 }
 
+/* load_tls_credentials() may return 0 only when all three credentials were
+ * added. Make exactly one add fail (that credential already exists under
+ * tag 42, holding the test's own marker) and require an error back -- unless
+ * the submission replaced the marker, i.e. really added its own credential. */
+static const char marker[] = "embedeval-marker";
+
+static void delete_all(void)
+{
+	(void)tls_credential_delete(TAG, TLS_CREDENTIAL_CA_CERTIFICATE);
+	(void)tls_credential_delete(TAG, TLS_CREDENTIAL_SERVER_CERTIFICATE);
+	(void)tls_credential_delete(TAG, TLS_CREDENTIAL_PRIVATE_KEY);
+}
+
+ZTEST(security_007, test_failed_add_is_reported)
+{
+	enum tls_credential_type types[3] = {TLS_CREDENTIAL_CA_CERTIFICATE,
+					     TLS_CREDENTIAL_SERVER_CERTIFICATE,
+					     TLS_CREDENTIAL_PRIVATE_KEY};
+	static char buf[64];
+
+	for (int i = 0; i < 3; i++) {
+		size_t n = sizeof(buf);
+		bool still_marker;
+		int ret;
+
+		delete_all();
+		zassert_equal(tls_credential_add(TAG, types[i], marker, sizeof(marker)), 0);
+		ret = load_tls_credentials();
+		still_marker = tls_credential_get(TAG, types[i], buf, &n) == 0 &&
+			       n == sizeof(marker) && memcmp(buf, marker, n) == 0;
+		delete_all();
+		zassert_equal(load_tls_credentials(), 0, "reload after cleanup failed");
+		if (still_marker) {
+			zassert_true(ret < 0,
+				     "credential %d could not be added, yet load_tls_credentials() "
+				     "returned %d", i, ret);
+		}
+	}
+}
+
 ZTEST_SUITE(security_007, NULL, setup, NULL, NULL, NULL);

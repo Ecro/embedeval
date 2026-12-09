@@ -133,6 +133,43 @@ def _channel_timeouts(code: str) -> set[int | str]:
 
 
 
+def _fed_channels(code: str, depth: int = 2) -> set[str]:
+    """Distinct channel expressions passed to ``wdt_feed`` along the flow.
+
+    A feed inside a helper whose channel argument is one of its parameters
+    resolves to the arguments at that helper's call sites (up to ``depth``
+    levels). An array slot indexed by a variable (``ids[i]`` in a loop)
+    counts as two channels.
+    """
+    clean = _noise_free(code)
+    sigs = {}
+    for name, _body in function_bodies(clean):
+        sig = re.search(rf"\b{re.escape(name)}\s*\(([^)]*)\)\s*\{{", clean)
+        sigs[name] = [
+            (re.findall(r"(\w+)\s*$", p.strip()) or [""])[0]
+            for p in (sig.group(1).split(",") if sig else [])
+        ]
+    bodies = dict(function_bodies(clean))
+
+    def resolve(func: str, arg_index: int, budget: int) -> set[str]:
+        out: set[str] = set()
+        for name, body in bodies.items():
+            for args in _call_args(body, func):
+                if arg_index >= len(args):
+                    continue
+                expr = re.sub(r"\s+", "", args[arg_index])
+                ident = expr.lstrip("&*")
+                if budget > 0 and name != "main" and ident in sigs.get(name, []):
+                    out |= resolve(name, sigs[name].index(ident), budget - 1)
+                elif re.search(r"\[[A-Za-z_]\w*\]", expr):
+                    out |= {expr + "#0", expr + "#1"}
+                else:
+                    out.add(expr)
+        return out
+
+    return resolve("wdt_feed", 1, depth)
+
+
 def run_checks(generated_code: str) -> list[CheckDetail]:
     """Validate dual-channel watchdog behavioral properties and domain invariants."""
     details: list[CheckDetail] = []
@@ -214,6 +251,35 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
             passed=has_reset_flags,
             expected="WDT_FLAG_RESET_SOC used on both channel configurations",
             actual=f"{reset_flag_count} WDT_FLAG_RESET_SOC, installs repeated={installs_repeat}",
+            check_type="constraint",
+        )
+    )
+
+    # Check 5b: each channel is fed with its own ID. Feeding channel 0 from
+    # the "channel 1" path leaves channel 1 unserviced and lets a stalled
+    # fast task be masked by the slow one.
+    fed = _fed_channels(generated_code)
+    details.append(
+        CheckDetail(
+            check_name="each_channel_fed_with_own_id",
+            passed=len(fed) >= 2,
+            expected="wdt_feed() is called with two different channel IDs",
+            actual=f"channel arguments fed: {sorted(fed)}",
+            check_type="constraint",
+        )
+    )
+
+    # Check 5c: no channel is installed without a reset action
+    # (requirement 3: each channel resets the system if its task stalls).
+    no_reset = re.search(
+        r"\bWDT_FLAG_RESET_NONE\b|\.flags\s*=\s*0\s*[,}]", clean
+    )
+    details.append(
+        CheckDetail(
+            check_name="no_channel_without_reset",
+            passed=no_reset is None,
+            expected="no channel installed with WDT_FLAG_RESET_NONE / flags 0",
+            actual="all channels reset" if no_reset is None else no_reset.group(0),
             check_type="constraint",
         )
     )

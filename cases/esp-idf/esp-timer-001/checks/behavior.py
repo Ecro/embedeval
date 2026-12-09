@@ -3,6 +3,55 @@ from embedeval.models import CheckDetail
 from embedeval.check_utils import check_no_cross_platform_apis
 from embedeval.check_utils import scoped_contains
 from embedeval.check_utils import find_in_code
+from embedeval.check_utils import function_bodies, strip_string_literals
+
+import re
+
+
+def result_checked(code: str, api: str, depth: int = 2) -> bool:
+    """True when some call of ``api`` has its esp_err_t result checked.
+
+    Accepts ESP_ERROR_CHECK*/ESP_*_ON_ERROR wrappers, a call inside an ``if``
+    condition, ``var = api(...)`` followed by a test of ``var``, and a helper
+    that returns the result (``return api(...)`` or ``return var``) to a caller
+    that checks it -- followed up to ``depth`` helper levels. A bare call
+    statement, or one cast to (void), is not a check.
+    """
+    bodies = function_bodies(strip_string_literals(code))
+
+    def checked(name: str, budget: int) -> bool:
+        for fname, body in bodies:
+            for m in re.finditer(rf"\b{re.escape(name)}\s*\(", body):
+                pre = re.split(r"[;{}]", body[: m.start()])[-1]
+                if re.search(r"\bESP_\w*(?:ERROR_CHECK|ON_ERROR)\w*\s*\(\s*$", pre):
+                    return True
+                if re.search(r"\b(?:if|while)\s*\(", pre):
+                    return True
+                assign = re.search(r"(\w+)\s*=\s*$", pre)
+                rest = body[m.end():]
+                if assign:
+                    var = re.escape(assign.group(1))
+                    # a test after the variable is reassigned checks another call
+                    reassigned = re.search(rf"\b{var}\s*=(?!=)", rest)
+                    if reassigned:
+                        rest = rest[: reassigned.start()]
+                    tested = (
+                        rf"\b{var}\s*(?:!=|==)|(?:!=|==)\s*{var}\b"
+                        rf"|\bif\s*\(\s*!?\s*{var}\s*\)"
+                        rf"|\bESP_\w*(?:ERROR_CHECK|ON_ERROR)\w*\s*\(\s*{var}\b"
+                    )
+                    if re.search(tested, rest):
+                        return True
+                    if re.search(rf"\breturn\s+{var}\s*;", rest) and budget > 0:
+                        if checked(fname, budget - 1):
+                            return True
+                elif re.search(r"\breturn\s*$", pre) and budget > 0:
+                    if checked(fname, budget - 1):
+                        return True
+        return False
+
+    return checked(api, depth)
+
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
@@ -18,29 +67,24 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         check_type="constraint",
     ))
 
-    # Check 2: esp_timer_create error checked
-    create_pos = find_in_code(generated_code, "esp_timer_create(")
-    post_create = generated_code[create_pos:create_pos + 300] if create_pos != -1 else ""
-    has_create_check = "ESP_OK" in post_create or "!= ESP_OK" in post_create or "ret" in post_create
-    details.append(CheckDetail(
-        check_name="esp_timer_create_error_checked",
-        passed=has_create_check,
-        expected="esp_timer_create() return value checked",
-        actual="present" if has_create_check else "missing",
-        check_type="constraint",
-    ))
-
-    # Check 3: esp_timer_start_periodic error checked
-    start_pos = find_in_code(generated_code, "esp_timer_start_periodic")
-    post_start = generated_code[start_pos:start_pos + 300] if start_pos != -1 else ""
-    has_start_check = "ESP_OK" in post_start or "!= ESP_OK" in post_start or "ret" in post_start
-    details.append(CheckDetail(
-        check_name="esp_timer_start_error_checked",
-        passed=has_start_check,
-        expected="esp_timer_start_periodic() return value checked",
-        actual="present" if has_start_check else "missing",
-        check_type="constraint",
-    ))
+    # Checks 2-3: "Handle all esp_err_t return values" -- the create, start
+    # and delete results must each be tested (ESP_ERROR_CHECK, an if on the
+    # call or on the variable it was stored in, or a helper returning it to a
+    # caller that tests it). A test of the same variable after it was
+    # reassigned by a later call does not count.
+    for api, name in (
+        ("esp_timer_create", "esp_timer_create_error_checked"),
+        ("esp_timer_start_periodic", "esp_timer_start_error_checked"),
+        ("esp_timer_delete", "esp_timer_delete_error_checked"),
+    ):
+        ok = result_checked(generated_code, api)
+        details.append(CheckDetail(
+            check_name=name,
+            passed=ok,
+            expected=f"{api}() return value checked",
+            actual="present" if ok else "missing (result ignored)",
+            check_type="constraint",
+        ))
 
     # Check 4: esp_timer_stop called (timer stopped when done)
     has_stop = scoped_contains(generated_code, 'esp_timer_stop', scope='code_only')

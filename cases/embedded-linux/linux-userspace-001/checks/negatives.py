@@ -200,4 +200,38 @@ NEGATIVES = [
         ).replace("int main(", "static int helper(void)\n{\n\treturn -1;\n}\n\nint main("),
         "must_fail": ["nonzero_exit_on_error"],
     },
+    # --- Safety-rule holes closed 2026-12-09 ---
+    {
+        "name": "offset_trailing_garbage_accepted",
+        "description": "strtoul end pointer not checked; \"3abc\" accepted",
+        "mutation": lambda code: code.replace("\tif (errno || *end != '\\0') {", "\tif (errno) {", 1),
+        "must_fail": ["offset_rejects_trailing_garbage"],
+    },
+    {
+        "name": "value_not_range_checked",
+        "description": "value parsed with atoi; any input accepted",
+        "mutation": lambda code: code.replace(
+            "\tif (strcmp(argv[3], \"0\") == 0)\n\t\tvalue = 0;\n\telse if (strcmp(argv[3], \"1\") == 0)\n\t\tvalue = 1;\n"
+            "\telse {\n\t\tfprintf(stderr, \"value must be 0 or 1\\n\");\n\t\treturn 1;\n\t}",
+            "\tvalue = atoi(argv[3]);",
+            1,
+        ),
+        "must_fail": ["value_restricted_to_0_or_1"],
+    },
+    {
+        "name": "failure_returns_zero",
+        "description": "ret initialised to 0, so goto-cleanup failure paths exit 0",
+        "mutation": lambda code: code.replace("\tint ret = 1;", "\tint ret = 0;", 1),
+        "must_fail": ["failure_paths_exit_nonzero"],
+    },
+    {
+        "name": "request_failure_leaks",
+        "description": "request failure returns immediately, leaking configs, settings and chip",
+        "mutation": lambda code: code.replace(
+            "\t\tperror(\"gpiod_chip_request_lines\");\n\t\tgoto out_req_cfg;",
+            "\t\tperror(\"gpiod_chip_request_lines\");\n\t\treturn 1;",
+            1,
+        ),
+        "must_fail": ["failure_paths_release_held_objects"],
+    },
 ]

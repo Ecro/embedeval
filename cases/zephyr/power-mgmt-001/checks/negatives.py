@@ -66,6 +66,36 @@ NEGATIVES = [
         ).replace("PM_DEVICE_GET(my_dev)", "NULL"),
         "must_fail": ["pm_callback_registered"],
     },
+    {
+        "name": "default_returns_zero",
+        "description": "unsupported PM actions report success instead of -ENOTSUP",
+        "mutation": lambda code: code.replace(
+            "\tdefault:\n\t\treturn -ENOTSUP;", "\tdefault:\n\t\treturn 0;", 1
+        ),
+        "must_fail": ["unsupported_action_returns_errno"],
+    },
+    {
+        "name": "suspend_ret_unchecked",
+        "description": "suspend result ignored; Suspend OK printed regardless",
+        "mutation": lambda code: code.replace(
+            "\tif (ret < 0) {\n\t\tprintk(\"Suspend failed: %d\\n\", ret);\n"
+            "\t\treturn ret;\n\t}\n",
+            "",
+            1,
+        ),
+        "must_fail": ["pm_call_results_checked"],
+    },
+    {
+        "name": "resume_ret_unchecked",
+        "description": "resume result ignored; main returns 0 even if resume failed",
+        "mutation": lambda code: code.replace(
+            "\tif (ret < 0) {\n\t\tprintk(\"Resume failed: %d\\n\", ret);\n"
+            "\t\treturn ret;\n\t}\n",
+            "",
+            1,
+        ),
+        "must_fail": ["pm_call_results_checked"],
+    },
     # --- Subtle ---
     {
         "name": "missing_suspend_case",

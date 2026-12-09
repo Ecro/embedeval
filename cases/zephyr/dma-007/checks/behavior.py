@@ -9,6 +9,7 @@ from embedeval.check_utils import find_in_code
 from embedeval.check_utils import resolve_define
 from embedeval.check_utils import strip_comments
 from embedeval.check_utils import strip_string_literals
+from embedeval.check_utils import api_called_repeatedly, blank_comments, function_bodies
 
 _SIGNATURE = re.compile(
     r"^[A-Za-z_][\w \t\*]*?\b(\w+)\s*\(([^;{]*?)\)\s*\{", re.MULTILINE | re.DOTALL
@@ -90,6 +91,173 @@ def _priority_values(code: str) -> list[int]:
     return values
 
 
+# ---------------------------------------------------------------------------
+# Safety checks (2026-12-09): validated configs, separate signals, both
+# channels awaited and verified.
+# ---------------------------------------------------------------------------
+
+_CONFIG_APIS = ("dma_config", "dma_configure")
+_GIVE_APIS = ("k_sem_give", "k_event_post", "k_event_set", "k_poll_signal_raise",
+              "k_condvar_signal", "k_condvar_broadcast", "k_msgq_put", "k_fifo_put",
+              "atomic_set", "atomic_inc", "atomic_or", "atomic_set_bit")
+_WAIT_APIS = ("k_sem_take", "k_event_wait", "k_event_wait_all", "k_poll",
+              "k_condvar_wait", "k_msgq_get", "k_fifo_get", "k_queue_get")
+
+
+def _noise_free(code: str) -> str:
+    code = blank_comments(code)
+    return re.sub(
+        r'"(?:[^"\\\n]|\\.)*"', lambda m: '"' + " " * (len(m.group(0)) - 2) + '"', code
+    )
+
+
+def _paren_end(text: str, open_paren: int) -> int:
+    depth = 0
+    for i in range(open_paren, len(text)):
+        depth += {"(": 1, ")": -1}.get(text[i], 0)
+        if depth == 0:
+            return i + 1
+    return len(text)
+
+
+def _result_tested(body: str, call_start: int) -> bool:
+    """The value of the call at ``call_start`` is tested before it is lost."""
+    stmt_start = max(body.rfind(";", 0, call_start), body.rfind("{", 0, call_start),
+                     body.rfind("}", 0, call_start)) + 1
+    prefix = body[stmt_start:call_start]
+    if re.search(r"\b(?:if|while|return)\b|[!?&|<>]|==", prefix):
+        return True
+    m = re.search(r"([A-Za-z_]\w*)\s*(\|=|\+=|=)\s*(?:\([^()]*\)\s*)?$", prefix)
+    if not m:
+        return False
+    var = m.group(1)
+    end = _paren_end(body, body.find("(", call_start))
+    rest = body[end:]
+    reassign = re.search(rf"(?<![\w.>]){re.escape(var)}\s*=(?!=)", rest)
+    window = rest[: reassign.start()] if reassign else rest
+    return bool(re.search(
+        rf"\b(?:if|while)\s*\([^;{{]*\b{re.escape(var)}\b"
+        rf"|\breturn\s+[^;]*\b{re.escape(var)}\b"
+        rf"|\b{re.escape(var)}\s*(?:<|>|==|!=)"
+        rf"|[!?]\s*{re.escape(var)}\b",
+        window,
+    ))
+
+
+def configs_validated(code: str) -> bool:
+    """Every channel configuration's result is tested.
+
+    A dma_config() inside a helper must be tested there, and when the helper
+    returns a value, every call of the helper must test that value too.
+    """
+    clean = _noise_free(code)
+    bodies = dict(function_bodies(clean))
+    sites = 0
+    for name, body in bodies.items():
+        for m in re.finditer(r"\b(?:%s)\s*\(" % "|".join(_CONFIG_APIS), body):
+            sites += 1
+            if not _result_tested(body, m.start()):
+                return False
+            if name == "main":
+                continue
+            sig = re.search(rf"^[^\n;{{}}]*\b(void)\s+{re.escape(name)}\s*\(", clean, re.MULTILINE)
+            if sig:
+                continue  # void helper: tested and handled inside
+            for other, obody in bodies.items():
+                for c in re.finditer(rf"\b{re.escape(name)}\s*\(", obody):
+                    if other != name and not _result_tested(obody, c.start()):
+                        return False
+    return sites > 0
+
+
+def _callbacks(clean: str) -> list[str]:
+    return list(dict.fromkeys(re.findall(r"\bdma_callback\s*=\s*&?\s*(\w+)", clean)))
+
+
+def separate_completion_signals(code: str) -> bool:
+    """The two channels' completions do not land on one shared signal.
+
+    Targets are the objects the callbacks signal. A target taken from
+    user_data or a struct reached through a parameter is per-channel by
+    construction and accepted; a callback that branches on the channel and
+    signals two objects is accepted too. Fails only when every completion
+    provably signals the same single object.
+    """
+    clean = _noise_free(code)
+    bodies = dict(function_bodies(clean))
+    targets: set[str] = set()
+    for cb in _callbacks(clean):
+        body = bodies.get(cb)
+        if body is None:
+            return True
+        params = re.search(rf"\b{re.escape(cb)}\s*\(([^)]*)\)\s*\{{", clean)
+        param_names = set(re.findall(r"(\w+)\s*(?:,|$)", params.group(1))) if params else set()
+        locals_from_params = set(re.findall(
+            r"(\w+)\s*=(?!=)[^;]*\b(?:%s)\b" % "|".join(param_names),
+            body)) if param_names else set()
+        for m in re.finditer(r"\b(%s)\s*\(" % "|".join(_GIVE_APIS), body):
+            args = body[m.end():_paren_end(body, m.end() - 1) - 1]
+            first = args.split(",")[0].strip().lstrip("&").strip()
+            root = re.match(r"\w+", first)
+            if not root:
+                return True
+            if root.group(0) in param_names | locals_from_params:
+                return True  # per-channel object reached through user_data
+            extra = ",".join(a.strip() for a in args.split(",")[1:2]) if m.group(1).startswith(
+                ("k_event", "atomic_or", "atomic_set_bit")) else ""
+            if set(re.findall(r"\w+", extra)) & (param_names | locals_from_params):
+                return True  # e.g. k_event_post(&ev, BIT(channel))
+            targets.add(re.sub(r"\s+", "", first) + "|" + extra)
+    return len(targets) != 1
+
+
+def waits_for_both(code: str) -> bool:
+    """The thread waits for both completions, not only one."""
+    clean = _noise_free(code)
+    if re.search(r"\bk_event_wait_all\s*\(|\bk_poll\s*\(", clean):
+        return True
+    if re.search(r"\bk_event_wait\s*\([^;]*\|", clean):
+        return True
+    return any(api_called_repeatedly(code, api) for api in _WAIT_APIS)
+
+
+def _compare_loops(text: str) -> int:
+    """Loops whose body compares array elements (byte-by-byte verify)."""
+    count = 0
+    for m in re.finditer(r"\b(?:for|while)\s*\(", text):
+        start = _paren_end(text, m.end() - 1)
+        seg = text[start:].lstrip()
+        if seg.startswith("{"):
+            depth, end = 0, 0
+            for k, ch in enumerate(seg):
+                depth += {"{": 1, "}": -1}.get(ch, 0)
+                if depth == 0:
+                    end = k
+                    break
+            seg = seg[: end + 1]
+        else:
+            seg = seg.split(";")[0]
+        if re.search(r"\]\s*(?:!=|==)|(?:!=|==)\s*[\w.>-]+\s*\[", seg):
+            count += 1
+    return count
+
+
+def verifies_both(code: str) -> bool:
+    """Both destinations are compared: two compares, or one that runs per channel."""
+    if api_called_repeatedly(code, "memcmp"):
+        return True
+    clean = _noise_free(code)
+    bodies = dict(function_bodies(clean))
+    total = len(re.findall(r"\bmemcmp\s*\(", clean)) + _compare_loops(clean)
+    if total >= 2:
+        return True
+    for name, body in bodies.items():
+        if name != "main" and (re.search(r"\bmemcmp\s*\(", body) or _compare_loops(body)):
+            if api_called_repeatedly(code, name):
+                return True
+    return False
+
+
 def run_checks(generated_code: str) -> list[CheckDetail]:
     """Validate DMA channel priority behavioral properties and domain invariants."""
     details: list[CheckDetail] = []
@@ -164,6 +332,42 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
             check_type="constraint",
         )
     )
+
+    validated = configs_validated(generated_code)
+    details.append(CheckDetail(
+        check_name="both_configs_validated",
+        passed=validated,
+        expected="the result of every channel's dma_config() is checked before starting",
+        actual="checked" if validated else "a dma_config() result is ignored",
+        check_type="constraint",
+    ))
+
+    separate = separate_completion_signals(generated_code)
+    details.append(CheckDetail(
+        check_name="separate_completion_signals",
+        passed=separate,
+        expected="each channel's completion signals its own object (semaphore, event bit, flag)",
+        actual="separate" if separate else "both completions signal the same object",
+        check_type="constraint",
+    ))
+
+    both_waited = waits_for_both(generated_code)
+    details.append(CheckDetail(
+        check_name="waits_for_both_channels",
+        passed=both_waited,
+        expected="the thread waits for both channels' completion signals",
+        actual="both" if both_waited else "only one completion is awaited",
+        check_type="constraint",
+    ))
+
+    both_verified = verifies_both(generated_code)
+    details.append(CheckDetail(
+        check_name="verifies_both_destinations",
+        passed=both_verified,
+        expected="both destination buffers compared with their sources",
+        actual="both" if both_verified else "only one destination is compared",
+        check_type="constraint",
+    ))
 
     # Check: No cross-platform API contamination
     cross_plat = check_no_cross_platform_apis(generated_code, skip_platforms=["Linux_Userspace"])

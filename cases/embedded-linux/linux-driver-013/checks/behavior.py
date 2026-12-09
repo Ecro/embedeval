@@ -5,8 +5,12 @@ pairs a devm_* acquisition with a manual free (CVE-2026-23068 pattern), and
 guards every ERR_PTR-returning API with IS_ERR.
 """
 
+import re
+
 from embedeval.check_utils import (
+    _blank_code_noise,
     check_no_cross_platform_apis,
+    extract_function_body,
     extract_module_exit_body,
     extract_module_init_body,
     has_api_call,
@@ -16,6 +20,139 @@ from embedeval.check_utils import (
     strip_comments,
 )
 from embedeval.models import CheckDetail
+
+
+def _matching_paren(text: str, open_idx: int) -> int:
+    depth = 0
+    for i in range(open_idx, len(text)):
+        if text[i] == "(":
+            depth += 1
+        elif text[i] == ")":
+            depth -= 1
+            if depth == 0:
+                return i
+    return len(text)
+
+
+def _branch_after(text: str, close_paren: int) -> str:
+    """Statement (or brace block) that follows an ``if (...)`` condition."""
+    i = close_paren + 1
+    while i < len(text) and text[i].isspace():
+        i += 1
+    if i < len(text) and text[i] == "{":
+        depth = 0
+        for j in range(i, len(text)):
+            depth += {"{": 1, "}": -1}.get(text[j], 0)
+            if depth == 0:
+                return text[i : j + 1]
+        return text[i:]
+    end = text.find(";", i)
+    return text[i : (end + 1 if end != -1 else len(text))]
+
+
+def _error_exit(branch: str, var: str | None) -> bool:
+    """The branch leaves with an error: goto, or return of -E*/PTR_ERR/the result."""
+    if re.search(r"\bgoto\s+\w+", branch):
+        return True
+    for m in re.finditer(r"\breturn\b([^;]*);", branch):
+        expr = m.group(1).strip()
+        if re.search(r"-\s*E[A-Z]{2,}\b|\bPTR_ERR\s*\(|\bdev_err_probe\s*\(", expr):
+            return True
+        if var and re.fullmatch(rf"\(?\s*{re.escape(var)}\s*\)?", expr):
+            return True
+    return False
+
+
+def _result_propagated(body: str, api: str) -> bool | None:
+    """Every call of ``api`` in ``body`` has its failure turned into an error exit.
+
+    Accepts ``if (api(...)) return -E..;``, ``return api(...);``,
+    ``x = api(...); if (x ...) { ... return x / -E.. / goto ..; }`` and the
+    ``if (x == 0) {...} return x;`` shape. None when ``api`` is not called.
+    """
+    sites = [m for m in re.finditer(rf"\b{re.escape(api)}\s*\(", body)]
+    if not sites:
+        return None
+    for m in sites:
+        call_end = _matching_paren(body, m.end() - 1)
+        stmt_start = max(body.rfind(";", 0, m.start()), body.rfind("{", 0, m.start()), body.rfind("}", 0, m.start()))
+        prefix = body[stmt_start + 1 : m.start()]
+        if re.search(r"\breturn\b", prefix):
+            continue
+        cond = re.search(r"\b(?:if|while)\s*\(", prefix)
+        if cond:
+            close = _matching_paren(body, stmt_start + 1 + cond.end() - 1)
+            if _error_exit(_branch_after(body, close), None):
+                continue
+            return False
+        lhs = re.search(r"([A-Za-z_][\w\.\->\[\]]*)\s*=\s*(?:\(\s*\w+\s*\*?\s*\)\s*)?$", prefix)
+        if not lhs:
+            return False
+        var = re.sub(r"\s+", "", lhs.group(1))
+        rest = body[call_end + 1 :]
+        ok = False
+        for c in re.finditer(r"\bif\s*\(", rest):
+            close = _matching_paren(rest, c.end() - 1)
+            if re.search(rf"(?<![\w>.]){re.escape(var)}\b", re.sub(r"\s+", "", rest[c.end() : close])):
+                if _error_exit(_branch_after(rest, close), var):
+                    ok = True
+                    break
+        if not ok and re.search(rf"\breturn\s*\(?\s*{re.escape(var)}\s*\)?\s*;", rest):
+            ok = True
+        if not ok:
+            return False
+    return True
+
+
+def _label_tail(body: str, branch: str) -> str:
+    """Branch text plus, for ``goto label``, the code under that label."""
+    g = re.search(r"\bgoto\s+(\w+)", branch)
+    if not g:
+        return branch
+    lm = re.search(rf"^\s*{re.escape(g.group(1))}\s*:", body, re.M)
+    return branch + (body[lm.end():] if lm else "")
+
+
+def _is_err_exits_hardcode_errno(body: str) -> list[str]:
+    """IS_ERR(x) failure exits that return a fixed errno instead of PTR_ERR(x)."""
+    bad = []
+    for m in re.finditer(r"\bif\s*\(", body):
+        close = _matching_paren(body, m.end() - 1)
+        cond = body[m.end() : close]
+        isr = re.search(r"(?<!!)\bIS_ERR(?:_OR_NULL)?\s*\(\s*([^()]+?)\s*\)", cond)
+        if not isr or re.search(r"!\s*IS_ERR", cond):
+            continue
+        branch = _branch_after(body, close)
+        if not re.search(r"\b(?:return|goto)\b", branch):
+            continue
+        if re.search(r"\bPTR_ERR(?:_OR_ZERO)?\s*\(|\bdev_err_probe\s*\(", branch):
+            continue
+        bad.append(re.sub(r"\s+", "", isr.group(1)))
+    return bad
+
+
+def _errno_propagated(body: str, api: str) -> bool | None:
+    """``x = api(...)``; a negative ``x`` is returned as-is (not a fixed errno)."""
+    found = None
+    for m in re.finditer(rf"([A-Za-z_][\w\.\->]*)\s*=\s*{re.escape(api)}\s*\(", body):
+        var = re.sub(r"\s+", "", m.group(1))
+        ve = re.escape(var)
+        rest = body[_matching_paren(body, m.end() - 1) + 1 :]
+        ok = False
+        for c in re.finditer(r"\bif\s*\(", rest):
+            close = _matching_paren(rest, c.end() - 1)
+            cond = re.sub(r"\s+", "", rest[c.end() : close])
+            if not re.search(rf"(?<![\w>.]){ve}(?:<0|<=0)|0>{ve}\b|\bIS_ERR_VALUE\({ve}\)", cond):
+                continue
+            branch = _label_tail(rest, _branch_after(rest, close))
+            norm = re.sub(r"\s+", "", branch)
+            if re.search(rf"\breturn\(?{ve}\)?;", norm) or re.search(rf"dev_err_probe\([^;]*,{ve}[,)]", norm) or (
+                re.search(rf"=\(?{ve}\)?;", norm) and "goto" in norm
+            ):
+                ok = True
+            break
+        found = ok if found is None else (found and ok)
+    return found
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
@@ -212,5 +349,26 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
             check_type="constraint",
         )
     )
+
+    # --- Safety rules closed 2026-12-09: errno propagation in probe ---
+    clean_p = _blank_code_noise(generated_code)
+    pm = re.search(r"\.probe\s*=\s*&?\s*(\w+)", clean_p)
+    probe_body = (extract_function_body(clean_p, pm.group(1)) if pm else None) or ""
+    flattened = _is_err_exits_hardcode_errno(probe_body)
+    details.append(CheckDetail(
+        check_name="err_ptr_failure_returns_ptr_err",
+        passed=bool(probe_body) and not flattened,
+        expected="IS_ERR() failure exits return PTR_ERR() (keeps -EPROBE_DEFER), not a fixed errno",
+        actual="propagated" if probe_body and not flattened else f"fixed errno for {flattened or 'no probe'}",
+        check_type="constraint",
+    ))
+    irq_ok = _errno_propagated(probe_body, "platform_get_irq")
+    details.append(CheckDetail(
+        check_name="platform_get_irq_error_propagated",
+        passed=irq_ok is True,
+        expected="a negative platform_get_irq() result is returned from probe",
+        actual="propagated" if irq_ok else ("platform_get_irq not called" if irq_ok is None else "negative IRQ not checked/returned"),
+        check_type="constraint",
+    ))
 
     return details

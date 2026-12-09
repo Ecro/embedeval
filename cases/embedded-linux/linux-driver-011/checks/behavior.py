@@ -12,8 +12,10 @@ Validates:
 import re
 
 from embedeval.check_utils import (
+    _blank_code_noise,
     check_no_cross_platform_apis,
     extract_function_body,
+    function_bodies,
     extract_module_exit_body,
     extract_module_init_body,
     has_api_call,
@@ -23,6 +25,36 @@ from embedeval.check_utils import (
     strip_string_literals,
 )
 from embedeval.models import CheckDetail
+
+
+_REG_READ = re.compile(r"\b(?:read[bwlq](?:_relaxed)?|ioread(?:8|16|32|64)(?:be)?|__raw_read[bwlq])\s*\(")
+_REG_WRITE = re.compile(r"\b(?:write[bwlq](?:_relaxed)?|iowrite(?:8|16|32|64)(?:be)?|__raw_write[bwlq])\s*\(")
+
+
+def _hard_isrs(clean: str) -> list[str]:
+    names = re.findall(r"\b(?:devm_)?request(?:_threaded)?_irq\s*\([^,]*,\s*&?\s*(\w+)\s*,", clean)
+    names = [n for n in names if n != "NULL"] or re.findall(r"\birqreturn_t\s+(\w+)\s*\(", clean)
+    bodies = [b for b in (extract_function_body(clean, n) for n in dict.fromkeys(names)) if b]
+    # Fold in local helpers the handler calls (an ack done in frame_ack()).
+    defined = dict(function_bodies(clean))
+    out = []
+    for b in bodies:
+        extra = [defined[c] for c in dict.fromkeys(re.findall(r"\b(\w+)\s*\(", b)) if c in defined]
+        out.append(b + "\n" + "\n".join(extra))
+    return out
+
+
+def _read_offsets(body: str) -> set[str]:
+    """Register-offset tokens used by MMIO reads (``base + FRAME_REG`` -> FRAME_REG)."""
+    out = set()
+    for m in _REG_READ.finditer(body):
+        depth, i = 1, m.end()
+        while i < len(body) and depth:
+            depth += {"(": 1, ")": -1}.get(body[i], 0)
+            i += 1
+        arg = body[m.end() : i - 1]
+        out |= set(re.findall(r"\+\s*\(?\s*([A-Za-z_]\w*|0x[0-9a-fA-F]+|\d+)", arg))
+    return out
 
 
 def _find_isr_body(code: str) -> str:
@@ -276,5 +308,63 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
             check_type="constraint",
         )
     )
+
+    # --- Safety rules closed 2026-12-09 ---
+    clean = _blank_code_noise(generated_code)
+    isrs = _hard_isrs(clean)
+
+    acks = bool(isrs) and all(_REG_WRITE.search(b) for b in isrs)
+    details.append(CheckDetail(
+        check_name="isr_acks_interrupt",
+        passed=acks,
+        expected="IRQ handler acks the interrupt with an MMIO status-register write",
+        actual="ack write present" if acks else "IRQ handler never writes a register (interrupt not acked)",
+        check_type="constraint",
+    ))
+
+    worker = re.search(r"\bINIT_(?:DELAYED_)?WORK\s*\([^,]*,\s*&?\s*(\w+)\s*\)", clean)
+    worker_body = (extract_function_body(clean, worker.group(1)) if worker else None) or ""
+    frame_regs = {o for o in _read_offsets(worker_body) if not re.search(r"STAT|ISR|IRQ|INT|ACK", o, re.I)}
+    isr_frame_reads = sorted({o for b in isrs for o in _read_offsets(b)} & frame_regs)
+    details.append(CheckDetail(
+        check_name="isr_does_not_read_frame",
+        passed=not isr_frame_reads,
+        expected="the frame register(s) the worker reads are not read in the IRQ handler",
+        actual="clean" if not isr_frame_reads else f"IRQ handler reads frame register(s) {isr_frame_reads}",
+        check_type="constraint",
+    ))
+
+    handled = bool(isrs) and all(re.search(r"\breturn\s+IRQ_HANDLED\b|\bIRQ_RETVAL\s*\(|\breturn\s+IRQ_WAKE_THREAD\b", b) for b in isrs)
+    details.append(CheckDetail(
+        check_name="isr_returns_irq_handled",
+        passed=handled,
+        expected="IRQ handler returns IRQ_HANDLED after acking and scheduling",
+        actual="IRQ_HANDLED" if handled else "IRQ handler never returns IRQ_HANDLED",
+        check_type="constraint",
+    ))
+
+    drv_ok = not re.search(r"\b(?:platform|dev)_get_drvdata\s*\(", clean) or bool(
+        re.search(r"\b(?:platform|dev)_set_drvdata\s*\(", clean)
+    )
+    details.append(CheckDetail(
+        check_name="drvdata_attached_before_use",
+        passed=drv_ok,
+        expected="probe attaches state with platform_set_drvdata before remove reads it",
+        actual="attached" if drv_ok else "remove reads drvdata that probe never set",
+        check_type="constraint",
+    ))
+
+    rm = re.search(r"\.remove(?:_new)?\s*=\s*&?\s*(\w+)", clean)
+    rm_body = (extract_function_body(clean, rm.group(1)) if rm else None) or ""
+    cancel = re.search(r"\b(?:cancel_work_sync|cancel_delayed_work_sync|flush_work|flush_delayed_work|flush_workqueue|destroy_workqueue|drain_workqueue)\s*\(", rm_body)
+    teardown = [m.start() for m in re.finditer(r"\b(?:iounmap|kfree|release_mem_region|put_device|kref_put)\s*\(", rm_body)]
+    cancel_first = bool(cancel) and all(cancel.start() < t for t in teardown)
+    details.append(CheckDetail(
+        check_name="work_cancelled_before_any_teardown",
+        passed=cancel_first,
+        expected="cancel_work_sync() before iounmap()/kfree() in remove()",
+        actual="cancelled first" if cancel_first else "registers/state torn down while the worker may still run",
+        check_type="constraint",
+    ))
 
     return details

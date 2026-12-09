@@ -8,6 +8,7 @@ from embedeval.models import CheckDetail
 from embedeval.check_utils import blank_comments
 from embedeval.check_utils import check_no_cross_platform_apis
 from embedeval.check_utils import scoped_contains
+from embedeval.check_utils import extract_function_body, function_bodies
 
 
 _CAST = re.compile(
@@ -201,6 +202,426 @@ def _suspend_loop_trips(blanked: str, site: int) -> int | None:
     return trips
 
 
+# --- dependency-order, rollback and state checks (resolve device sequences) ---
+#
+# Each check resolves which device every pm_device_action_run() call acts on:
+# three explicit calls, a loop over a device table (ascending or descending,
+# directly or through an order table / index enum / lookup helper), and a
+# rollback loop nested in the error branch. Anything it cannot resolve passes:
+# only a sequence it can work out is held to the required order.
+
+_DEV_LETTER = re.compile(r"(?i)(?:dev|idx|device)_?([abc])\b")
+_ERR_NAME = re.compile(r"\b(?:ret|rc|err|error|status|res|result|rret|r|rc2|ret2)\b")
+_ACTIVE_W = re.compile(r"activ|resum|awake|running|powered", re.IGNORECASE)
+_SUSP_W = re.compile(r"suspend|sleep|_off\b", re.IGNORECASE)
+
+
+def _match_close(text: str, pos: int, open_ch: str, close_ch: str) -> int:
+    """Index just past the bracket matching ``text[pos]``."""
+    depth = 0
+    for i in range(pos, len(text)):
+        if text[i] == open_ch:
+            depth += 1
+        elif text[i] == close_ch:
+            depth -= 1
+            if depth == 0:
+                return i + 1
+    return len(text)
+
+
+def _block_span(text: str, pos: int) -> tuple[int, int]:
+    """(start, end) of the statement or {block} at ``pos``."""
+    while pos < len(text) and text[pos].isspace():
+        pos += 1
+    if pos < len(text) and text[pos] == "{":
+        return pos, _match_close(text, pos, "{", "}")
+    end = text.find(";", pos)
+    return pos, len(text) if end == -1 else end + 1
+
+
+def _ifs(text: str):
+    """(cond, cond_start, then_start, then_end, else_start, else_end) per if."""
+    for m in re.finditer(r"\bif\s*\(", text):
+        close = _match_close(text, m.end() - 1, "(", ")")
+        t0, t1 = _block_span(text, close)
+        rest = re.match(r"\s*else\b", text[t1:])
+        e0 = e1 = -1
+        if rest:
+            e0, e1 = _block_span(text, t1 + rest.end())
+        yield text[m.end() : close - 1], m.start(), t0, t1, e0, e1
+
+
+def _fors(text: str):
+    """(header, body_start, body_end) per for-loop."""
+    for m in re.finditer(r"\bfor\s*\(", text):
+        close = _match_close(text, m.end() - 1, "(", ")")
+        b0, b1 = _block_span(text, close)
+        yield text[m.end() : close - 1], b0, b1
+
+
+def _is_err_cond(cond: str) -> bool:
+    return bool(_ERR_NAME.search(cond) or "pm_device_action_run" in cond)
+
+
+def _err_regions(text: str) -> list[tuple[int, int]]:
+    return [(t0, t1) for cond, _c, t0, t1, _e0, _e1 in _ifs(text) if _is_err_cond(cond)]
+
+
+def _top_level_text(block: str) -> str:
+    inner = block[1:-1] if block.startswith("{") else block
+    while True:
+        m = re.search(r"\{[^{}]*\}", inner)
+        if not m:
+            return inner
+        inner = inner[: m.start()] + inner[m.end() :]
+
+
+def _subst(expr: str, env: dict[str, str]) -> str:
+    for _ in range(3):
+        for var, val in env.items():
+            expr = re.sub(rf"\b{re.escape(var)}\b", f"({val})", expr)
+    return expr
+
+
+def _array_entry(code: str, name: str, index: int) -> str | None:
+    m = re.search(rf"\b{re.escape(name)}\s*\[[^\]]*\]\s*=\s*\{{", code)
+    if not m:
+        return None
+    start = m.end() - 1
+    body = code[start + 1 : _match_close(code, start, "{", "}") - 1]
+    entries, depth, cur = [], 0, ""
+    for ch in body + ",":
+        if ch in "{([":
+            depth += 1
+        elif ch in "})]":
+            depth -= 1
+        if ch == "," and depth == 0:
+            if cur.strip():
+                entries.append(cur.strip())
+            cur = ""
+        else:
+            cur += ch
+    designated: dict[int, str] = {}
+    plain: list[str] = []
+    for e in entries:
+        d = re.match(r"\[\s*([^\]]+)\]\s*=\s*(.+)$", e, re.DOTALL)
+        if d:
+            k = _int_value(code, d.group(1))
+            if k is None:
+                return None
+            designated[k] = d.group(2)
+        else:
+            plain.append(e)
+    if designated:
+        return designated.get(index)
+    return plain[index] if 0 <= index < len(plain) else None
+
+
+def _split_subscript(expr: str) -> tuple[str, str, str] | None:
+    """``NAME[INNER]rest`` -> (NAME, INNER, rest), else None."""
+    m = re.match(r"\s*[&*]?\s*(\w+)\s*\[", expr)
+    if not m:
+        return None
+    close = _match_close(expr, m.end() - 1, "[", "]")
+    return m.group(1), expr[m.end() : close - 1], expr[close:]
+
+
+def _int_of(expr: str, code: str, depth: int = 0) -> int | None:
+    if depth > 4:
+        return None
+    expr = re.sub(r"\(\s*(?:const\s+)?(?:enum\s+\w+|int|unsigned|size_t)\s*\)", " ", expr).strip()
+    while expr.startswith("(") and _match_close(expr, 0, "(", ")") == len(expr):
+        expr = expr[1:-1].strip()
+    sub = _split_subscript(expr)
+    if sub and not sub[2].strip():
+        idx = _int_of(sub[1], code, depth + 1)
+        if idx is None:
+            return None
+        entry = _array_entry(code, sub[0], idx)
+        return None if entry is None else _int_of(entry, code, depth + 1)
+    return _int_value(code, expr)
+
+
+def _letter_for_int(code: str, value: int) -> str | None:
+    letters = {
+        _DEV_LETTER.search(name).group(1).lower()
+        for name, val in _enum_values(code).items()
+        if val == value and _DEV_LETTER.search(name)
+    }
+    return letters.pop() if len(letters) == 1 else None
+
+
+def _dev_letter(expr: str, code: str, bodies: dict[str, str], depth: int = 0) -> str | None:
+    """Which of dev_a/dev_b/dev_c ``expr`` denotes (None if unresolved)."""
+    if depth > 4:
+        return None
+    expr = expr.strip()
+    sub = _split_subscript(expr)
+    if sub:
+        idx = _int_of(sub[1], code)
+        if idx is None:
+            return None
+        entry = _array_entry(code, sub[0], idx)
+        if entry is None:
+            return None
+        return _dev_letter(entry, code, bodies, depth + 1)
+    call = re.match(r"\s*(\w+)\s*\((.*)\)\s*$", expr, re.DOTALL)
+    if call and call.group(1) in bodies:
+        idx = _int_of(call.group(2), code)
+        if idx is not None:
+            return _letter_for_int(code, idx)
+    letters = {m.group(1).lower() for m in _DEV_LETTER.finditer(expr)}
+    if len(letters) == 1:
+        return letters.pop()
+    return None
+
+
+def _loop_values(header: str, code: str, env: dict[str, str]) -> tuple[str, list[int]] | None:
+    parts = _subst_header(header, env).split(";")
+    if len(parts) != 3:
+        return None
+    init = re.search(r"(\w+)\s*=\s*(.+)$", parts[0].strip(), re.DOTALL)
+    if not init:
+        return None
+    var = init.group(1)
+    cond = re.fullmatch(rf"\s*{var}\s*(<=|<|>=|>|!=)\s*(.+?)\s*", parts[1], re.DOTALL)
+    if not cond:
+        return None
+    start = _int_of(init.group(2), code)
+    bound = _int_of(cond.group(2), code)
+    if start is None or bound is None:
+        return None
+    step = parts[2]
+    if re.search(rf"{var}\s*\+\+|\+\+\s*{var}|{var}\s*\+=\s*1\b", step):
+        stop = bound + 1 if cond.group(1) == "<=" else bound
+        values = list(range(start, stop))
+    elif re.search(rf"{var}\s*--|--\s*{var}|{var}\s*-=\s*1\b", step):
+        stop = bound - 1 if cond.group(1) == ">=" else bound
+        values = list(range(start, stop, -1))
+    else:
+        return None
+    return (var, values) if len(values) <= 16 else None
+
+
+def _subst_header(header: str, env: dict[str, str]) -> str:
+    """Substitute outer loop variables, but not the header's own variable."""
+    own = re.search(r"(\w+)\s*=", header.split(";")[0])
+    inner_env = {k: v for k, v in env.items() if not own or k != own.group(1)}
+    return _subst(header, inner_env)
+
+
+def _first_arg(text: str, call_paren: int) -> tuple[str, str]:
+    """(first argument, all arguments) of the call whose ``(`` is at call_paren."""
+    args = text[call_paren + 1 : _match_close(text, call_paren, "(", ")") - 1]
+    depth, cut = 0, len(args)
+    for i, ch in enumerate(args):
+        if ch in "([{":
+            depth += 1
+        elif ch in ")]}":
+            depth -= 1
+        elif ch == "," and depth == 0:
+            cut = i
+            break
+    return args[:cut], args
+
+
+def _locals_env(text: str, upto: int, start: int) -> dict[str, str]:
+    """Local assignments ``x = expr;`` in text[start:upto] (latest wins)."""
+    env: dict[str, str] = {}
+    for m in re.finditer(r"(?<![\w.>\]])(\w+)\s*=(?!=)\s*([^;]+);", text[start:upto]):
+        if "pm_device_action_run" not in m.group(2):
+            env[m.group(1)] = m.group(2)
+    return env
+
+
+def _action_sites(text: str, action: str) -> list[tuple[int, str]]:
+    sites = []
+    for m in re.finditer(r"\bpm_device_action_run\s*\(", text):
+        first, args = _first_arg(text, m.end() - 1)
+        if action in args:
+            sites.append((m.start(), first))
+    return sites
+
+
+def _resolve_site(text, pos, first, code, bodies, env, region=(0, None)):
+    """Device letters for one call site, expanding the loops around it.
+
+    Only loops inside ``region`` are expanded; loops outside it come from env.
+    """
+    lo, hi = region
+    hi = len(text) if hi is None else hi
+    loops = [(h, b0, b1) for h, b0, b1 in _fors(text) if b0 <= pos < b1 and lo <= b0 and b1 <= hi]
+    loops.sort(key=lambda x: x[1])
+
+    def expand(level: int, env: dict[str, str]) -> list[str] | None:
+        if level == len(loops):
+            scope_start = loops[-1][1] if loops else lo
+            local = _locals_env(text, pos, scope_start)
+            expr = _subst(first, {**local, **env} if local else env)
+            letter = _dev_letter(expr, code, bodies)
+            return None if letter is None else [letter]
+        lv = _loop_values(loops[level][0], code, env)
+        if lv is None:
+            return None
+        var, values = lv
+        out: list[str] = []
+        for v in values:
+            got = expand(level + 1, {**env, var: str(v)})
+            if got is None:
+                return None
+            out += got
+        return out
+
+    return expand(0, dict(env))
+
+
+def _main_sequence(body, action, code, bodies):
+    """Device order of the non-error-path ``action`` calls in ``body``."""
+    regions = _err_regions(body)
+    seq: list[str] = []
+    for pos, first in _action_sites(body, action):
+        if any(t0 <= pos < t1 for t0, t1 in regions):
+            continue
+        got = _resolve_site(body, pos, first, code, bodies, {})
+        if got is None:
+            return None
+        seq += got
+    return seq or None
+
+
+def _rollback_problems(body, code, bodies) -> list[str] | None:
+    """For each failing suspend, compare its rollback with reverse(suspended)."""
+    regions = _err_regions(body)
+    ifs = list(_ifs(body))
+    problems: list[str] = []
+    done: list[str] = []
+    for pos, first in _action_sites(body, "PM_DEVICE_ACTION_SUSPEND"):
+        if any(t0 <= pos < t1 for t0, t1 in regions):
+            continue
+        loops = sorted(
+            [(h, b0, b1) for h, b0, b1 in _fors(body) if b0 <= pos < b1], key=lambda x: x[1]
+        )
+        if len(loops) > 1:
+            return None
+        # the error branch of this call: an err-if whose condition holds the
+        # call, or the first err-if after it.
+        branch = None
+        for cond, c0, t0, t1, _e0, _e1 in ifs:
+            if not _is_err_cond(cond):
+                continue
+            if c0 <= pos < t0 or (t0 > pos and (not loops or t1 <= loops[0][2])):
+                branch = (t0, t1)
+                break
+        if loops:
+            lv = _loop_values(loops[0][0], code, {})
+            if lv is None:
+                return None
+            var, values = lv
+            envs = [{var: str(v)} for v in values]
+        else:
+            envs = [{}]
+        for env in envs:
+            expr = _subst(first, {**_locals_env(body, pos, loops[0][1] if loops else 0), **env})
+            letter = _dev_letter(expr, code, bodies)
+            if letter is None:
+                return None
+            expected = list(reversed(done))
+            actual: list[str] = []
+            if branch is not None:
+                region_text = body[branch[0] : branch[1]]
+                for rpos, rfirst in _action_sites(body, "PM_DEVICE_ACTION_RESUME"):
+                    if branch[0] <= rpos < branch[1]:
+                        got = _resolve_site(body, rpos, rfirst, code, bodies, env, branch)
+                        if got is None:
+                            return None
+                        actual += got
+                gotos = re.findall(r"\bgoto\s+(\w+)\s*;", region_text)
+                if gotos:
+                    label = re.search(rf"\b{gotos[0]}\s*:", body)
+                    if not label:
+                        return None
+                    for rpos, rfirst in _action_sites(body, "PM_DEVICE_ACTION_RESUME"):
+                        if rpos > label.end():
+                            got = _resolve_site(body, rpos, rfirst, code, bodies, env)
+                            if got is None:
+                                return None
+                            actual += got
+                if not actual and expected:
+                    helpers = [
+                        c for c in re.findall(r"\b(\w+)\s*\(", region_text)
+                        if c in bodies and c not in ("printk", "printf")
+                    ]
+                    if helpers:
+                        return None  # rollback delegated to a helper
+            actual = [x for x in actual if x != letter]
+            if actual != expected:
+                problems.append(
+                    f"dev_{letter} fails: rollback resumes {actual or 'nothing'}, needs {expected}"
+                )
+            done.append(letter)
+    return problems
+
+
+def _resume_guard_problems(body: str) -> list[str]:
+    """Main-path RESUME calls not gated by a per-device state condition."""
+    regions = _err_regions(body)
+    ifs = list(_ifs(body))
+    sites = [p for p, _f in _action_sites(body, "PM_DEVICE_ACTION_RESUME")
+             if not any(t0 <= p < t1 for t0, t1 in regions)]
+    loops = list(_fors(body))
+    problems = []
+    for k, pos in enumerate(sites):
+        scope = max([b0 for _h, b0, b1 in loops if b0 <= pos < b1], default=0)
+        prev = max([p for p in sites[:k] if p >= scope], default=scope)
+        gated = False
+        for cond, _c0, t0, t1, e0, e1 in ifs:
+            if _is_err_cond(cond) or not re.search(r"\b[a-z_]\w*\b", cond):
+                continue
+            if t0 <= pos < t1 or (e0 != -1 and e0 <= pos < e1):
+                gated = True
+            elif prev <= t0 and t1 <= pos and re.search(
+                r"\b(return|continue|goto|break)\b", _top_level_text(body[t0:t1])
+            ):
+                gated = True
+        if not gated:
+            problems.append(f"resume call #{k + 1}")
+    return problems
+
+
+def _state_guard_names(body: str) -> list[list[str]]:
+    """Identifiers of each non-error if-condition in resume_all."""
+    names = []
+    local = set(re.findall(
+        r"\b(?:int|bool|unsigned|enum\s+\w+|\w+_t|struct\s+\w+\s*\*?)\s+\*?\s*(\w+)\s*[=;\[]", body
+    ))
+    local |= {h.split("=")[0].split()[-1] for h, _b0, _b1 in _fors(body) if "=" in h.split(";")[0]}
+    for cond, *_ in _ifs(body):
+        if _is_err_cond(cond):
+            continue
+        ids = [i for i in re.findall(r"\b([a-z_]\w*)\b", cond) if i not in local]
+        if ids:
+            names.append(ids)
+    return names
+
+
+def _sets_suspended(code_outside: str, name: str) -> bool:
+    for m in re.finditer(
+        rf"\b{re.escape(name)}\b(?:\s*\[[^\]]*\]|\s*(?:\.|->)\s*\w+)*\s*=(?!=)\s*([^;]+);",
+        code_outside,
+    ):
+        rhs = m.group(1).strip()
+        lhs = code_outside[m.start() : m.start(1)]
+        if rhs in ("true", "1"):
+            if not (_ACTIVE_W.search(lhs) and not _SUSP_W.search(lhs)):
+                return True
+        elif rhs in ("false", "0"):
+            if _ACTIVE_W.search(lhs) and not _SUSP_W.search(lhs):
+                return True
+        elif _SUSP_W.search(rhs) and not _ACTIVE_W.search(rhs):
+            return True
+    return False
+
+
 def run_checks(generated_code: str) -> list[CheckDetail]:
     """Validate multi-device PM ordering and rollback behavioral properties."""
     details: list[CheckDetail] = []
@@ -312,6 +733,94 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
             check_type="constraint",
         )
     )
+
+    # Checks 6-11: order, rollback and state tracking, judged on the device
+    # sequence each function actually runs (see _dev_letter); a sequence
+    # that cannot be resolved statically passes.
+    bodies = dict(function_bodies(blanked))
+    s_body = extract_function_body(blanked, "suspend_all")
+    r_body = extract_function_body(blanked, "resume_all")
+
+    s_seq = _main_sequence(s_body, "PM_DEVICE_ACTION_SUSPEND", blanked, bodies) if s_body else None
+    s_ok = s_seq is None or s_seq == ["c", "b", "a"]
+    details.append(CheckDetail(
+        check_name="suspend_order_dependents_first",
+        passed=s_ok,
+        expected="suspend_all suspends dev_c, dev_b, dev_a in that order",
+        actual=f"order={s_seq}" if s_seq else "not resolved statically",
+        check_type="constraint",
+    ))
+
+    r_seq = _main_sequence(r_body, "PM_DEVICE_ACTION_RESUME", blanked, bodies) if r_body else None
+    r_ok = r_seq is None or r_seq == ["a", "b", "c"]
+    details.append(CheckDetail(
+        check_name="resume_order_providers_first",
+        passed=r_ok,
+        expected="resume_all resumes dev_a, dev_b, dev_c in that order",
+        actual=f"order={r_seq}" if r_seq else "not resolved statically",
+        check_type="constraint",
+    ))
+
+    rb = _rollback_problems(s_body, blanked, bodies) if s_body else None
+    details.append(CheckDetail(
+        check_name="rollback_resumes_suspended_in_reverse",
+        passed=not rb,
+        expected="a failed suspend resumes every already-suspended device, most recent first",
+        actual="ok" if rb == [] else ("not resolved statically" if rb is None else "; ".join(rb)),
+        check_type="constraint",
+    ))
+
+    # A failed suspend must be reported: no `return 0` inside its error branch.
+    swallowed = False
+    if s_body:
+        for cond, _c0, t0, t1, _e0, _e1 in _ifs(s_body):
+            if _is_err_cond(cond) and re.search(
+                r"\breturn\s+0\s*;|\breturn\s*;", _top_level_text(s_body[t0:t1])
+            ):
+                swallowed = True
+    details.append(CheckDetail(
+        check_name="suspend_failure_propagated",
+        passed=not swallowed,
+        expected="suspend_all returns a negative code when a suspend fails",
+        actual="error branch returns 0" if swallowed else "ok",
+        check_type="constraint",
+    ))
+
+    unguarded = _resume_guard_problems(r_body) if r_body else []
+    details.append(CheckDetail(
+        check_name="each_resume_state_checked",
+        passed=not unguarded,
+        expected="resume_all checks each device was suspended before resuming it",
+        actual="ok" if not unguarded else f"unguarded: {unguarded}",
+        check_type="constraint",
+    ))
+
+    # The state each resume_all guard reads must be set to "suspended"
+    # somewhere outside resume_all, or that device is never resumed.
+    unset: list[str] = []
+    if r_body:
+        start = blanked.find(r_body)
+        outside = blanked[:start] + blanked[start + len(r_body):]
+        for ids in _state_guard_names(r_body):
+            if not any(_sets_suspended(outside, name) for name in ids):
+                unset.append("/".join(ids))
+    details.append(CheckDetail(
+        check_name="suspended_state_recorded",
+        passed=not unset,
+        expected="every per-device state resume_all checks is set when the device suspends",
+        actual="ok" if not unset else f"never set to suspended: {unset}",
+        check_type="constraint",
+    ))
+
+    cb = extract_function_body(blanked, "my_pm_action")
+    rejects = cb is None or bool(re.search(r"-\s*E[A-Z]+\b", cb))
+    details.append(CheckDetail(
+        check_name="unsupported_action_rejected",
+        passed=rejects,
+        expected="my_pm_action returns -ENOTSUP for other actions",
+        actual="present" if rejects else "unsupported actions not rejected",
+        check_type="constraint",
+    ))
 
     # Check: No cross-platform API contamination
     cross_plat = check_no_cross_platform_apis(generated_code, skip_platforms=["Linux_Userspace"])
