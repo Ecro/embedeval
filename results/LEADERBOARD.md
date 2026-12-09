@@ -7,7 +7,7 @@
 
 | Model | pass@1 (full) | pass@1 (quality) | 95% CI | pass@5 | Passed | Quality | Total | Samples |
 |-------|---------------|------------------|--------|--------|--------|---------|-------|---------|
-| claude-code://claude-sonnet-5-5 | 96.6% | 99.6% | [93.7%, 98.2%] | 96.6% | 258 | 266 | 267 | n=1 |
+| claude-code://claude-sonnet-5-5 | 94.8% | 98.1% | [91.4%, 96.9%] | 94.8% | 253 | 262 | 267 | n=1 |
 | claude-code://claude-opus-5 | 70.0% | 83.5% | [64.3%, 75.2%] | 70.0% | 187 | 223 | 267 | n=1 |
 | claude-code://claude-sonnet-5 | 67.3% | 79.5% | [61.4%, 72.7%] | 67.3% | 177 | 209 | 263 | n=1 |
 | claude-code://haiku | 57.1% | 71.7% | [50.7%, 63.3%] | 57.1% | 133 | 167 | 233 | n=1 |
@@ -24,11 +24,11 @@ Tracker-only results are classified by each case's current level.
 
 | Model | Executed (D+E+F) | Static (A+B) | A. Static only | B. l1_skip | C. Compile only | D. Run | E. Run + output | F. Run + hidden tests |
 |-------|------------------|--------------|----------------|------------|-----------------|--------|-----------------|-----------------------|
-| claude-code://claude-sonnet-5-5 | 98.8% (80/81) | 100.0% (89/89) | 100.0% (75/75) | 100.0% (14/14) | 91.8% (89/97) | 100.0% (33/33) | 100.0% (3/3) | 97.8% (44/45) |
-| claude-code://claude-opus-5 | 56.8% (46/81) | 73.0% (65/89) | 69.3% (52/75) | 92.9% (13/14) | 78.4% (76/97) | 51.5% (17/33) | 100.0% (3/3) | 57.8% (26/45) |
-| claude-code://claude-sonnet-5 | 59.3% (48/81) | 67.1% (57/85) | 66.2% (47/71) | 71.4% (10/14) | 74.2% (72/97) | 54.5% (18/33) | 100.0% (3/3) | 60.0% (27/45) |
-| claude-code://haiku | 45.7% (37/81) | 63.6% (35/55) | 58.5% (24/41) | 78.6% (11/14) | 62.9% (61/97) | 39.4% (13/33) | 33.3% (1/3) | 51.1% (23/45) |
-| claude-code://sonnet | 54.3% (44/81) | 69.1% (38/55) | 63.4% (26/41) | 85.7% (12/14) | 77.3% (75/97) | 42.4% (14/33) | 100.0% (3/3) | 60.0% (27/45) |
+| claude-code://claude-sonnet-5-5 | 97.5% (79/81) | 98.8% (84/85) | 100.0% (75/75) | 90.0% (9/10) | 89.1% (90/101) | 96.8% (30/31) | 100.0% (4/4) | 97.8% (45/46) |
+| claude-code://claude-opus-5 | 56.8% (46/81) | 71.8% (61/85) | 69.3% (52/75) | 90.0% (9/10) | 79.2% (80/101) | 48.4% (15/31) | 100.0% (4/4) | 58.7% (27/46) |
+| claude-code://claude-sonnet-5 | 59.3% (48/81) | 66.7% (54/81) | 66.2% (47/71) | 70.0% (7/10) | 74.3% (75/101) | 54.8% (17/31) | 75.0% (3/4) | 60.9% (28/46) |
+| claude-code://haiku | 45.7% (37/81) | 62.7% (32/51) | 58.5% (24/41) | 80.0% (8/10) | 63.4% (64/101) | 41.9% (13/31) | 25.0% (1/4) | 50.0% (23/46) |
+| claude-code://sonnet | 54.3% (44/81) | 66.7% (34/51) | 63.4% (26/41) | 80.0% (8/10) | 78.2% (79/101) | 41.9% (13/31) | 75.0% (3/4) | 60.9% (28/46) |
 
 ## Tier Breakdown
 
@@ -36,7 +36,7 @@ Tracker-only results are classified by each case's current level.
 |------|--------|--------|-------|
 | Sanity (not scored) | 100.0% | 4 | 4 |
 | Core | 97.0% | 131 | 135 |
-| Challenge | 96.1% | 123 | 128 |
+| Challenge | 92.2% | 118 | 128 |
 | Sanity (not scored) | 75.0% | 3 | 4 |
 | Core | 71.9% | 97 | 135 |
 | Challenge | 68.0% | 87 | 128 |
@@ -54,10 +54,10 @@ Tracker-only results are classified by each case's current level.
 
 | Reasoning Type | pass@1 | Cases | LLM Reliability |
 |----------------|--------|-------|-----------------|
-| L1 API Recall | 96.2% | 240 | Reliable |
-| L2 Rule Application | 95.8% | 166 | Reliable |
-| L3 Cross-Domain | 100.0% | 56 | Reliable |
-| L4 System Reasoning | 97.1% | 138 | Reliable |
+| L1 API Recall | 94.2% | 240 | Reliable |
+| L2 Rule Application | 94.0% | 166 | Reliable |
+| L3 Cross-Domain | 96.4% | 56 | Reliable |
+| L4 System Reasoning | 95.7% | 138 | Reliable |
 | L1 API Recall | 72.9% | 240 | Review recommended |
 | L2 Rule Application | 74.7% | 166 | Review recommended |
 | L3 Cross-Domain | 57.1% | 56 | Expert review required |
@@ -79,7 +79,7 @@ Tracker-only results are classified by each case's current level.
 
 | SDK | pass@1 | Passed | Total | Notes |
 |-----|--------|--------|-------|-------|
-| zephyr | 95.3% | 183 | 192 |  |
+| zephyr | 92.7% | 178 | 192 |  |
 | embedded-linux | 100.0% | 55 | 55 |  |
 | freertos | 100.0% | 2 | 2 | thin bucket (n<8) |
 | esp-idf | 100.0% | 10 | 10 |  |
@@ -113,15 +113,15 @@ Tracker-only results are classified by each case's current level.
 | ble | 100.0% | 11 | 11 | PASS |
 | boot | 84.6% | 11 | 13 | PASS |
 | device-tree | 90.0% | 9 | 10 | PASS |
-| dma | 100.0% | 13 | 13 | PASS |
+| dma | 92.3% | 12 | 13 | PASS |
 | gpio-basic | 100.0% | 6 | 6 | PASS |
-| isr-concurrency | 100.0% | 13 | 13 | PASS |
-| kconfig | 70.0% | 7 | 10 | PARTIAL |
+| isr-concurrency | 92.3% | 12 | 13 | PASS |
+| kconfig | 60.0% | 6 | 10 | PARTIAL |
 | linux-driver | 100.0% | 18 | 18 | PASS |
 | linux-userspace | 100.0% | 8 | 8 | PASS |
 | memory-opt | 100.0% | 12 | 12 | PASS |
-| networking | 100.0% | 17 | 17 | PASS |
-| ota | 100.0% | 18 | 18 | PASS |
+| networking | 94.1% | 16 | 17 | PASS |
+| ota | 94.4% | 17 | 18 | PASS |
 | power-mgmt | 100.0% | 12 | 12 | PASS |
 | pwm | 100.0% | 1 | 1 | PASS |
 | security | 90.0% | 9 | 10 | PASS |
@@ -232,7 +232,7 @@ Tracker-only results are classified by each case's current level.
 
 | Model| L0 Static| L1 Build| L2 Runtime| L3 Heuristic| L4 Mutation| |
 |-------|----------|----------|----------|----------|----------||
-| claude-code://claude-sonnet-5-5| 100%| 97%| 100%| 100%| 88%| |
+| claude-code://claude-sonnet-5-5| 100%| 97%| 100%| 98%| 85%| |
 | claude-code://claude-opus-5| 94%| 94%| 92%| 87%| 100%| |
 | claude-code://claude-sonnet-5| 92%| 94%| 92%| 84%| 100%| |
 | claude-code://haiku| 82%| 88%| 93%| 85%| 100%| |
@@ -244,9 +244,9 @@ Tracker-only results are classified by each case's current level.
 |-------|----------|-----------|
 | L0 Static | 0.4 | 21% |
 | L1 Build | 0.3 | 19% |
-| L2 Runtime | 0.3 | 19% |
+| L2 Runtime | 0.3 | 18% |
 | L3 Heuristic | 0.6 | 34% |
-| L4 Mutation | 0.1 | 7% |
+| L4 Mutation | 0.2 | 9% |
 
 ## Category Breakdown
 
@@ -256,15 +256,15 @@ Tracker-only results are classified by each case's current level.
 | ble | 100% | 11 |
 | boot | 85% | 13 |
 | device-tree | 90% | 10 |
-| dma | 100% | 13 |
+| dma | 92% | 13 |
 | gpio-basic | 100% | 6 |
-| isr-concurrency | 100% | 13 |
-| kconfig | 70% | 10 |
+| isr-concurrency | 92% | 13 |
+| kconfig | 60% | 10 |
 | linux-driver | 100% | 18 |
 | linux-userspace | 100% | 8 |
 | memory-opt | 100% | 12 |
-| networking | 100% | 17 |
-| ota | 100% | 18 |
+| networking | 94% | 17 |
+| ota | 94% | 18 |
 | power-mgmt | 100% | 12 |
 | pwm | 100% | 1 |
 | security | 90% | 10 |
@@ -375,7 +375,7 @@ Tracker-only results are classified by each case's current level.
 
 | Model | HumanEval | SWE-bench | EmbedEval (full) | EmbedEval (quality) | Embed Gap |
 |-------|-----------|-----------|------------------|---------------------|-----------|
-| claude-code://claude-sonnet-5-5 | 93.7% | 72.2% | 96.6% | 99.6% | +2.9%p |
+| claude-code://claude-sonnet-5-5 | 93.7% | 72.2% | 94.8% | 98.1% | +1.1%p |
 | claude-code://claude-opus-5 | 96.3% | 77.1% | 70.0% | 83.5% | -26.3%p |
 | claude-code://claude-sonnet-5 | 93.7% | 72.2% | 67.3% | 79.5% | -26.4%p |
 | claude-code://haiku | 84.0% | 48.2% | 57.1% | 71.7% | -26.9%p |

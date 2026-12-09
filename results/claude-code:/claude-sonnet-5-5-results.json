@@ -1,29 +1,29 @@
 {
   "version": "0.1.0",
-  "date": "2026-12-07",
+  "date": "2026-12-09",
   "models": [
     {
       "model": "claude-code://claude-sonnet-5-5",
-      "pass_at_1": 0.9662921348314607,
-      "pass_at_1_quality": 0.9962546816479401,
+      "pass_at_1": 0.947565543071161,
+      "pass_at_1_quality": 0.9812734082397003,
       "pass_at_1_comparable": null,
-      "pass_at_3": 0.9662921348314607,
-      "pass_at_5": 0.9662921348314607,
-      "avg_score": 0.9662921348314607,
+      "pass_at_3": 0.947565543071161,
+      "pass_at_5": 0.947565543071161,
+      "avg_score": 0.947565543071161,
       "total_cases": 267,
-      "passed_cases": 258,
-      "passed_cases_quality": 266,
+      "passed_cases": 253,
+      "passed_cases_quality": 262,
       "comparable_cases": null,
       "layer_pass_rates": {
-        "compile_gate": 0.9736842105263158,
-        "runtime_execution": 0.9961389961389961,
+        "compile_gate": 0.9699248120300752,
+        "runtime_execution": 0.9961240310077519,
         "static_analysis": 0.9962546816479401,
-        "static_heuristic": 1.0,
-        "test_quality_proof": 0.8798449612403101
+        "static_heuristic": 0.9844357976653697,
+        "test_quality_proof": 0.8458498023715415
       },
       "pass_at_1_ci": [
-        0.9371896741313037,
-        0.9821668796625005
+        0.9139220598232188,
+        0.9685125440190269
       ],
       "n_samples": 1,
       "per_check_stats": [
@@ -46,6 +46,14 @@
         {
           "check_name": "abort_on_error",
           "category": "ota",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "abort_on_every_error_exit",
+          "category": "security",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -108,7 +116,23 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "accept_callback_signature",
+          "category": "ble",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "accept_called",
+          "category": "networking",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "accept_result_checked",
           "category": "networking",
           "total_runs": 1,
           "fail_count": 0,
@@ -142,6 +166,14 @@
         {
           "check_name": "action_match_add",
           "category": "linux-userspace",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "active_flag_set_after_resume",
+          "category": "power-mgmt",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -284,6 +316,22 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "adv_start_error_checked",
+          "category": "ble",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "advertising_after_bond_management",
+          "category": "ble",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "advertising_configured",
           "category": "ble",
           "total_runs": 1,
@@ -372,14 +420,6 @@
           "failing_tc_ids": []
         },
         {
-          "check_name": "alignment_at_least_cache_line",
-          "category": "dma",
-          "total_runs": 1,
-          "fail_count": 0,
-          "pass_rate": 1.0,
-          "failing_tc_ids": []
-        },
-        {
           "check_name": "alignment_specified",
           "category": "memory-opt",
           "total_runs": 1,
@@ -406,6 +446,14 @@
         {
           "check_name": "all_five_states",
           "category": "ota",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "all_flags_cleared",
+          "category": "watchdog",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -444,6 +492,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "all_init_before_any_submit",
+          "category": "threading",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "all_leds_driven",
           "category": "gpio-basic",
           "total_runs": 1,
@@ -463,14 +519,6 @@
           "check_name": "all_required_configs_enabled",
           "category": "kconfig",
           "total_runs": 6,
-          "fail_count": 0,
-          "pass_rate": 1.0,
-          "failing_tc_ids": []
-        },
-        {
-          "check_name": "all_required_crypto_configs_enabled",
-          "category": "kconfig",
-          "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -541,6 +589,14 @@
         },
         {
           "check_name": "alldone_handled",
+          "category": "networking",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "alldone_signals_completion",
           "category": "networking",
           "total_runs": 1,
           "fail_count": 0,
@@ -756,6 +812,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "area_closed_after_all_operations",
+          "category": "storage",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "area_size_read",
           "category": "storage",
           "total_runs": 1,
@@ -964,6 +1028,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "atomics_only_via_atomic_api",
+          "category": "timer",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "attr_group_used_in_create",
           "category": "linux-driver",
           "total_runs": 1,
@@ -1012,6 +1084,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "attrs_array_null_terminated",
+          "category": "linux-driver",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "auth_cb_before_advertising",
           "category": "ble",
           "total_runs": 1,
@@ -1037,6 +1117,38 @@
         },
         {
           "check_name": "auth_check_before_dfu_data",
+          "category": "ble",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "auth_flag_set_only_on_pin_match",
+          "category": "ble",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "auth_pin_is_0xdeadbeef",
+          "category": "ble",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "auth_pin_length_checked",
+          "category": "ble",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "auth_registration_checked",
           "category": "ble",
           "total_runs": 1,
           "fail_count": 0,
@@ -1204,6 +1316,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "bind_result_checked",
+          "category": "networking",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "bitrate_125k",
           "category": "device-tree",
           "total_runs": 1,
@@ -1222,6 +1342,22 @@
         {
           "check_name": "bitwise_mask_not_modulo",
           "category": "isr-concurrency",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "blank_guard_tests_0xff",
+          "category": "ble",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "blank_image_reported_failed",
+          "category": "ble",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -1276,6 +1412,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "block_write_write_stop_message",
+          "category": "spi-i2c",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "blocks_linked",
           "category": "dma",
           "total_runs": 1,
@@ -1324,23 +1468,15 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "bonds_listed_before_removal",
+          "category": "ble",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "boot_banner_enabled",
-          "category": "boot",
-          "total_runs": 1,
-          "fail_count": 0,
-          "pass_rate": 1.0,
-          "failing_tc_ids": []
-        },
-        {
-          "check_name": "boot_delay_positive",
-          "category": "boot",
-          "total_runs": 1,
-          "fail_count": 0,
-          "pass_rate": 1.0,
-          "failing_tc_ids": []
-        },
-        {
-          "check_name": "boot_delay_set",
           "category": "boot",
           "total_runs": 1,
           "fail_count": 0,
@@ -1404,6 +1540,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "boot_upgrade_only_enabled",
+          "category": "boot",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "boot_validate_slot0_enabled",
           "category": "boot",
           "total_runs": 1,
@@ -1422,6 +1566,22 @@
         {
           "check_name": "bootcount_enable_set_to_1",
           "category": "ota",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "bootdelay_3s",
+          "category": "boot",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "bootdelay_set",
+          "category": "boot",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -1508,8 +1668,24 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "both_configs_validated",
+          "category": "dma",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "both_depends_and_rdepends_present",
           "category": "yocto",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "both_devices_ready_checked",
+          "category": "sensor-driver",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -1846,7 +2022,7 @@
         {
           "check_name": "bt_enable_error_checked",
           "category": "ble",
-          "total_runs": 7,
+          "total_runs": 8,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -1948,6 +2124,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "bt_stack_bringup_order",
+          "category": "ble",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "bt_unpair_called",
           "category": "ble",
           "total_runs": 1,
@@ -1990,6 +2174,14 @@
         {
           "check_name": "buffer_defined",
           "category": "memory-opt",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "buffer_freed_before_request_release",
+          "category": "linux-userspace",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -2068,7 +2260,31 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "build_assert_field_alignment",
+          "category": "memory-opt",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "build_assert_has_message",
+          "category": "memory-opt",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "build_assert_min_buf_size",
+          "category": "memory-opt",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "build_assert_struct_max_size",
           "category": "memory-opt",
           "total_runs": 1,
           "fail_count": 0,
@@ -2086,7 +2302,7 @@
         {
           "check_name": "build_env",
           "category": "boot",
-          "total_runs": 16,
+          "total_runs": 15,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -2102,7 +2318,7 @@
         {
           "check_name": "build_env",
           "category": "kconfig",
-          "total_runs": 8,
+          "total_runs": 6,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -2150,7 +2366,7 @@
         {
           "check_name": "build_env",
           "category": "power-mgmt",
-          "total_runs": 6,
+          "total_runs": 4,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -2158,7 +2374,7 @@
         {
           "check_name": "build_env",
           "category": "sensor-driver",
-          "total_runs": 8,
+          "total_runs": 6,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -2228,7 +2444,23 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "burst_length_from_watermark",
+          "category": "sensor-driver",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "burst_read_api_used",
+          "category": "spi-i2c",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "burst_read_error_aborts",
           "category": "spi-i2c",
           "total_runs": 1,
           "fail_count": 0,
@@ -2244,8 +2476,32 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "burst_read_errors_propagated",
+          "category": "sensor-driver",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "bus_freed_when_add_device_fails",
+          "category": "spi-i2c",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "bus_name_is_com_embedeval_example",
           "category": "linux-userspace",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "bus_released_on_add_device_failure",
+          "category": "spi-i2c",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -2332,6 +2588,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "cache_flush_before_dma_start",
+          "category": "dma",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "cache_flush_present",
           "category": "dma",
           "total_runs": 1,
@@ -2349,6 +2613,14 @@
         },
         {
           "check_name": "cache_invalidate_present",
+          "category": "dma",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "cache_ops_cover_transfer_len",
           "category": "dma",
           "total_runs": 1,
           "fail_count": 0,
@@ -2404,6 +2676,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "callback_channel_get_result_checked",
+          "category": "sensor-driver",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "callback_checks_status_parameter",
           "category": "dma",
           "total_runs": 1,
@@ -2438,6 +2718,22 @@
         {
           "check_name": "callback_emits_pr_info",
           "category": "networking",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "callback_error_not_counted_as_completion",
+          "category": "dma",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "callback_fetch_result_checked",
+          "category": "sensor-driver",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -2532,6 +2828,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "callback_signals_main_thread",
+          "category": "dma",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "callback_signature",
           "category": "sensor-driver",
           "total_runs": 1,
@@ -2540,8 +2844,32 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "callback_swaps_active_buffer",
+          "category": "dma",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "callback_tracks_active_buffer",
+          "category": "dma",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "callbacks_assigned_in_struct",
           "category": "spi-i2c",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "callbacks_registered_before_advertising",
+          "category": "ble",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -2645,6 +2973,22 @@
         },
         {
           "check_name": "channel_get_reads_data",
+          "category": "sensor-driver",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "channel_get_result_checked",
+          "category": "sensor-driver",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "channel_get_results_checked",
           "category": "sensor-driver",
           "total_runs": 1,
           "fail_count": 0,
@@ -2756,6 +3100,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "client_socket_closed",
+          "category": "networking",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "clk_header_included",
           "category": "linux-driver",
           "total_runs": 1,
@@ -2796,9 +3148,25 @@
           "failing_tc_ids": []
         },
         {
-          "check_name": "cmd_env_enabled",
+          "check_name": "close_on_every_return",
+          "category": "storage",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "cmd_editenv_enabled",
           "category": "boot",
-          "total_runs": 2,
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "cmd_saveenv_enabled",
+          "category": "boot",
+          "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -2893,6 +3261,14 @@
         },
         {
           "check_name": "commit_before_close",
+          "category": "storage",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "commit_ok_after_result_checked",
           "category": "storage",
           "total_runs": 1,
           "fail_count": 0,
@@ -2996,6 +3372,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "completion_signal_cleared_per_retry",
+          "category": "dma",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "completion_sync_for_both_channels",
           "category": "dma",
           "total_runs": 1,
@@ -3007,6 +3391,22 @@
           "check_name": "completion_synchronization",
           "category": "dma",
           "total_runs": 3,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "completion_timeout_handled",
+          "category": "dma",
+          "total_runs": 3,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "completion_wait_bounded",
+          "category": "dma",
+          "total_runs": 4,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -3062,6 +3462,14 @@
         {
           "check_name": "config_from_device_struct",
           "category": "sensor-driver",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "config_init_stacks_enabled",
+          "category": "memory-opt",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -3124,7 +3532,47 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "confirm_failure_reboots",
+          "category": "ota",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "confirm_guarded_by_check",
+          "category": "ota",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "confirm_on_unconfirmed_branch",
+          "category": "ota",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "confirm_only_after_reboot",
+          "category": "ota",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "confirm_only_when_unconfirmed",
+          "category": "ota",
+          "total_runs": 2,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "confirm_result_tested",
           "category": "ota",
           "total_runs": 1,
           "fail_count": 0,
@@ -3143,6 +3591,14 @@
           "check_name": "confirm_timeout",
           "category": "ota",
           "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "confirm_timeout_enforced",
+          "category": "ota",
+          "total_runs": 2,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -3228,6 +3684,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "connack_sets_connected_flag",
+          "category": "networking",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "connect_and_publish_present",
           "category": "networking",
           "total_runs": 1,
@@ -3244,7 +3708,23 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "connect_result_checked",
+          "category": "networking",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "connect_return_checked",
+          "category": "networking",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "connect_with_retry_result_checked",
           "category": "networking",
           "total_runs": 1,
           "fail_count": 0,
@@ -3308,7 +3788,31 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "consumer_reads_after_flag",
+          "category": "threading",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "consumer_reads_only_when_flagged",
+          "category": "threading",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "consumer_receives_from_queue",
+          "category": "threading",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "consumer_releases_after_read",
           "category": "threading",
           "total_runs": 1,
           "fail_count": 0,
@@ -3428,6 +3932,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "copy_from_user_result_checked",
+          "category": "linux-driver",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "copy_from_user_used",
           "category": "linux-driver",
           "total_runs": 1,
@@ -3516,6 +4028,30 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "count_guard_exact_bounds",
+          "category": "sensor-driver",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "counter_cleared_after_stable_period",
+          "category": "watchdog",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "counter_cleared_on_normal_path",
+          "category": "watchdog",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "counter_get_value_used",
           "category": "timer",
           "total_runs": 1,
@@ -3527,6 +4063,14 @@
           "check_name": "counter_header_included",
           "category": "timer",
           "total_runs": 2,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "counter_incremented_and_saved_before_normal",
+          "category": "watchdog",
+          "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -3644,7 +4188,23 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "crc_covers_whole_patch",
+          "category": "ota",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "crc_header",
+          "category": "ota",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "crc_mismatch_returns_error",
           "category": "ota",
           "total_runs": 1,
           "fail_count": 0,
@@ -3668,7 +4228,31 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "credential_add_result_checked",
+          "category": "networking",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "credential_before_connect",
+          "category": "networking",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "credential_not_inline_literal",
+          "category": "networking",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "credential_registered_as_ca",
           "category": "networking",
           "total_runs": 1,
           "fail_count": 0,
@@ -3678,6 +4262,14 @@
         {
           "check_name": "credentials_in_named_constant",
           "category": "networking",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "crypto_nrf_ecb_driver_enabled",
+          "category": "kconfig",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -3716,6 +4308,38 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "cs_held_between_write_and_read",
+          "category": "spi-i2c",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "cs_idle_high_before_first_assert",
+          "category": "spi-i2c",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "cs_released_on_error_path",
+          "category": "spi-i2c",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "csprng_fills_32_bytes",
+          "category": "security",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "ctrl_gpios_in_zephyr_user",
           "category": "device-tree",
           "total_runs": 1,
@@ -3726,6 +4350,14 @@
         {
           "check_name": "ctrl_gpios_pins_and_polarity",
           "category": "device-tree",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "current_conn_cleared_on_disconnect",
+          "category": "ble",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -3852,6 +4484,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "deadline_is_100ms",
+          "category": "spi-i2c",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "deadline_miss_action",
           "category": "threading",
           "total_runs": 1,
@@ -3870,6 +4510,14 @@
         {
           "check_name": "deadline_miss_reported",
           "category": "threading",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "deadline_started_before_self_test",
+          "category": "ota",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -3916,7 +4564,23 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "decrypted_compared_to_plaintext",
+          "category": "security",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "deep_sleep_not_replaced_by_delay",
+          "category": "power-mgmt",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "deep_sleep_state_locked",
           "category": "power-mgmt",
           "total_runs": 1,
           "fail_count": 0,
@@ -4244,6 +4908,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "device_name_advertised",
+          "category": "ble",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "device_ready_before_attr",
           "category": "sensor-driver",
           "total_runs": 1,
@@ -4263,6 +4935,22 @@
           "check_name": "device_ready_before_register",
           "category": "spi-i2c",
           "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "device_ready_before_transfer",
+          "category": "spi-i2c",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "device_ready_before_use",
+          "category": "dma",
+          "total_runs": 2,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -4364,7 +5052,39 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "device_ready_result_checked",
+          "category": "dma",
+          "total_runs": 2,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "device_ready_result_checked",
+          "category": "spi-i2c",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "device_removed_before_bus_deleted",
+          "category": "spi-i2c",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "device_usage_demonstrated",
+          "category": "power-mgmt",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "device_used_after_resume",
           "category": "power-mgmt",
           "total_runs": 1,
           "fail_count": 0,
@@ -4446,7 +5166,31 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "dfu_data_rejected_unless_authenticated",
+          "category": "ble",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "dfu_data_write_bounded",
+          "category": "ble",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "dfu_done_after_loop",
+          "category": "ota",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "dfu_results_checked",
           "category": "ota",
           "total_runs": 1,
           "fail_count": 0,
@@ -4574,6 +5318,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "disconnect_clears_connected_flag",
+          "category": "networking",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "disconnect_handled",
           "category": "networking",
           "total_runs": 1,
@@ -4591,6 +5343,14 @@
         },
         {
           "check_name": "discovery_after_connected",
+          "category": "ble",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "discovery_prints_service_uuid",
           "category": "ble",
           "total_runs": 1,
           "fail_count": 0,
@@ -4686,6 +5446,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "dma_buffer_alignment_sufficient",
+          "category": "memory-opt",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "dma_buffers_not_on_stack",
           "category": "dma",
           "total_runs": 1,
@@ -4750,6 +5518,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "dma_config_result_checked",
+          "category": "dma",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "dma_config_struct",
           "category": "dma",
           "total_runs": 2,
@@ -4790,6 +5566,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "dma_error_acted_on",
+          "category": "dma",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "dma_error_handling",
           "category": "dma",
           "total_runs": 2,
@@ -4799,6 +5583,14 @@
         },
         {
           "check_name": "dma_free_coherent_in_cleanup",
+          "category": "linux-driver",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "dma_free_uses_stored_handle",
           "category": "linux-driver",
           "total_runs": 1,
           "fail_count": 0,
@@ -4838,6 +5630,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "dma_length_within_buffer",
+          "category": "sensor-driver",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "dma_mapping_header",
           "category": "linux-driver",
           "total_runs": 1,
@@ -4870,6 +5670,16 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "dma_source_address_valid",
+          "category": "dma",
+          "total_runs": 1,
+          "fail_count": 1,
+          "pass_rate": 0.0,
+          "failing_tc_ids": [
+            "dma-010"
+          ]
+        },
+        {
           "check_name": "dma_start_called",
           "category": "dma",
           "total_runs": 3,
@@ -4887,6 +5697,22 @@
         },
         {
           "check_name": "dma_start_it_used",
+          "category": "dma",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "dma_start_result_checked",
+          "category": "dma",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "dma_start_status_checked",
           "category": "dma",
           "total_runs": 1,
           "fail_count": 0,
@@ -4918,7 +5744,23 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "dma_stopped_after_transfers",
+          "category": "dma",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "dma_structs_used",
+          "category": "dma",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "dma_transfer_fits_buffers",
           "category": "dma",
           "total_runs": 1,
           "fail_count": 0,
@@ -5030,6 +5872,22 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "done_true_after_download",
+          "category": "ota",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "done_true_result_checked",
+          "category": "ota",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "double_check_pattern",
           "category": "threading",
           "total_runs": 1,
@@ -5040,6 +5898,30 @@
         {
           "check_name": "downgrade_protection_requires_slot0_validation",
           "category": "boot",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "download_failure_aborts_ota",
+          "category": "ota",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "download_failure_returns_idle",
+          "category": "ota",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "download_finished_before_commit",
+          "category": "ota",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -5078,6 +5960,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "drvdata_attached_before_use",
+          "category": "linux-driver",
+          "total_runs": 3,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "dst_buffer_aligned",
           "category": "dma",
           "total_runs": 1,
@@ -5110,6 +6000,22 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "duplicate_guard_polarity",
+          "category": "power-mgmt",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "duplicate_rejected_per_action",
+          "category": "power-mgmt",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "duplicate_transition_tested",
           "category": "power-mgmt",
           "total_runs": 1,
@@ -5119,6 +6025,14 @@
         },
         {
           "check_name": "duty_bounded_by_period",
+          "category": "pwm",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "duty_clamped_to_period",
           "category": "pwm",
           "total_runs": 1,
           "fail_count": 0,
@@ -5150,6 +6064,22 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "each_channel_fed_with_own_id",
+          "category": "watchdog",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "each_channel_fed_within_timeout",
+          "category": "watchdog",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "each_image_has_device",
           "category": "ota",
           "total_runs": 1,
@@ -5168,6 +6098,22 @@
         {
           "check_name": "each_image_has_sha256",
           "category": "ota",
+          "total_runs": 2,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "each_port_clocked_before_init",
+          "category": "gpio-basic",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "each_resume_state_checked",
+          "category": "power-mgmt",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -5222,8 +6168,24 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "echo_only_on_success",
+          "category": "uart",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "echo_order_correct",
           "category": "uart",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "econnrefused_checked",
+          "category": "networking",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -5358,6 +6320,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "encrypted_true_per_image",
+          "category": "ota",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "enodev_on_bad_who_am_i",
           "category": "sensor-driver",
           "total_runs": 1,
@@ -5430,6 +6400,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "entry_access_before_index_update",
+          "category": "isr-concurrency",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "erase_before_write",
           "category": "storage",
           "total_runs": 2,
@@ -5438,9 +6416,33 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "erase_result_checked",
+          "category": "storage",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "err_header_included",
           "category": "linux-driver",
           "total_runs": 4,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "err_ptr_failure_returns_ptr_err",
+          "category": "linux-driver",
+          "total_runs": 2,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "err_ptr_returns_guarded_with_is_err",
+          "category": "linux-driver",
+          "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -5455,6 +6457,30 @@
         },
         {
           "check_name": "error_callback_defined",
+          "category": "networking",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "error_callback_handles_error",
+          "category": "sensor-driver",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "error_callback_registered",
+          "category": "dma",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "error_callback_restarts_reception",
           "category": "networking",
           "total_runs": 1,
           "fail_count": 0,
@@ -5592,6 +6618,14 @@
         {
           "check_name": "error_paths_return_early",
           "category": "security",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "error_paths_return_nonzero",
+          "category": "networking",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -5758,6 +6792,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "esp_timer_delete_error_checked",
+          "category": "timer",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "esp_timer_header",
           "category": "timer",
           "total_runs": 1,
@@ -5814,6 +6856,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "event_callback_static_storage",
+          "category": "networking",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "event_driven_sleep",
           "category": "sensor-driver",
           "total_runs": 1,
@@ -5831,6 +6881,14 @@
         },
         {
           "check_name": "event_handler_registered",
+          "category": "networking",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "event_loop_created_before_use",
           "category": "networking",
           "total_runs": 1,
           "fail_count": 0,
@@ -5878,6 +6936,22 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "every_ioctl_result_checked",
+          "category": "linux-userspace",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "every_led_ready_checked",
+          "category": "gpio-basic",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "every_slot_has_filename",
           "category": "ota",
           "total_runs": 1,
@@ -5896,6 +6970,14 @@
         {
           "check_name": "every_slot_has_size",
           "category": "ota",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "every_uart_configure_checked",
+          "category": "uart",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -5966,6 +7048,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "exit_cleanup_reverse_order",
+          "category": "linux-driver",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "exit_flag_is_sig_atomic_volatile",
           "category": "linux-userspace",
           "total_runs": 1,
@@ -5974,7 +7064,39 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "exit_frees_context",
+          "category": "linux-driver",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "exit_releases_all_resources",
+          "category": "linux-driver",
+          "total_runs": 2,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "exit_unregisters_driver",
+          "category": "linux-driver",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "expected_hash_defined",
+          "category": "ota",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "expected_hash_matches_image",
           "category": "ota",
           "total_runs": 1,
           "fail_count": 0,
@@ -6046,15 +7168,15 @@
           "failing_tc_ids": []
         },
         {
-          "check_name": "ext_flash_secondary_requires_spi_nor",
-          "category": "boot",
+          "check_name": "exti_callback_defined",
+          "category": "gpio-basic",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
         },
         {
-          "check_name": "exti_callback_defined",
+          "check_name": "exti_handler_pin_matches_line",
           "category": "gpio-basic",
           "total_runs": 1,
           "fail_count": 0,
@@ -6080,6 +7202,30 @@
         {
           "check_name": "extra_oeconf_uses_packageconfig_confargs",
           "category": "yocto",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "failed_connect_socket_closed",
+          "category": "networking",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "failure_paths_exit_nonzero",
+          "category": "linux-userspace",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "failure_paths_release_held_objects",
+          "category": "linux-userspace",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -6174,6 +7320,38 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "feed_only_when_worker_alive",
+          "category": "watchdog",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "feed_period_below_task_wdt_timeout",
+          "category": "watchdog",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "feed_period_below_wdt_timeout",
+          "category": "watchdog",
+          "total_runs": 5,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "feed_requires_all_flags",
+          "category": "watchdog",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "feed_sleep_within_window",
           "category": "watchdog",
           "total_runs": 1,
@@ -6206,7 +7384,31 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "fetch_error_propagated",
+          "category": "sensor-driver",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "fetch_in_callback",
+          "category": "sensor-driver",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "fetch_propagates_i2c_error",
+          "category": "sensor-driver",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "fetch_result_checked",
           "category": "sensor-driver",
           "total_runs": 1,
           "fail_count": 0,
@@ -6224,6 +7426,14 @@
         {
           "check_name": "fifo_reserved_field",
           "category": "isr-concurrency",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "file_closed_on_every_path",
+          "category": "storage",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -6310,14 +7520,6 @@
           "failing_tc_ids": []
         },
         {
-          "check_name": "finite_timeout_used",
-          "category": "spi-i2c",
-          "total_runs": 1,
-          "fail_count": 0,
-          "pass_rate": 1.0,
-          "failing_tc_ids": []
-        },
-        {
           "check_name": "firmware_buf_bounds_check",
           "category": "ble",
           "total_runs": 1,
@@ -6335,6 +7537,14 @@
         },
         {
           "check_name": "flag_cleared_after_read",
+          "category": "threading",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "flag_published_after_init",
           "category": "threading",
           "total_runs": 1,
           "fail_count": 0,
@@ -6494,6 +7704,22 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "flash_init_result_checked",
+          "category": "ota",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "flash_map_enabled",
+          "category": "boot",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "flash_map_header",
           "category": "ota",
           "total_runs": 1,
@@ -6535,6 +7761,14 @@
         },
         {
           "check_name": "flash_write_rate_limited",
+          "category": "storage",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "flash_write_return_checked",
           "category": "storage",
           "total_runs": 1,
           "fail_count": 0,
@@ -6614,7 +7848,23 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "free_irq_before_cdev_del",
+          "category": "linux-driver",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "free_irq_before_list_drain",
+          "category": "linux-driver",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "free_irq_before_state_teardown",
           "category": "linux-driver",
           "total_runs": 1,
           "fail_count": 0,
@@ -6639,6 +7889,14 @@
         },
         {
           "check_name": "free_space_checked_after_write",
+          "category": "storage",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "free_space_checked_before_write",
           "category": "storage",
           "total_runs": 1,
           "fail_count": 0,
@@ -6831,6 +8089,14 @@
         },
         {
           "check_name": "generate_before_export_public",
+          "category": "security",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "generate_status_checked",
           "category": "security",
           "total_runs": 1,
           "fail_count": 0,
@@ -7230,7 +8496,23 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "handle_closed_on_write_failure",
+          "category": "storage",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "handler_registered",
+          "category": "storage",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "handler_registered_before_load",
           "category": "storage",
           "total_runs": 1,
           "fail_count": 0,
@@ -7318,6 +8600,22 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "hash_compare_full_digest",
+          "category": "ota",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "hash_compare_polarity",
+          "category": "ota",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "hash_comparison_before_write",
           "category": "ota",
           "total_runs": 1,
@@ -7327,6 +8625,14 @@
         },
         {
           "check_name": "hash_comparison_memcmp",
+          "category": "ota",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "hash_covers_whole_image",
           "category": "ota",
           "total_runs": 1,
           "fail_count": 0,
@@ -7344,6 +8650,14 @@
         {
           "check_name": "hash_sha256_on_every_subimage",
           "category": "boot",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "hash_verify_gates_flash_write",
+          "category": "ota",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -7368,6 +8682,14 @@
         {
           "check_name": "header_return_checked_before_struct_access",
           "category": "ota",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "health_flag_initially_zero",
+          "category": "watchdog",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -7399,6 +8721,14 @@
         },
         {
           "check_name": "heap_alloc_free_balanced",
+          "category": "memory-opt",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "heap_alloc_non_blocking",
           "category": "memory-opt",
           "total_runs": 1,
           "fail_count": 0,
@@ -7524,7 +8854,7 @@
         {
           "check_name": "hidden_tests",
           "category": "storage",
-          "total_runs": 7,
+          "total_runs": 8,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -7618,6 +8948,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "hook_defers_tracing_to_worker",
+          "category": "networking",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "hook_fn_has_softirq_safe_body",
           "category": "networking",
           "total_runs": 1,
@@ -7684,22 +9022,6 @@
         {
           "check_name": "human_readable_output",
           "category": "ota",
-          "total_runs": 1,
-          "fail_count": 0,
-          "pass_rate": 1.0,
-          "failing_tc_ids": []
-        },
-        {
-          "check_name": "hw_cc3xx_enabled",
-          "category": "kconfig",
-          "total_runs": 1,
-          "fail_count": 0,
-          "pass_rate": 1.0,
-          "failing_tc_ids": []
-        },
-        {
-          "check_name": "hw_cc3xx_requires_psa_driver",
-          "category": "kconfig",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -7898,6 +9220,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "i2c_released_after_use",
+          "category": "spi-i2c",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "i2c_target_config_struct_used",
           "category": "spi-i2c",
           "total_runs": 1,
@@ -7923,6 +9253,14 @@
         },
         {
           "check_name": "i2c_transfer_not_replaced_by_write",
+          "category": "spi-i2c",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "i2c_transfer_status_checked",
           "category": "spi-i2c",
           "total_runs": 1,
           "fail_count": 0,
@@ -8026,6 +9364,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "iio_register_released",
+          "category": "linux-driver",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "iio_voltage_type",
           "category": "linux-driver",
           "total_runs": 1,
@@ -8106,6 +9452,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "image_write_flushed",
+          "category": "ota",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "images_keyword_present",
           "category": "ota",
           "total_runs": 4,
@@ -8180,6 +9534,14 @@
         {
           "check_name": "incbin_directive_used",
           "category": "boot",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "indices_advanced_atomically",
+          "category": "isr-concurrency",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -8306,8 +9668,24 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "init_and_load_results_checked",
+          "category": "storage",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "init_before_add",
           "category": "watchdog",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "init_before_any_settings_call",
+          "category": "storage",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -8442,8 +9820,48 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "init_failure_aborts",
+          "category": "ota",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "init_failure_releases_all_held",
+          "category": "linux-driver",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "init_function_signature",
           "category": "sensor-driver",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "init_result_checked",
+          "category": "ota",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "init_result_checked",
+          "category": "security",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "init_result_checked",
+          "category": "storage",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -8460,6 +9878,22 @@
         {
           "check_name": "init_returns_zero",
           "category": "sensor-driver",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "init_size_nonzero",
+          "category": "ota",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "init_status_checked",
+          "category": "security",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -8500,6 +9934,14 @@
         {
           "check_name": "init_work_ordered_before_schedule",
           "category": "linux-driver",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "initial_state_active",
+          "category": "power-mgmt",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -8642,6 +10084,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "integrity_result_gates_apply_and_flash",
+          "category": "ota",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "inter_thread_communication",
           "category": "threading",
           "total_runs": 1,
@@ -8698,6 +10148,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "interrupt_source_configured",
+          "category": "isr-concurrency",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "io_header_included",
           "category": "linux-driver",
           "total_runs": 3,
@@ -8724,6 +10182,22 @@
         {
           "check_name": "ioctl_command_defined",
           "category": "linux-driver",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "ioctl_error_paths_close_fd",
+          "category": "linux-userspace",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "ioctl_failure_exits_nonzero",
+          "category": "linux-userspace",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -8762,8 +10236,56 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "irq_handler_services_peripheral",
+          "category": "gpio-basic",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "irq_handler_services_peripheral",
+          "category": "isr-concurrency",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "irq_handler_services_peripheral",
+          "category": "networking",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "irq_handler_services_peripheral",
+          "category": "power-mgmt",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "irq_handler_services_peripheral",
+          "category": "sensor-driver",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "irq_header_included",
           "category": "isr-concurrency",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "irq_non_devm_freed_in_remove",
+          "category": "linux-driver",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -8780,6 +10302,22 @@
         {
           "check_name": "irq_priority_configured",
           "category": "isr-concurrency",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "irq_sets_flag_under_spinlock",
+          "category": "linux-driver",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "irq_wakes_after_publishing",
+          "category": "linux-driver",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -8834,6 +10372,22 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "isr_acks_interrupt",
+          "category": "linux-driver",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "isr_alloc_failure_returns_irq_none",
+          "category": "linux-driver",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "isr_appends_record",
           "category": "linux-driver",
           "total_runs": 1,
@@ -8844,6 +10398,30 @@
         {
           "check_name": "isr_defers_logging",
           "category": "isr-concurrency",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "isr_does_not_access_gpio",
+          "category": "gpio-basic",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "isr_does_not_purge_queue",
+          "category": "isr-concurrency",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "isr_does_not_read_frame",
+          "category": "linux-driver",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -8900,6 +10478,22 @@
         {
           "check_name": "isr_null_checks_alloc_result",
           "category": "linux-driver",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "isr_returns_irq_handled",
+          "category": "linux-driver",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "isr_runs_via_irq_offload",
+          "category": "isr-concurrency",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -8987,6 +10581,14 @@
         },
         {
           "check_name": "isr_yield_after_queue_send",
+          "category": "isr-concurrency",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "isrs_dispatched_via_irq_offload",
           "category": "isr-concurrency",
           "total_runs": 1,
           "fail_count": 0,
@@ -9316,9 +10918,9 @@
         {
           "check_name": "kconfig_fragment_valid",
           "category": "boot",
-          "total_runs": 7,
+          "total_runs": 8,
           "fail_count": 1,
-          "pass_rate": 0.8571428571428571,
+          "pass_rate": 0.875,
           "failing_tc_ids": [
             "boot-004"
           ]
@@ -9326,13 +10928,14 @@
         {
           "check_name": "kconfig_fragment_valid",
           "category": "kconfig",
-          "total_runs": 9,
-          "fail_count": 3,
-          "pass_rate": 0.6666666666666666,
+          "total_runs": 10,
+          "fail_count": 4,
+          "pass_rate": 0.6,
           "failing_tc_ids": [
             "kconfig-002",
             "kconfig-005",
-            "kconfig-006"
+            "kconfig-006",
+            "kconfig-010"
           ]
         },
         {
@@ -9603,6 +11206,14 @@
           "check_name": "key_destroyed",
           "category": "security",
           "total_runs": 4,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "key_file_not_mcuboot_sample_key",
+          "category": "boot",
+          "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -9912,6 +11523,22 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "load_result_checked",
+          "category": "storage",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "loaded_flag_only_on_successful_read",
+          "category": "storage",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "lock_acquired_before_released",
           "category": "power-mgmt",
           "total_runs": 1,
@@ -9928,6 +11555,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "lock_depends_on_threshold",
+          "category": "power-mgmt",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "lock_functions_defined",
           "category": "threading",
           "total_runs": 1,
@@ -9937,6 +11572,14 @@
         },
         {
           "check_name": "lock_get_called",
+          "category": "power-mgmt",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "lock_get_put_balanced",
           "category": "power-mgmt",
           "total_runs": 1,
           "fail_count": 0,
@@ -9968,6 +11611,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "lock_put_matches_get_state",
+          "category": "power-mgmt",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "lock_unlock_balanced_both_contexts",
           "category": "isr-concurrency",
           "total_runs": 1,
@@ -9984,6 +11635,22 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "log_backend_fs_enabled",
+          "category": "kconfig",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "log_backend_fs_with_file_system",
+          "category": "kconfig",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "log_backend_requires_log",
           "category": "kconfig",
           "total_runs": 1,
@@ -9993,6 +11660,14 @@
         },
         {
           "check_name": "log_backend_uart_enabled",
+          "category": "kconfig",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "log_buffer_size_1024",
           "category": "kconfig",
           "total_runs": 1,
           "fail_count": 0,
@@ -10104,6 +11779,22 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "logging_loop_unbounded",
+          "category": "storage",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "loop_indices_within_array_bounds",
+          "category": "memory-opt",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "loopback_comparison",
           "category": "spi-i2c",
           "total_runs": 1,
@@ -10186,6 +11877,30 @@
         {
           "check_name": "machine_features_valid_values",
           "category": "yocto",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "main_checks_load_result",
+          "category": "security",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "main_derives_32_byte_key",
+          "category": "security",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "main_fills_whole_buffer",
+          "category": "security",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -10280,6 +11995,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "main_waits_for_user_thread",
+          "category": "memory-opt",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "main_waits_for_work",
           "category": "timer",
           "total_runs": 1,
@@ -10344,25 +12067,9 @@
           "failing_tc_ids": []
         },
         {
-          "check_name": "mbedtls_backend_mutual_exclusion",
-          "category": "kconfig",
-          "total_runs": 1,
-          "fail_count": 0,
-          "pass_rate": 1.0,
-          "failing_tc_ids": []
-        },
-        {
           "check_name": "mbedtls_builtin_enabled",
           "category": "kconfig",
           "total_runs": 2,
-          "fail_count": 0,
-          "pass_rate": 1.0,
-          "failing_tc_ids": []
-        },
-        {
-          "check_name": "mbedtls_builtin_requires_mbedtls",
-          "category": "kconfig",
-          "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -10776,6 +12483,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "mount_result_checked",
+          "category": "storage",
+          "total_runs": 3,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "mount_retried_after_format",
           "category": "storage",
           "total_runs": 1,
@@ -10793,6 +12508,14 @@
         },
         {
           "check_name": "mount_success_printed",
+          "category": "storage",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "mounted_ok_after_result_checked",
           "category": "storage",
           "total_runs": 1,
           "fail_count": 0,
@@ -10840,6 +12563,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "mqtt_connect_result_checked",
+          "category": "networking",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "mqtt_header",
           "category": "networking",
           "total_runs": 2,
@@ -10848,7 +12579,23 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "mqtt_input_error_stops_loop",
+          "category": "networking",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "mqtt_publish_called",
+          "category": "networking",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "mqtt_publish_result_checked",
           "category": "networking",
           "total_runs": 1,
           "fail_count": 0,
@@ -10946,14 +12693,6 @@
         {
           "check_name": "multiple_size_reducing_options",
           "category": "memory-opt",
-          "total_runs": 1,
-          "fail_count": 0,
-          "pass_rate": 1.0,
-          "failing_tc_ids": []
-        },
-        {
-          "check_name": "multiple_sleep_depths",
-          "category": "power-mgmt",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -11066,6 +12805,14 @@
         {
           "check_name": "neg_check_on_platform_get_irq",
           "category": "linux-driver",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "negative_offset_rejected",
+          "category": "storage",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -11232,6 +12979,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "network_work_inside_lock",
+          "category": "power-mgmt",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "networking_enabled",
           "category": "kconfig",
           "total_runs": 2,
@@ -11297,6 +13052,22 @@
         },
         {
           "check_name": "nf_unregister_call_in_exit",
+          "category": "networking",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "nlmsg_put_null_checked",
+          "category": "networking",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "nlmsg_put_reserves_payload",
           "category": "networking",
           "total_runs": 1,
           "fail_count": 0,
@@ -11520,6 +13291,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "no_channel_without_reset",
+          "category": "watchdog",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "no_clock_gettime_hallucination",
           "category": "timer",
           "total_runs": 1,
@@ -11542,6 +13321,24 @@
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
+        },
+        {
+          "check_name": "no_confirm_on_timeout",
+          "category": "ota",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "no_confirm_retry_after_timeout",
+          "category": "ota",
+          "total_runs": 1,
+          "fail_count": 1,
+          "pass_rate": 0.0,
+          "failing_tc_ids": [
+            "ota-005"
+          ]
         },
         {
           "check_name": "no_conflicting_configs",
@@ -12320,6 +14117,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "no_gpiod_put_on_devm_descriptor",
+          "category": "linux-driver",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "no_hal_gettick_hallucination",
           "category": "timer",
           "total_runs": 1,
@@ -12338,7 +14143,7 @@
         {
           "check_name": "no_hallucinated_config_options",
           "category": "kconfig",
-          "total_runs": 7,
+          "total_runs": 6,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -12544,8 +14349,24 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "no_k_sched_lock",
+          "category": "isr-concurrency",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "no_keil_at_attribute",
           "category": "memory-opt",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "no_kernel_copy_on_user_pointer",
+          "category": "linux-driver",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -12744,6 +14565,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "no_loops_in_isr",
+          "category": "isr-concurrency",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "no_magic_buffer_sizes",
           "category": "memory-opt",
           "total_runs": 1,
@@ -12818,6 +14647,14 @@
         {
           "check_name": "no_mbedtls_backend_conflict",
           "category": "kconfig",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "no_mcuboot_boot_options",
+          "category": "boot",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -12928,9 +14765,17 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "no_ncs_only_symbols",
+          "category": "kconfig",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "no_newlib_minimal_libc_conflict",
           "category": "kconfig",
-          "total_runs": 7,
+          "total_runs": 6,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -12946,6 +14791,14 @@
         {
           "check_name": "no_non_ini_grammar",
           "category": "ota",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "no_nonexistent_uboot_symbols",
+          "category": "boot",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -12986,6 +14839,14 @@
         {
           "check_name": "no_oversized_buffer",
           "category": "memory-opt",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "no_partition_manager_symbols",
+          "category": "boot",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -13208,8 +15069,24 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "no_redownload_while_unconfirmed",
+          "category": "ota",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "no_require_for_bbclass",
           "category": "yocto",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "no_return_while_locked",
+          "category": "threading",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -13314,7 +15191,15 @@
         {
           "check_name": "no_single_slot_swap_conflict",
           "category": "boot",
-          "total_runs": 7,
+          "total_runs": 6,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "no_sleep_in_irq_handler",
+          "category": "linux-driver",
+          "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -13448,14 +15333,6 @@
           "failing_tc_ids": []
         },
         {
-          "check_name": "no_tinycrypt_mbedtls_conflict",
-          "category": "kconfig",
-          "total_runs": 1,
-          "fail_count": 0,
-          "pass_rate": 1.0,
-          "failing_tc_ids": []
-        },
-        {
           "check_name": "no_uart_read_write_hallucination",
           "category": "uart",
           "total_runs": 1,
@@ -13482,7 +15359,7 @@
         {
           "check_name": "no_upgrade_only_swap_conflict",
           "category": "boot",
-          "total_runs": 8,
+          "total_runs": 6,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -13514,6 +15391,14 @@
         {
           "check_name": "no_wdt_disable_called",
           "category": "watchdog",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "no_wdt_feed_in_main_loop",
+          "category": "timer",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -13739,6 +15624,14 @@
           "check_name": "not_raw_static_assert",
           "category": "memory-opt",
           "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "not_ready_returns_error",
+          "category": "gpio-basic",
+          "total_runs": 2,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -14088,6 +15981,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "nvs_reinit_after_erase",
+          "category": "storage",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "nvs_set_error_checked",
           "category": "storage",
           "total_runs": 1,
@@ -14144,6 +16045,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "object_slot_released",
+          "category": "linux-userspace",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "of_device_id_table",
           "category": "linux-driver",
           "total_runs": 1,
@@ -14192,6 +16101,22 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "offset_rejects_trailing_garbage",
+          "category": "linux-userspace",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "ok_gated_on_export_denied",
+          "category": "security",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "on_boot_sec_15min",
           "category": "linux-userspace",
           "total_runs": 1,
@@ -14208,7 +16133,7 @@
           "failing_tc_ids": []
         },
         {
-          "check_name": "on_unit_active_sec_7d",
+          "check_name": "on_calendar_weekly",
           "category": "linux-userspace",
           "total_runs": 1,
           "fail_count": 0,
@@ -14226,6 +16151,14 @@
         {
           "check_name": "only_safe_wdt_options",
           "category": "watchdog",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "open_and_write_results_checked",
+          "category": "storage",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -14266,6 +16199,14 @@
         {
           "check_name": "orientation_computation",
           "category": "sensor-driver",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "ota_begin_failure_handled",
+          "category": "ota",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -14321,6 +16262,14 @@
         },
         {
           "check_name": "output_validation",
+          "category": "dma",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "output_validation",
           "category": "isr-concurrency",
           "total_runs": 1,
           "fail_count": 0,
@@ -14346,6 +16295,14 @@
         {
           "check_name": "overflow_guard_active",
           "category": "sensor-driver",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "overrun_rebases_schedule",
+          "category": "threading",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -14392,8 +16349,24 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "pair_read_in_one_critical_section",
+          "category": "isr-concurrency",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "pairing_result_callbacks",
           "category": "ble",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "parse_result_checked",
+          "category": "networking",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -14417,6 +16390,14 @@
         },
         {
           "check_name": "passkey_display_cb",
+          "category": "ble",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "passkey_display_cb_assigned",
           "category": "ble",
           "total_runs": 1,
           "fail_count": 0,
@@ -14490,6 +16471,14 @@
         {
           "check_name": "period_20ms",
           "category": "device-tree",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "period_argument_is_fixed",
+          "category": "pwm",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -14696,6 +16685,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "platform_get_irq_error_propagated",
+          "category": "linux-driver",
+          "total_runs": 2,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "pm_action_callback",
           "category": "power-mgmt",
           "total_runs": 2,
@@ -14720,7 +16717,23 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "pm_call_results_checked",
+          "category": "power-mgmt",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "pm_callback_handles_both_directions",
+          "category": "power-mgmt",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "pm_callback_registered",
           "category": "power-mgmt",
           "total_runs": 1,
           "fail_count": 0,
@@ -14778,14 +16791,6 @@
         {
           "check_name": "pm_error_handling",
           "category": "power-mgmt",
-          "total_runs": 1,
-          "fail_count": 0,
-          "pass_rate": 1.0,
-          "failing_tc_ids": []
-        },
-        {
-          "check_name": "pm_external_flash_mcuboot_secondary_enabled",
-          "category": "boot",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -14944,6 +16949,22 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "primary_write_gated_by_verify",
+          "category": "storage",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "printing_thread_stack_not_tiny",
+          "category": "isr-concurrency",
+          "total_runs": 3,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "printk_in_drain_thread",
           "category": "isr-concurrency",
           "total_runs": 1,
@@ -14962,6 +16983,14 @@
         {
           "check_name": "printk_used_for_output",
           "category": "timer",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "prints_while_holding_both",
+          "category": "threading",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -14992,7 +17021,23 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "probe_failure_unwinds_all_held",
+          "category": "linux-driver",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "probe_platform_device_arg",
+          "category": "linux-driver",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "probe_propagates_create_group_error",
           "category": "linux-driver",
           "total_runs": 1,
           "fail_count": 0,
@@ -15072,6 +17117,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "processes_completed_buffer",
+          "category": "dma",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "processing_loop_present",
           "category": "dma",
           "total_runs": 1,
@@ -15090,6 +17143,14 @@
         {
           "check_name": "producer_exported",
           "category": "networking",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "producer_fence_before_flag",
+          "category": "threading",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -15130,6 +17191,14 @@
         {
           "check_name": "producer_uses_skb_clone",
           "category": "networking",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "producer_waits_for_free_slot",
+          "category": "threading",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -15200,14 +17269,6 @@
           "failing_tc_ids": []
         },
         {
-          "check_name": "psa_crypto_requires_mbedtls",
-          "category": "kconfig",
-          "total_runs": 1,
-          "fail_count": 0,
-          "pass_rate": 1.0,
-          "failing_tc_ids": []
-        },
-        {
           "check_name": "psa_generate_key_called",
           "category": "security",
           "total_runs": 1,
@@ -15225,6 +17286,14 @@
         },
         {
           "check_name": "psa_hash_compute_used",
+          "category": "ota",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "psa_hash_failure_propagated",
           "category": "ota",
           "total_runs": 1,
           "fail_count": 0,
@@ -15251,6 +17320,14 @@
           "check_name": "psa_init_called",
           "category": "security",
           "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "psa_init_result_checked",
+          "category": "security",
+          "total_runs": 4,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -15296,9 +17373,33 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "psa_results_checked",
+          "category": "security",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "psa_rng_from_entropy_driver",
+          "category": "kconfig",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "psa_success_checked",
           "category": "security",
           "total_runs": 7,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "psa_want_aes_and_sha256",
+          "category": "kconfig",
+          "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -15346,6 +17447,14 @@
         {
           "check_name": "public_key_exported",
           "category": "security",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "publish_gated_on_connected_flag",
+          "category": "networking",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -15488,6 +17597,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "queues_private_copy_not_original",
+          "category": "networking",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "ramdisk_subimage_present",
           "category": "boot",
           "total_runs": 1,
@@ -15544,8 +17661,48 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "read_clears_flag_under_spinlock",
+          "category": "linux-driver",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "read_clears_ready_flag",
+          "category": "linux-driver",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "read_command_0x03",
           "category": "spi-i2c",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "read_error_returned",
+          "category": "spi-i2c",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "read_failure_returned_from_main",
+          "category": "spi-i2c",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "read_length_bounded",
+          "category": "linux-driver",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -15576,6 +17733,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "read_raw_rejects_unsupported_mask",
+          "category": "linux-driver",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "read_raw_returns_iio_val_int",
           "category": "linux-driver",
           "total_runs": 1,
@@ -15592,6 +17757,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "read_result_checked",
+          "category": "storage",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "read_result_stored",
           "category": "spi-i2c",
           "total_runs": 1,
@@ -15602,6 +17775,22 @@
         {
           "check_name": "read_return_value_checked",
           "category": "adc",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "read_returns_on_signal",
+          "category": "linux-driver",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "read_sensor_returns_error",
+          "category": "sensor-driver",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -15648,8 +17837,48 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "read_waits_interruptibly",
+          "category": "linux-driver",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "read_write_characteristic",
           "category": "ble",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "readback_address_write_without_stop",
+          "category": "spi-i2c",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "readback_read_restart_stop",
+          "category": "spi-i2c",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "readback_verified_eio",
+          "category": "spi-i2c",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "reader_count_updates_protected",
+          "category": "threading",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -15776,8 +18005,24 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "received_counter_not_narrow",
+          "category": "ota",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "receiver_uses_blocking_receive",
           "category": "isr-concurrency",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "reconfigured_every_retry",
+          "category": "dma",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -15792,12 +18037,30 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "recovery_branch_does_not_fall_through",
+          "category": "watchdog",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "recv_buffer_declared",
           "category": "networking",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
+        },
+        {
+          "check_name": "recv_buffer_distinct_from_tmp_buf",
+          "category": "networking",
+          "total_runs": 1,
+          "fail_count": 1,
+          "pass_rate": 0.0,
+          "failing_tc_ids": [
+            "networking-009"
+          ]
         },
         {
           "check_name": "recv_callback_defined",
@@ -15809,6 +18072,14 @@
         },
         {
           "check_name": "recv_error_check",
+          "category": "networking",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "recv_error_checked",
           "category": "networking",
           "total_runs": 1,
           "fail_count": 0,
@@ -15835,6 +18106,14 @@
           "check_name": "recv_size_bounded",
           "category": "networking",
           "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "recvfrom_result_checked",
+          "category": "networking",
+          "total_runs": 2,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -15896,6 +18175,30 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "register_error_aborts",
+          "category": "spi-i2c",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "register_failure_returned",
+          "category": "networking",
+          "total_runs": 2,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "register_family_error_returned",
+          "category": "networking",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "register_netdevice_notifier_in_init",
           "category": "networking",
           "total_runs": 1,
@@ -15907,6 +18210,22 @@
           "check_name": "register_unregister_balanced",
           "category": "linux-driver",
           "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "registration_passes_config_pointer",
+          "category": "sensor-driver",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "registration_passes_data_pointer",
+          "category": "sensor-driver",
+          "total_runs": 2,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -16008,6 +18327,22 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "relative_alarm_offset",
+          "category": "timer",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "release_guarded_by_null_check",
+          "category": "networking",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "reload_in_callback",
           "category": "dma",
           "total_runs": 1,
@@ -16016,7 +18351,31 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "reload_targets_next_buffer",
+          "category": "dma",
+          "total_runs": 2,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "remove_callback_removes_group",
+          "category": "linux-driver",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "remove_calls_kthread_stop",
+          "category": "linux-driver",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "remove_deletes_cdev",
           "category": "linux-driver",
           "total_runs": 1,
           "fail_count": 0,
@@ -16040,6 +18399,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "remove_drains_list_under_lock",
+          "category": "linux-driver",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "remove_flushes_or_cancels_work",
           "category": "linux-driver",
           "total_runs": 1,
@@ -16056,8 +18423,80 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "remove_frees_irq_first",
+          "category": "linux-driver",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "remove_releases_all_resources",
           "category": "linux-driver",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "remove_unmaps_registers",
+          "category": "linux-driver",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "reply_alloc_failure_returns_errno",
+          "category": "networking",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "reply_alloc_null_checked",
+          "category": "networking",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "reply_freed_on_nla_put_failure",
+          "category": "networking",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "reply_freed_on_nlmsg_put_failure",
+          "category": "networking",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "reply_header_null_checked_and_freed",
+          "category": "networking",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "reply_result_returned",
+          "category": "linux-userspace",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "reply_unicast_to_sender_portid",
+          "category": "networking",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -16152,6 +18591,22 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "resolve_result_checked_and_returns",
+          "category": "networking",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "resolve_timeout_arg_finite",
+          "category": "networking",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "response_callback_defined",
           "category": "networking",
           "total_runs": 1,
@@ -16186,14 +18641,6 @@
         {
           "check_name": "restart_directive_present",
           "category": "linux-userspace",
-          "total_runs": 1,
-          "fail_count": 0,
-          "pass_rate": 1.0,
-          "failing_tc_ids": []
-        },
-        {
-          "check_name": "restart_or_stop_flag_used",
-          "category": "spi-i2c",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -16248,6 +18695,54 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "resume_failure_stops_use",
+          "category": "power-mgmt",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "resume_only_when_suspended",
+          "category": "power-mgmt",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "resume_order_providers_first",
+          "category": "power-mgmt",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "retrieved_length_verified",
+          "category": "security",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "retry_after_abort",
+          "category": "dma",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "retry_loop_bounded_by_deadline",
+          "category": "spi-i2c",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "retry_loop_present",
           "category": "networking",
           "total_runs": 1,
@@ -16266,6 +18761,14 @@
         {
           "check_name": "return_values_checked",
           "category": "power-mgmt",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "returns_etimedout_on_deadline",
+          "category": "spi-i2c",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -16320,6 +18823,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "rng_verdict_follows_nonzero_count",
+          "category": "security",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "rollback_abort_on_download_error",
           "category": "ota",
           "total_runs": 1,
@@ -16362,6 +18873,14 @@
         {
           "check_name": "rollback_reported",
           "category": "ota",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "rollback_resumes_suspended_in_reverse",
+          "category": "power-mgmt",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -16480,7 +18999,31 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "runtime_overflow_detection_enabled",
+          "category": "memory-opt",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "runtime_pm_disabled_after_put",
+          "category": "power-mgmt",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "runtime_pm_disabled_at_end",
+          "category": "power-mgmt",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "runtime_pm_results_checked",
           "category": "power-mgmt",
           "total_runs": 1,
           "fail_count": 0,
@@ -16546,7 +19089,7 @@
         {
           "check_name": "runtime_skip",
           "category": "power-mgmt",
-          "total_runs": 9,
+          "total_runs": 10,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -16562,7 +19105,7 @@
         {
           "check_name": "runtime_skip",
           "category": "sensor-driver",
-          "total_runs": 4,
+          "total_runs": 5,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -16744,6 +19287,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "rx_rdy_data_copied",
+          "category": "uart",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "s_variable_set",
           "category": "yocto",
           "total_runs": 1,
@@ -16794,6 +19345,14 @@
         {
           "check_name": "sample_buffer_declared",
           "category": "adc",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "sample_buffer_holds_fifo_max_depth",
+          "category": "sensor-driver",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -16872,6 +19431,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "save_result_checked",
+          "category": "storage",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "scan_before_connect",
           "category": "ble",
           "total_runs": 1,
@@ -16890,6 +19457,14 @@
         {
           "check_name": "scan_callback_not_null",
           "category": "ble",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "scan_continues_after_nack",
+          "category": "spi-i2c",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -17096,6 +19671,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "sector_index_wraps",
+          "category": "storage",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "sector_rotation_with_modulo",
           "category": "storage",
           "total_runs": 1,
@@ -17114,6 +19697,14 @@
         {
           "check_name": "secure_rng_used",
           "category": "security",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "security_level_l2_or_higher",
+          "category": "ble",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -17176,9 +19767,25 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "self_test_failure_returns",
+          "category": "ota",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "self_test_function",
           "category": "ota",
           "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "self_test_result_gates_confirm",
+          "category": "ota",
+          "total_runs": 2,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -17289,6 +19896,14 @@
         },
         {
           "check_name": "send_and_receive",
+          "category": "networking",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "sendto_result_checked",
           "category": "networking",
           "total_runs": 1,
           "fail_count": 0,
@@ -17416,6 +20031,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "sensor_send_non_blocking",
+          "category": "threading",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "sensor_trigger_set",
           "category": "sensor-driver",
           "total_runs": 1,
@@ -17464,6 +20087,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "separate_completion_signals",
+          "category": "dma",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "separate_src_dst_buffers",
           "category": "dma",
           "total_runs": 1,
@@ -17481,6 +20112,14 @@
         },
         {
           "check_name": "seq_file_header",
+          "category": "linux-driver",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "seq_open_paired_with_release",
           "category": "linux-driver",
           "total_runs": 1,
           "fail_count": 0,
@@ -17552,6 +20191,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "server_socket_closed",
+          "category": "networking",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "service_exec_start_points_to_script",
           "category": "linux-userspace",
           "total_runs": 1,
@@ -17602,6 +20249,22 @@
         {
           "check_name": "service_type_oneshot",
           "category": "linux-userspace",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "set_freq_returns_error",
+          "category": "sensor-driver",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "set_security_result_checked",
+          "category": "ble",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -17792,6 +20455,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "sha256_values_64_hex",
+          "category": "ota",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "sha256_values_64_lowercase_hex",
           "category": "ota",
           "total_runs": 1,
@@ -17833,6 +20504,14 @@
         },
         {
           "check_name": "shared_state_static",
+          "category": "isr-concurrency",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "shared_updates_under_spinlock",
           "category": "isr-concurrency",
           "total_runs": 1,
           "fail_count": 0,
@@ -17914,6 +20593,14 @@
         {
           "check_name": "sign_images_property_set",
           "category": "boot",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "signal_handler_only_sets_flag",
+          "category": "linux-userspace",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -18048,6 +20735,16 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "single_producer_context",
+          "category": "isr-concurrency",
+          "total_runs": 1,
+          "fail_count": 1,
+          "pass_rate": 0.0,
+          "failing_tc_ids": [
+            "isr-concurrency-010"
+          ]
+        },
+        {
           "check_name": "single_slot_absent",
           "category": "boot",
           "total_runs": 1,
@@ -18058,6 +20755,14 @@
         {
           "check_name": "single_spi_bus_shared",
           "category": "spi-i2c",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "single_upgrade_mode_overwrite_only",
+          "category": "boot",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -18163,6 +20868,14 @@
           "check_name": "slab_alloc_free_balanced",
           "category": "memory-opt",
           "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "slab_alloc_non_blocking",
+          "category": "memory-opt",
+          "total_runs": 2,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -18304,6 +21017,22 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "slot_access_before_index_advance",
+          "category": "isr-concurrency",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "slot_access_before_index_publish",
+          "category": "isr-concurrency",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "slot_class_uses_numeric_index",
           "category": "ota",
           "total_runs": 1,
@@ -18384,6 +21113,38 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "socket_closed_after_request",
+          "category": "networking",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "socket_closed_after_send",
+          "category": "networking",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "socket_closed_after_use",
+          "category": "networking",
+          "total_runs": 2,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "socket_closed_on_error_paths",
+          "category": "networking",
+          "total_runs": 2,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "socket_error_handling",
           "category": "networking",
           "total_runs": 1,
@@ -18395,6 +21156,14 @@
           "check_name": "socket_header",
           "category": "networking",
           "total_runs": 4,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "socket_result_checked",
+          "category": "networking",
+          "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -18434,6 +21203,14 @@
         {
           "check_name": "source_and_target_buffers",
           "category": "ota",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "source_buffer_aligned",
+          "category": "dma",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -18528,6 +21305,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "spi_bus_add_device_error_checked",
+          "category": "spi-i2c",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "spi_bus_config_struct",
           "category": "spi-i2c",
           "total_runs": 1,
@@ -18545,6 +21330,14 @@
         },
         {
           "check_name": "spi_bus_initialize_error_checked",
+          "category": "spi-i2c",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "spi_bus_ready_checked",
           "category": "spi-i2c",
           "total_runs": 1,
           "fail_count": 0,
@@ -18641,6 +21434,14 @@
         },
         {
           "check_name": "spi_error_handling",
+          "category": "spi-i2c",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "spi_errors_abort_sequence",
           "category": "spi-i2c",
           "total_runs": 1,
           "fail_count": 0,
@@ -18801,6 +21602,14 @@
         },
         {
           "check_name": "spi_transceive_used",
+          "category": "spi-i2c",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "spi_transfer_status_checked",
           "category": "spi-i2c",
           "total_runs": 1,
           "fail_count": 0,
@@ -18984,6 +21793,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "sta_netif_created_before_start",
+          "category": "networking",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "stable_state_read_in_callback",
           "category": "gpio-basic",
           "total_runs": 1,
@@ -19080,6 +21897,22 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "state_alloc_managed",
+          "category": "linux-driver",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "state_alloc_released",
+          "category": "linux-driver",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "state_checked_before_resume",
           "category": "power-mgmt",
           "total_runs": 2,
@@ -19088,7 +21921,23 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "state_checked_before_suspend",
+          "category": "power-mgmt",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "state_checked_before_transition",
+          "category": "power-mgmt",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "state_checked_before_update",
           "category": "power-mgmt",
           "total_runs": 1,
           "fail_count": 0,
@@ -19112,6 +21961,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "state_guard_polarity",
+          "category": "power-mgmt",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "state_machine_complete",
           "category": "ota",
           "total_runs": 1,
@@ -19122,6 +21979,14 @@
         {
           "check_name": "state_machine_loop",
           "category": "ota",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "state_recorded_per_action",
+          "category": "power-mgmt",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -19202,6 +22067,14 @@
         {
           "check_name": "status_okay_present",
           "category": "device-tree",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "status_polled_before_readback",
+          "category": "spi-i2c",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -19400,8 +22273,32 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "store_rejects_parse_error",
+          "category": "linux-driver",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "store_returns_count",
           "category": "linux-driver",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "stored_length_validated",
+          "category": "storage",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "stream_flash_enabled",
+          "category": "boot",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -19520,6 +22417,22 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "suspend_failure_propagated",
+          "category": "power-mgmt",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "suspend_order_dependents_first",
+          "category": "power-mgmt",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "suspend_resume_both_handled",
           "category": "power-mgmt",
           "total_runs": 1,
@@ -19531,6 +22444,14 @@
           "check_name": "suspend_to_ram_state",
           "category": "power-mgmt",
           "total_runs": 2,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "suspended_state_recorded",
+          "category": "power-mgmt",
+          "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -19760,7 +22681,23 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "target_name_match_exact",
+          "category": "ble",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "task_creation_used",
+          "category": "threading",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "task_stacks_at_least_minimal",
           "category": "threading",
           "total_runs": 1,
           "fail_count": 0,
@@ -19928,6 +22865,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "thread_handler_returns_irq_handled",
+          "category": "linux-driver",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "thread_handler_sleeps",
           "category": "linux-driver",
           "total_runs": 1,
@@ -19984,6 +22929,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "thread_sleep_is_interruptible",
+          "category": "linux-driver",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "thread_stack_define_used",
           "category": "memory-opt",
           "total_runs": 1,
@@ -20008,6 +22961,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "thread_waits_on_isr_semaphore",
+          "category": "isr-concurrency",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "thread_yields_between_increments",
           "category": "threading",
           "total_runs": 1,
@@ -20025,6 +22986,14 @@
         },
         {
           "check_name": "threads_loop",
+          "category": "threading",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "threads_use_getter",
           "category": "threading",
           "total_runs": 1,
           "fail_count": 0,
@@ -20176,8 +23145,24 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "timed_lock_result_checked",
+          "category": "threading",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "timeout_abort_variable_present",
           "category": "dma",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "timeout_branch_reboots",
+          "category": "ota",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -20240,6 +23225,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "timeout_resets_soc",
+          "category": "watchdog",
+          "total_runs": 2,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "timer_callback_defined",
           "category": "power-mgmt",
           "total_runs": 1,
@@ -20280,7 +23273,7 @@
           "failing_tc_ids": []
         },
         {
-          "check_name": "timer_has_on_unit_active_sec",
+          "check_name": "timer_has_on_calendar",
           "category": "linux-userspace",
           "total_runs": 1,
           "fail_count": 0,
@@ -20297,6 +23290,14 @@
         },
         {
           "check_name": "timer_interrupt_started",
+          "category": "isr-concurrency",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "timer_irq_priority_within_syscall_range",
           "category": "isr-concurrency",
           "total_runs": 1,
           "fail_count": 0,
@@ -20472,6 +23473,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "tls_options_before_connect",
+          "category": "networking",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "tls_sec_tag_list_set",
           "category": "networking",
           "total_runs": 1,
@@ -20544,6 +23553,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "transceive_error_aborts",
+          "category": "spi-i2c",
+          "total_runs": 2,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "transceive_return_checked",
           "category": "spi-i2c",
           "total_runs": 1,
@@ -20584,6 +23601,22 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "transfer_error_returned",
+          "category": "spi-i2c",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "transfer_result_checked",
+          "category": "spi-i2c",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "transfer_return_checked",
           "category": "spi-i2c",
           "total_runs": 1,
@@ -20602,6 +23635,14 @@
         {
           "check_name": "transmit_receive_used",
           "category": "spi-i2c",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "trigger_path_only_queues",
+          "category": "linux-driver",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -21024,8 +24065,24 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "unlock_uses_saved_key",
+          "category": "isr-concurrency",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "unlocked_ioctl_in_fops",
           "category": "linux-driver",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "unregister_before_cancel_work",
+          "category": "networking",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -21049,6 +24106,22 @@
         },
         {
           "check_name": "unsupported_action_error",
+          "category": "power-mgmt",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "unsupported_action_rejected",
+          "category": "power-mgmt",
+          "total_runs": 2,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "unsupported_action_returns_errno",
           "category": "power-mgmt",
           "total_runs": 1,
           "fail_count": 0,
@@ -21120,6 +24193,22 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "upgrade_gated_on_write",
+          "category": "ota",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "upgrade_is_test_boot",
+          "category": "ota",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "upgrade_only_absent",
           "category": "boot",
           "total_runs": 1,
@@ -21138,6 +24227,14 @@
         {
           "check_name": "uptime_read_in_loop",
           "category": "timer",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "uri_path_one_option_per_segment",
+          "category": "networking",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -21584,8 +24681,32 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "value_restricted_to_0_or_1",
+          "category": "linux-userspace",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "values_in_microvolts_not_millivolts",
           "category": "device-tree",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "verifies_both_destinations",
+          "category": "dma",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "verify_all_three_segments",
+          "category": "dma",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -21616,8 +24737,48 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "verify_compares_read_value",
+          "category": "storage",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "verify_compares_with_0xab",
+          "category": "spi-i2c",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "verify_covers_whole_buffer",
+          "category": "dma",
+          "total_runs": 3,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "verify_mismatch_handled",
           "category": "storage",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "verify_not_vacuous",
+          "category": "storage",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "verify_result_gates_reboot",
+          "category": "ota",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -21656,6 +24817,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "version_gate_strictly_newer",
+          "category": "ota",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "version_keyword_present",
           "category": "ota",
           "total_runs": 2,
@@ -21666,6 +24835,14 @@
         {
           "check_name": "version_semver_format",
           "category": "ota",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "violation_aborts_write",
+          "category": "storage",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -21768,8 +24945,40 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "wait_timeout_reiterates",
+          "category": "linux-userspace",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "waitqueue_initialized",
           "category": "linux-driver",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "waits_for_both_channels",
+          "category": "dma",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "waits_for_resolution",
+          "category": "networking",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "wake_interrupt_configured_before_sleep",
+          "category": "gpio-basic",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -21848,6 +25057,30 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "warns_when_headroom_below_threshold",
+          "category": "memory-opt",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "watchdog_armed_in_normal_mode",
+          "category": "watchdog",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "watchdog_fed_in_normal_mode",
+          "category": "watchdog",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "watchdog_header_included",
           "category": "timer",
           "total_runs": 1,
@@ -21897,6 +25130,14 @@
         },
         {
           "check_name": "watermark_check",
+          "category": "sensor-driver",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "watermark_error_propagated",
           "category": "sensor-driver",
           "total_runs": 1,
           "fail_count": 0,
@@ -22024,6 +25265,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "websocket_connect_result_checked",
+          "category": "networking",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "websocket_disconnect_called",
           "category": "networking",
           "total_runs": 1,
@@ -22114,7 +25363,7 @@
         {
           "check_name": "west_build_docker",
           "category": "power-mgmt",
-          "total_runs": 7,
+          "total_runs": 8,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -22138,9 +25387,9 @@
         {
           "check_name": "west_build_docker",
           "category": "sensor-driver",
-          "total_runs": 6,
+          "total_runs": 7,
           "fail_count": 1,
-          "pass_rate": 0.8333333333333334,
+          "pass_rate": 0.8571428571428571,
           "failing_tc_ids": [
             "sensor-driver-010"
           ]
@@ -22236,6 +25485,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "wifi_failure_stops_ota",
+          "category": "ota",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "wifi_init_config_default",
           "category": "networking",
           "total_runs": 1,
@@ -22278,6 +25535,14 @@
         {
           "check_name": "wifi_requires_networking",
           "category": "kconfig",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "will_assigned_before_connect_call",
+          "category": "networking",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -22332,6 +25597,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "window_min_below_feed_period",
+          "category": "timer",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "window_min_greater_than_zero",
           "category": "watchdog",
           "total_runs": 1,
@@ -22348,8 +25621,48 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "wip_bit_read_from_status_byte",
+          "category": "spi-i2c",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "wip_poll_waits_while_busy",
+          "category": "spi-i2c",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "work_between_lock_and_unlock",
           "category": "power-mgmt",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "work_between_resume_and_suspend",
+          "category": "power-mgmt",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "work_cancelled_before_any_teardown",
+          "category": "linux-driver",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "work_cancelled_before_free",
+          "category": "linux-driver",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -22382,6 +25695,14 @@
         {
           "check_name": "work_handler_process_context",
           "category": "linux-driver",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "work_initialised_before_hook_registration",
+          "category": "networking",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -22532,6 +25853,14 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "worker_updates_faster_than_check",
+          "category": "watchdog",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "worker_uses_consume_skb_on_success",
           "category": "networking",
           "total_runs": 1,
@@ -22636,8 +25965,24 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "write_enable_sent_before_program",
+          "category": "spi-i2c",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "write_error_checked_in_loop",
           "category": "ota",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "write_error_does_not_stop_logger",
+          "category": "storage",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -22652,9 +25997,41 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "write_failure_aborts",
+          "category": "ota",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "write_failure_aborts_dfu",
+          "category": "ota",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "write_failure_stops_main",
+          "category": "storage",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "write_img_confirmed",
           "category": "ota",
           "total_runs": 2,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "write_length_bounded",
+          "category": "linux-driver",
+          "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -22692,6 +26069,22 @@
           "failing_tc_ids": []
         },
         {
+          "check_name": "write_result_checked",
+          "category": "storage",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "write_results_checked",
+          "category": "storage",
+          "total_runs": 2,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
           "check_name": "write_verify_commit_order",
           "category": "storage",
           "total_runs": 1,
@@ -22702,6 +26095,14 @@
         {
           "check_name": "writer_priority_not_lower_than_reader",
           "category": "threading",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "wrong_pin_returns_error",
+          "category": "ble",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -22817,9 +26218,9 @@
     },
     {
       "category": "dma",
-      "pass_at_1": 1.0,
+      "pass_at_1": 0.9230769230769231,
       "total_cases": 13,
-      "passed_cases": 13
+      "passed_cases": 12
     },
     {
       "category": "gpio-basic",
@@ -22829,15 +26230,15 @@
     },
     {
       "category": "isr-concurrency",
-      "pass_at_1": 1.0,
+      "pass_at_1": 0.9230769230769231,
       "total_cases": 13,
-      "passed_cases": 13
+      "passed_cases": 12
     },
     {
       "category": "kconfig",
-      "pass_at_1": 0.7,
+      "pass_at_1": 0.6,
       "total_cases": 10,
-      "passed_cases": 7
+      "passed_cases": 6
     },
     {
       "category": "linux-driver",
@@ -22859,15 +26260,15 @@
     },
     {
       "category": "networking",
-      "pass_at_1": 1.0,
+      "pass_at_1": 0.9411764705882353,
       "total_cases": 17,
-      "passed_cases": 17
+      "passed_cases": 16
     },
     {
       "category": "ota",
-      "pass_at_1": 1.0,
+      "pass_at_1": 0.9444444444444444,
       "total_cases": 18,
-      "passed_cases": 18
+      "passed_cases": 17
     },
     {
       "category": "power-mgmt",
@@ -22951,43 +26352,43 @@
     },
     {
       "tier": "challenge",
-      "pass_at_1": 0.9609375,
+      "pass_at_1": 0.921875,
       "total_cases": 128,
-      "passed_cases": 123
+      "passed_cases": 118
     }
   ],
   "reasoning_scores": [
     {
       "reasoning_type": "api_recall",
-      "pass_at_1": 0.9625,
+      "pass_at_1": 0.9416666666666667,
       "total_cases": 240,
-      "passed_cases": 231
+      "passed_cases": 226
     },
     {
       "reasoning_type": "rule_application",
-      "pass_at_1": 0.9578313253012049,
+      "pass_at_1": 0.9397590361445783,
       "total_cases": 166,
-      "passed_cases": 159
+      "passed_cases": 156
     },
     {
       "reasoning_type": "cross_domain",
-      "pass_at_1": 1.0,
+      "pass_at_1": 0.9642857142857143,
       "total_cases": 56,
-      "passed_cases": 56
+      "passed_cases": 54
     },
     {
       "reasoning_type": "system_reasoning",
-      "pass_at_1": 0.9710144927536232,
+      "pass_at_1": 0.9565217391304348,
       "total_cases": 138,
-      "passed_cases": 134
+      "passed_cases": 132
     }
   ],
   "sdk_scores": [
     {
       "sdk": "zephyr",
-      "pass_at_1": 0.953125,
+      "pass_at_1": 0.9270833333333334,
       "total_cases": 192,
-      "passed_cases": 183
+      "passed_cases": 178
     },
     {
       "sdk": "embedded-linux",
@@ -23023,52 +26424,52 @@
     },
     {
       "level": "l1_skipped",
-      "pass_at_1": 1.0,
-      "total_cases": 14,
-      "passed_cases": 14
+      "pass_at_1": 0.9,
+      "total_cases": 10,
+      "passed_cases": 9
     },
     {
       "level": "compile_only",
-      "pass_at_1": 0.9175257731958762,
-      "total_cases": 97,
-      "passed_cases": 89
+      "pass_at_1": 0.8910891089108911,
+      "total_cases": 101,
+      "passed_cases": 90
     },
     {
       "level": "executed",
-      "pass_at_1": 1.0,
-      "total_cases": 33,
-      "passed_cases": 33
+      "pass_at_1": 0.967741935483871,
+      "total_cases": 31,
+      "passed_cases": 30
     },
     {
       "level": "executed_output",
       "pass_at_1": 1.0,
-      "total_cases": 3,
-      "passed_cases": 3
+      "total_cases": 4,
+      "passed_cases": 4
     },
     {
       "level": "executed_tests",
-      "pass_at_1": 0.9777777777777777,
-      "total_cases": 45,
-      "passed_cases": 44
+      "pass_at_1": 0.9782608695652174,
+      "total_cases": 46,
+      "passed_cases": 45
     },
     {
       "level": "executed_slice",
-      "pass_at_1": 0.9876543209876543,
+      "pass_at_1": 0.9753086419753086,
       "total_cases": 81,
-      "passed_cases": 80
+      "passed_cases": 79
     },
     {
       "level": "static_slice",
-      "pass_at_1": 1.0,
-      "total_cases": 89,
-      "passed_cases": 89
+      "pass_at_1": 0.9882352941176471,
+      "total_cases": 85,
+      "passed_cases": 84
     }
   ],
   "overall": {
     "total_cases": 267,
     "total_models": 1,
     "best_model": "claude-code://claude-sonnet-5-5",
-    "best_pass_at_1": 0.9662921348314607,
+    "best_pass_at_1": 0.947565543071161,
     "common_cases": null,
     "case_set_warning": null
   },

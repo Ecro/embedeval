@@ -1,23 +1,23 @@
 # EmbedEval Test Results
 
-*Last updated: 2026-12-07 16:46 UTC*
+*Last updated: 2026-12-09 15:40 UTC*
 
 ## Summary
 
-> **917 case(s) need retesting** — run `/test <model> --retest-only`
+> **968 case(s) need retesting** — run `/test <model> --retest-only`
 
 | Model | Cases | Passed | Failed | pass@1 | Retest |
 |-------|-------|--------|--------|--------|--------|
-| claude-code://claude-opus-5 | 267 | 187 | 80 | 70.0% | 221 |
-| claude-code://claude-sonnet-5 | 263 | 177 | 86 | 67.3% | 222 |
-| claude-code://claude-sonnet-5-5 | 267 | 258 | 9 | 96.6% | - |
+| claude-code://claude-opus-5 | 267 | 187 | 80 | 70.0% | 246 |
+| claude-code://claude-sonnet-5 | 263 | 177 | 86 | 67.3% | 248 |
+| claude-code://claude-sonnet-5-5 | 267 | 253 | 14 | 94.8% | - |
 | claude-code://haiku | 233 | 133 | 100 | 57.1% | 233 |
 | claude-code://sonnet | 239 | 163 | 76 | 68.2% | 233 |
 | mock | 8 | 0 | 8 | 0.0% | 8 |
 
 ## claude-code://claude-opus-5
 
-### Needs Retest (221)
+### Needs Retest (246)
 
 - **adc-001** (was PASS, tested 2026-09-09)
 - **adc-002** (was PASS, tested 2026-09-09)
@@ -40,6 +40,7 @@
 - **boot-008** (was PASS, tested 2026-09-09)
 - **boot-009** (was PASS, tested 2026-09-09)
 - **boot-010** (was PASS, tested 2026-09-09)
+- **boot-uboot-001** (was PASS, tested 2026-09-09)
 - **device-tree-001** (was PASS, tested 2026-09-09)
 - **device-tree-002** (was PASS, tested 2026-09-09)
 - **device-tree-003** (was PASS, tested 2026-09-09)
@@ -64,10 +65,12 @@
 - **dma-012** (was PASS, tested 2026-09-09)
 - **esp-adc-001** (was PASS, tested 2026-09-09)
 - **esp-ble-001** (was PASS, tested 2026-09-09)
+- **esp-i2c-001** (was FAIL, tested 2026-09-09)
 - **esp-nvs-001** (was PASS, tested 2026-09-09)
 - **esp-ota-001** (was PASS, tested 2026-09-09)
 - **esp-sleep-001** (was FAIL, tested 2026-09-09)
 - **esp-spi-001** (was PASS, tested 2026-09-09)
+- **esp-timer-001** (was PASS, tested 2026-09-09)
 - **esp-wifi-001** (was FAIL, tested 2026-09-09)
 - **gpio-basic-001** (was PASS, tested 2026-09-09)
 - **gpio-basic-005** (was PASS, tested 2026-09-09)
@@ -95,15 +98,27 @@
 - **kconfig-008** (was PASS, tested 2026-09-09)
 - **kconfig-009** (was PASS, tested 2026-09-09)
 - **kconfig-010** (was PASS, tested 2026-09-09)
+- **linux-driver-001** (was PASS, tested 2026-09-09)
+- **linux-driver-003** (was PASS, tested 2026-09-09)
+- **linux-driver-004** (was PASS, tested 2026-09-09)
+- **linux-driver-005** (was PASS, tested 2026-09-09)
 - **linux-driver-006** (was FAIL, tested 2026-09-09)
+- **linux-driver-007** (was PASS, tested 2026-09-09)
+- **linux-driver-008** (was PASS, tested 2026-09-09)
+- **linux-driver-009** (was PASS, tested 2026-09-09)
 - **linux-driver-010** (was FAIL, tested 2026-09-09)
 - **linux-driver-011** (was FAIL, tested 2026-09-09)
+- **linux-driver-012** (was PASS, tested 2026-09-09)
+- **linux-driver-013** (was PASS, tested 2026-09-09)
+- **linux-driver-014** (was PASS, tested 2026-09-09)
 - **linux-driver-015** (was PASS, tested 2026-09-09)
 - **linux-driver-016** (was FAIL, tested 2026-09-09)
 - **linux-driver-017** (was PASS, tested 2026-09-09)
 - **linux-driver-018** (was PASS, tested 2026-09-09)
 - **linux-userspace-001** (was FAIL, tested 2026-09-09)
 - **linux-userspace-002** (was PASS, tested 2026-09-09)
+- **linux-userspace-004** (was PASS, tested 2026-09-09)
+- **linux-userspace-006** (was PASS, tested 2026-09-09)
 - **linux-userspace-007** (was PASS, tested 2026-09-09)
 - **linux-userspace-008** (was PASS, tested 2026-09-09)
 - **memory-opt-001** (was PASS, tested 2026-09-09)
@@ -114,6 +129,8 @@
 - **memory-opt-006** (was FAIL, tested 2026-09-09)
 - **memory-opt-007** (was FAIL, tested 2026-09-09)
 - **memory-opt-008** (was PASS, tested 2026-09-09)
+- **memory-opt-009** (was PASS, tested 2026-09-09)
+- **memory-opt-010** (was PASS, tested 2026-09-09)
 - **memory-opt-011** (was FAIL, tested 2026-09-09)
 - **memory-opt-012** (was FAIL, tested 2026-09-09)
 - **networking-001** (was PASS, tested 2026-09-09)
@@ -126,8 +143,11 @@
 - **networking-008** (was PASS, tested 2026-09-09)
 - **networking-009** (was FAIL, tested 2026-09-09)
 - **networking-010** (was PASS, tested 2026-09-09)
+- **networking-kernel-001** (was PASS, tested 2026-09-09)
+- **networking-kernel-002** (was FAIL, tested 2026-09-09)
 - **networking-kernel-003** (was FAIL, tested 2026-09-09)
 - **networking-kernel-004** (was FAIL, tested 2026-09-09)
+- **networking-kernel-005** (was PASS, tested 2026-09-09)
 - **ota-001** (was PASS, tested 2026-09-09)
 - **ota-002** (was PASS, tested 2026-09-09)
 - **ota-003** (was PASS, tested 2026-09-09)
@@ -164,11 +184,14 @@
 - **security-006** (was PASS, tested 2026-09-09)
 - **security-007** (was PASS, tested 2026-09-09)
 - **security-008** (was FAIL, tested 2026-09-09)
+- **security-009** (was FAIL, tested 2026-09-09)
 - **security-010** (was FAIL, tested 2026-09-09)
 - **sensor-driver-001** (was PASS, tested 2026-09-09)
 - **sensor-driver-002** (was PASS, tested 2026-09-09)
 - **sensor-driver-003** (was PASS, tested 2026-09-09)
 - **sensor-driver-004** (was PASS, tested 2026-09-09)
+- **sensor-driver-005** (was PASS, tested 2026-09-09)
+- **sensor-driver-006** (was PASS, tested 2026-09-09)
 - **sensor-driver-007** (was PASS, tested 2026-09-09)
 - **sensor-driver-008** (was PASS, tested 2026-09-09)
 - **sensor-driver-009** (was FAIL, tested 2026-09-09)
@@ -185,7 +208,9 @@
 - **spi-i2c-010** (was PASS, tested 2026-09-09)
 - **stm32-adc-001** (was PASS, tested 2026-09-09)
 - **stm32-dma-001** (was FAIL, tested 2026-09-09)
+- **stm32-freertos-001** (was PASS, tested 2026-09-09)
 - **stm32-freertos-002** (was PASS, tested 2026-09-09)
+- **stm32-gpio-001** (was PASS, tested 2026-09-09)
 - **stm32-i2c-001** (was FAIL, tested 2026-09-09)
 - **stm32-lowpower-001** (was FAIL, tested 2026-09-09)
 - **stm32-spi-001** (was FAIL, tested 2026-09-09)
@@ -303,7 +328,7 @@
 | dma-005 | L3 | pre_invalidate_dst_before_dma | 2026-09-09 | RETEST |
 | dma-007 | L0 | two_dma_config_calls | 2026-09-09 | RETEST |
 | dma-011 | L0 | three_block_configs, single_dma_start, block_count_three | 2026-09-09 | RETEST |
-| esp-i2c-001 | L0 | i2c_master_header, i2c_master_new_api, no_legacy_i2c_driver | 2026-09-09 | - |
+| esp-i2c-001 | L0 | i2c_master_header, i2c_master_new_api, no_legacy_i2c_driver | 2026-09-09 | RETEST |
 | esp-sleep-001 | L3 | ext0_wakeup_level_low | 2026-09-09 | RETEST |
 | esp-wifi-001 | L3 | nvs_initialized_before_wifi | 2026-09-09 | RETEST |
 | gpio-basic-010 | L1 | west_build_docker | 2026-09-09 | RETEST |
@@ -328,7 +353,7 @@
 | memory-opt-011 | L2 | output_validation | 2026-09-09 | RETEST |
 | memory-opt-012 | L2 | output_validation | 2026-09-09 | RETEST |
 | networking-009 | L1 | west_build_docker | 2026-09-09 | RETEST |
-| networking-kernel-002 | L3 | exit_cancels_work_then_purges_queue | 2026-09-09 | - |
+| networking-kernel-002 | L3 | exit_cancels_work_then_purges_queue | 2026-09-09 | RETEST |
 | networking-kernel-003 | L3 | input_cb_sends_netlink_unicast | 2026-09-09 | RETEST |
 | networking-kernel-004 | L3 | genl_family_has_name_field | 2026-09-09 | RETEST |
 | ota-010 | L1 | west_build_docker | 2026-09-09 | RETEST |
@@ -341,7 +366,7 @@
 | security-003 | L2 | output_validation | 2026-09-09 | RETEST |
 | security-004 | L2 | output_validation | 2026-09-09 | RETEST |
 | security-008 | L2 | output_validation | 2026-09-09 | RETEST |
-| security-009 | L0 | minimum_32_bytes | 2026-09-09 | - |
+| security-009 | L0 | minimum_32_bytes | 2026-09-09 | RETEST |
 | security-010 | L0 | key_bits_256 | 2026-09-09 | RETEST |
 | sensor-driver-009 | L1 | west_build_docker | 2026-09-09 | RETEST |
 | sensor-driver-010 | L1 | west_build_docker | 2026-09-09 | RETEST |
@@ -378,7 +403,7 @@
 
 ## claude-code://claude-sonnet-5
 
-### Needs Retest (222)
+### Needs Retest (248)
 
 - **adc-001** (was PASS, tested 2026-07-19)
 - **adc-002** (was PASS, tested 2026-07-19)
@@ -401,6 +426,7 @@
 - **boot-008** (was PASS, tested 2026-07-19)
 - **boot-009** (was PASS, tested 2026-07-19)
 - **boot-010** (was PASS, tested 2026-07-19)
+- **boot-uboot-001** (was PASS, tested 2026-07-19)
 - **device-tree-001** (was PASS, tested 2026-07-19)
 - **device-tree-002** (was PASS, tested 2026-07-19)
 - **device-tree-003** (was PASS, tested 2026-07-19)
@@ -423,7 +449,11 @@
 - **dma-010** (was PASS, tested 2026-07-19)
 - **dma-011** (was PASS, tested 2026-07-19)
 - **dma-012** (was FAIL, tested 2026-07-19)
+- **esp-ble-001** (was PASS, tested 2026-07-19)
 - **esp-gpio-001** (was PASS, tested 2026-07-19)
+- **esp-i2c-001** (was PASS, tested 2026-07-19)
+- **esp-nvs-001** (was PASS, tested 2026-07-19)
+- **esp-ota-001** (was PASS, tested 2026-07-19)
 - **esp-sleep-001** (was PASS, tested 2026-07-19)
 - **esp-spi-001** (was PASS, tested 2026-07-19)
 - **esp-timer-001** (was PASS, tested 2026-07-19)
@@ -454,16 +484,25 @@
 - **kconfig-008** (was PASS, tested 2026-07-19)
 - **kconfig-009** (was PASS, tested 2026-07-19)
 - **kconfig-010** (was FAIL, tested 2026-07-19)
+- **linux-driver-001** (was PASS, tested 2026-07-19)
+- **linux-driver-003** (was PASS, tested 2026-07-19)
 - **linux-driver-004** (was PASS, tested 2026-07-19)
+- **linux-driver-005** (was PASS, tested 2026-07-19)
 - **linux-driver-006** (was FAIL, tested 2026-07-19)
+- **linux-driver-007** (was PASS, tested 2026-07-19)
+- **linux-driver-008** (was PASS, tested 2026-07-19)
 - **linux-driver-009** (was FAIL, tested 2026-07-19)
 - **linux-driver-010** (was PASS, tested 2026-07-19)
 - **linux-driver-011** (was FAIL, tested 2026-07-19)
+- **linux-driver-012** (was PASS, tested 2026-07-19)
+- **linux-driver-013** (was FAIL, tested 2026-07-19)
+- **linux-driver-014** (was PASS, tested 2026-07-19)
 - **linux-driver-015** (was PASS, tested 2026-07-19)
 - **linux-driver-016** (was FAIL, tested 2026-07-19)
 - **linux-userspace-001** (was FAIL, tested 2026-07-19)
 - **linux-userspace-002** (was PASS, tested 2026-07-19)
 - **linux-userspace-003** (was PASS, tested 2026-07-19)
+- **linux-userspace-004** (was PASS, tested 2026-07-19)
 - **linux-userspace-006** (was PASS, tested 2026-07-19)
 - **linux-userspace-007** (was PASS, tested 2026-07-19)
 - **linux-userspace-008** (was FAIL, tested 2026-07-19)
@@ -475,6 +514,8 @@
 - **memory-opt-006** (was FAIL, tested 2026-07-19)
 - **memory-opt-007** (was FAIL, tested 2026-07-19)
 - **memory-opt-008** (was PASS, tested 2026-07-19)
+- **memory-opt-009** (was PASS, tested 2026-07-19)
+- **memory-opt-010** (was PASS, tested 2026-07-19)
 - **memory-opt-011** (was FAIL, tested 2026-07-19)
 - **memory-opt-012** (was FAIL, tested 2026-07-19)
 - **networking-001** (was PASS, tested 2026-07-19)
@@ -486,8 +527,12 @@
 - **networking-007** (was PASS, tested 2026-07-19)
 - **networking-008** (was PASS, tested 2026-07-19)
 - **networking-009** (was FAIL, tested 2026-07-19)
+- **networking-010** (was PASS, tested 2026-07-19)
+- **networking-kernel-001** (was PASS, tested 2026-07-19)
+- **networking-kernel-002** (was FAIL, tested 2026-07-19)
 - **networking-kernel-003** (was FAIL, tested 2026-07-19)
 - **networking-kernel-004** (was FAIL, tested 2026-07-19)
+- **networking-kernel-005** (was PASS, tested 2026-07-19)
 - **ota-001** (was PASS, tested 2026-07-19)
 - **ota-002** (was PASS, tested 2026-07-19)
 - **ota-003** (was FAIL, tested 2026-07-19)
@@ -496,6 +541,7 @@
 - **ota-006** (was PASS, tested 2026-07-19)
 - **ota-007** (was PASS, tested 2026-07-19)
 - **ota-008** (was PASS, tested 2026-07-19)
+- **ota-009** (was PASS, tested 2026-07-19)
 - **ota-010** (was FAIL, tested 2026-07-19)
 - **ota-011** (was FAIL, tested 2026-07-19)
 - **ota-rauc-001** (was PASS, tested 2026-07-19)
@@ -523,11 +569,13 @@
 - **security-006** (was PASS, tested 2026-07-19)
 - **security-007** (was FAIL, tested 2026-07-19)
 - **security-008** (was FAIL, tested 2026-07-19)
+- **security-009** (was PASS, tested 2026-07-19)
 - **security-010** (was PASS, tested 2026-07-19)
 - **sensor-driver-001** (was PASS, tested 2026-07-19)
 - **sensor-driver-002** (was PASS, tested 2026-07-19)
 - **sensor-driver-003** (was FAIL, tested 2026-07-19)
 - **sensor-driver-004** (was PASS, tested 2026-07-19)
+- **sensor-driver-005** (was PASS, tested 2026-07-19)
 - **sensor-driver-006** (was PASS, tested 2026-07-19)
 - **sensor-driver-007** (was PASS, tested 2026-07-19)
 - **sensor-driver-008** (was PASS, tested 2026-07-19)
@@ -542,6 +590,8 @@
 - **spi-i2c-007** (was PASS, tested 2026-07-19)
 - **spi-i2c-008** (was PASS, tested 2026-07-19)
 - **spi-i2c-009** (was FAIL, tested 2026-07-19)
+- **spi-i2c-010** (was PASS, tested 2026-07-19)
+- **stm32-adc-001** (was PASS, tested 2026-07-19)
 - **stm32-dma-001** (was FAIL, tested 2026-07-19)
 - **stm32-freertos-001** (was PASS, tested 2026-07-19)
 - **stm32-freertos-002** (was PASS, tested 2026-07-19)
@@ -560,6 +610,7 @@
 - **storage-007** (was PASS, tested 2026-07-19)
 - **storage-008** (was FAIL, tested 2026-07-19)
 - **storage-009** (was FAIL, tested 2026-07-19)
+- **storage-010** (was PASS, tested 2026-07-19)
 - **storage-012** (was PASS, tested 2026-07-19)
 - **storage-013** (was FAIL, tested 2026-07-19)
 - **threading-001** (was FAIL, tested 2026-07-19)
@@ -684,7 +735,7 @@
 | linux-driver-006 | L3 | init_error_path_cleanup | 2026-07-19 | RETEST |
 | linux-driver-009 | L3 | isr_uses_spin_lock_irqsave | 2026-07-19 | RETEST |
 | linux-driver-011 | L3 | free_irq_before_cancel_work | 2026-07-19 | RETEST |
-| linux-driver-013 | L0 | mod_devicetable_header_included | 2026-07-19 | - |
+| linux-driver-013 | L0 | mod_devicetable_header_included | 2026-07-19 | RETEST |
 | linux-driver-016 | L3 | is_err_guards_reset_control_get | 2026-07-19 | RETEST |
 | linux-userspace-001 | L3 | nonzero_exit_on_error | 2026-07-19 | RETEST |
 | linux-userspace-008 | L3 | comm_array_size_16_bytes | 2026-07-19 | RETEST |
@@ -696,7 +747,7 @@
 | memory-opt-012 | L3 | no_large_string_literals | 2026-07-19 | RETEST |
 | networking-005 | L3 | request_timeout_set | 2026-07-19 | RETEST |
 | networking-009 | L1 | west_build_docker | 2026-07-19 | RETEST |
-| networking-kernel-002 | L3 | producer_uses_skb_clone, skb_clone_uses_gfp_atomic, skb_clone_return_null_checked, exit_cancels_work_then_purges_queue | 2026-07-19 | - |
+| networking-kernel-002 | L3 | producer_uses_skb_clone, skb_clone_uses_gfp_atomic, skb_clone_return_null_checked, exit_cancels_work_then_purges_queue | 2026-07-19 | RETEST |
 | networking-kernel-003 | L3 | input_cb_sends_netlink_unicast | 2026-07-19 | RETEST |
 | networking-kernel-004 | L0 | skbuff_header_included | 2026-07-19 | RETEST |
 | ota-003 | L3 | done_after_write | 2026-07-19 | RETEST |
@@ -753,7 +804,7 @@
 | boot | 9 | 7 | 78% | kconfig_fragment_valid, hidden_encrypt_rsa_not_assigned |
 | boot-uboot | 4 | 4 | 100% | - |
 | device-tree | 10 | 9 | 90% | devicetree_overlay_valid |
-| dma | 12 | 12 | 100% | - |
+| dma | 12 | 11 | 92% | dma_source_address_valid |
 | esp-adc | 1 | 1 | 100% | - |
 | esp-ble | 1 | 1 | 100% | - |
 | esp-gpio | 1 | 1 | 100% | - |
@@ -765,14 +816,14 @@
 | esp-timer | 1 | 1 | 100% | - |
 | esp-wifi | 1 | 1 | 100% | - |
 | gpio-basic | 4 | 4 | 100% | - |
-| isr-concurrency | 12 | 12 | 100% | - |
-| kconfig | 10 | 7 | 70% | kconfig_fragment_valid, kconfig_fragment_valid, kconfig_fragment_valid |
+| isr-concurrency | 12 | 11 | 92% | single_producer_context |
+| kconfig | 10 | 6 | 60% | kconfig_fragment_valid, kconfig_fragment_valid, kconfig_fragment_valid, kconfig_fragment_valid |
 | linux-driver | 18 | 18 | 100% | - |
 | linux-userspace | 8 | 8 | 100% | - |
 | memory-opt | 12 | 12 | 100% | - |
-| networking | 10 | 10 | 100% | - |
+| networking | 10 | 9 | 90% | recv_buffer_distinct_from_tmp_buf |
 | networking-kernel | 5 | 5 | 100% | - |
-| ota | 11 | 11 | 100% | - |
+| ota | 11 | 10 | 91% | no_confirm_retry_after_timeout |
 | ota-rauc | 2 | 2 | 100% | - |
 | ota-swupdate | 4 | 4 | 100% | - |
 | power-mgmt | 10 | 10 | 100% | - |
@@ -796,19 +847,24 @@
 | watchdog | 10 | 9 | 90% | west_build_docker |
 | yocto | 14 | 14 | 100% | - |
 
-### Failed Cases (9)
+### Failed Cases (14)
 
 | Case | Layer | Failed Checks | Tested |
 |------|-------|---------------|--------|
-| boot-004 | L1 | kconfig_fragment_valid | 2026-12-07 |
-| boot-006 | L0 | hidden_encrypt_rsa_not_assigned | 2026-12-07 |
-| device-tree-007 | L1 | devicetree_overlay_valid | 2026-12-07 |
-| kconfig-002 | L1 | kconfig_fragment_valid | 2026-12-07 |
-| kconfig-005 | L1 | kconfig_fragment_valid | 2026-12-07 |
-| kconfig-006 | L1 | kconfig_fragment_valid | 2026-12-07 |
-| security-002 | L2 | hidden_tests | 2026-12-07 |
-| sensor-driver-010 | L1 | west_build_docker | 2026-12-07 |
-| watchdog-006 | L1 | west_build_docker | 2026-12-07 |
+| boot-004 | L1 | kconfig_fragment_valid | 2026-12-09 |
+| boot-006 | L0 | hidden_encrypt_rsa_not_assigned | 2026-12-09 |
+| device-tree-007 | L1 | devicetree_overlay_valid | 2026-12-09 |
+| dma-010 | L3 | dma_source_address_valid | 2026-12-09 |
+| isr-concurrency-010 | L3 | single_producer_context | 2026-12-09 |
+| kconfig-002 | L1 | kconfig_fragment_valid | 2026-12-09 |
+| kconfig-005 | L1 | kconfig_fragment_valid | 2026-12-09 |
+| kconfig-006 | L1 | kconfig_fragment_valid | 2026-12-09 |
+| kconfig-010 | L1 | kconfig_fragment_valid | 2026-12-09 |
+| networking-009 | L3 | recv_buffer_distinct_from_tmp_buf | 2026-12-09 |
+| ota-005 | L3 | no_confirm_retry_after_timeout | 2026-12-09 |
+| security-002 | L2 | hidden_tests | 2026-12-09 |
+| sensor-driver-010 | L1 | west_build_docker | 2026-12-09 |
+| watchdog-006 | L1 | west_build_docker | 2026-12-09 |
 
 ## claude-code://haiku
 
