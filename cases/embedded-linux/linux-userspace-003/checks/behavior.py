@@ -102,17 +102,19 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
 
     # 5. StartLimitBurst + StartLimitIntervalSec paired — if one exists
     # without the other, ratelimit is undefined.
-    # Since systemd v229 the start rate limiter lives in [Unit]; systemd 250
-    # ignores these keys under [Service]. Demanding [Service] rewarded a unit
-    # file that silently has no rate limit at all, so accept either section
-    # and prefer [Unit].
+    # Since systemd v230 the start rate limiter lives in [Unit]. systemd 250
+    # still accepts StartLimitBurst= and the legacy StartLimitInterval= under
+    # [Service] as aliases, but StartLimitIntervalSec= under [Service] is an
+    # unknown key ("Unknown key ... ignoring" from systemd-analyze verify), so
+    # the 60 s window silently falls back to the 10 s default. Only count the
+    # spellings systemd actually applies.
     burst = systemd_unit_section_has(
         generated_code, "Unit", "StartLimitBurst"
     ) or systemd_unit_section_has(generated_code, "Service", "StartLimitBurst")
-    interval = systemd_unit_section_has(
-        generated_code, "Unit", "StartLimitIntervalSec"
-    ) or systemd_unit_section_has(
-        generated_code, "Service", "StartLimitIntervalSec"
+    interval = (
+        systemd_unit_section_has(generated_code, "Unit", "StartLimitIntervalSec")
+        or systemd_unit_section_has(generated_code, "Unit", "StartLimitInterval")
+        or systemd_unit_section_has(generated_code, "Service", "StartLimitInterval")
     )
     both_or_neither = (burst is None) == (interval is None)
     both_present = burst is not None and interval is not None

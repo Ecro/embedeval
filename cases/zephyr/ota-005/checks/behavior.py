@@ -32,6 +32,9 @@ def _idle_handler_text(code: str) -> str | None:
         parts.append(text[m.end():i])
     if not parts:
         return None
+    # `case OTA_X:` labels (state-name tables, the handler's own switch) are
+    # not transitions; only assignments and calls are.
+    parts = [re.sub(r"\bcase\s+\w+\s*:", " ", p) for p in parts]
     seen: set[str] = set()
     frontier = "\n".join(parts)
     out = frontier
@@ -39,7 +42,37 @@ def _idle_handler_text(code: str) -> str | None:
         called = [n for n in re.findall(r"\b(\w+)\s*\(", frontier) if n in bodies and n not in seen]
         seen.update(called)
         frontier = "\n".join(bodies[n] for n in called)
-        out += "\n" + frontier
+        out += "\n" + re.sub(r"\bcase\s+\w+\s*:", " ", frontier)
+    return out
+
+
+def _drop_one_shot(idle: str, code: str) -> str:
+    """IDLE text without blocks guarded by a one-shot flag.
+
+    ``if (!checked) { checked = true; ...OTA_CONFIRMING... }`` enters
+    CONFIRMING once per boot, so it cannot restart an expired window. The
+    flag counts as one-shot only if nothing else in the file clears it.
+    """
+    text = strip_string_literals(blank_comments(code))
+    out = idle
+    for m in re.finditer(
+        r"\bif\s*\(\s*(!?)\s*(\w+)\s*\)\s*\{\s*\2\s*=\s*(true|false|1|0)\s*;", idle
+    ):
+        neg, flag, val = m.groups()
+        if (neg == "!") != (val in ("true", "1")):
+            continue
+        reset = "false|0" if neg == "!" else "true|1"
+        resets = [
+            r for r in re.finditer(rf"(?<![\w.>])({flag})\s*=\s*(?:{reset})\b", text)
+            if not re.search(r"\b(?:bool|int|uint\w*|char)\s*$", text[: r.start()])
+        ]
+        if resets:
+            continue
+        depth, i = 1, m.end()
+        while i < len(idle) and depth:
+            depth += {"{": 1, "}": -1}.get(idle[i], 0)
+            i += 1
+        out = out.replace(idle[m.start():i], " ", 1)
     return out
 
 
@@ -366,20 +399,23 @@ def _confirm_only_when_unconfirmed(code: str) -> bool:
     return _roots_safe(code, _CONFIRM, site_ok)
 
 
-_DONE_TRUE = re.compile(r"\bdfu_target_done\s*\(\s*(?!false\b|0\s*\))")
-_ABORT = re.compile(r"\bdfu_target_done\s*\(\s*(?:false|0)\s*\)|\bdfu_target_reset\s*\(")
-_WRITE = re.compile(r"\bdfu_target_(?:write|init)\s*\(")
+_UPGRADE = re.compile(r"\bboot_request_upgrade(?:_multi)?\s*\(")
+# Aborting a download = erasing the partly written upload slot.
+_ABORT = re.compile(r"\bboot_erase_img_bank\s*\(|\bflash_area_(?:erase|flatten)\s*\(")
+_IMG_WRITE = re.compile(r"\bflash_img_buffered_write\s*\(")
+_WRITE = re.compile(r"\bflash_img_(?:buffered_write|init|init_id)\s*\(")
+_BYTES = re.compile(r"\bflash_img_bytes_written\s*\(")
 
 
 def _confirming_before_reboot(code: str) -> bool:
     """A verify path moves to OTA_CONFIRMING without a reboot in between."""
     text = _clean(code)
     bodies = dict(function_bodies(text))
-    done_f = _reaching(bodies, _DONE_TRUE)
+    done_f = _reaching(bodies, _UPGRADE)
     to_conf = _to_state("OTA_CONFIRMING")
     confirmed_guard = lambda b, cs, ce: "boot_is_img_confirmed" in b[cs:ce + 1]  # noqa: E731
     for name, body in bodies.items():
-        p_sites = _sites(body, _DONE_TRUE, done_f, name)
+        p_sites = _sites(body, _UPGRADE, done_f, name)
         for q in (m.start() for m in to_conf.finditer(body)):
             for p in p_sites:
                 between = body[p:q]
@@ -409,18 +445,17 @@ def _download_failure_redownloads(code: str) -> bool:
 
 
 def _write_failure_aborts(code: str) -> bool:
-    """Every checked dfu_target_write() failure aborts the DFU target."""
+    """Every checked flash_img_buffered_write() failure erases the upload slot."""
     text = _clean(code)
     bodies = dict(function_bodies(text))
-    abort_f = _reaching(bodies, _ABORT) - _reaching(bodies, _DONE_TRUE) - _reaching(
-        bodies, re.compile(r"\bdfu_target_write\s*\(")
+    abort_f = _reaching(bodies, _ABORT) - _reaching(bodies, _UPGRADE) - _reaching(
+        bodies, _IMG_WRITE
     )
     aborts = lambda s: bool(_ABORT.search(s)) or any(  # noqa: E731
         re.search(rf"\b{f}\s*\(", s) for f in abort_f
     )
-    write = re.compile(r"\bdfu_target_write\s*\(")
     for name, body in bodies.items():
-        p_sites = [m.start() for m in write.finditer(body)]
+        p_sites = [m.start() for m in _IMG_WRITE.finditer(body)]
         if not p_sites:
             continue
         guard = _result_guard(body, p_sites)
@@ -440,6 +475,54 @@ def _write_failure_aborts(code: str) -> bool:
                 continue
             return False
     return True
+
+
+def _call_args(text: str, pattern: "re.Pattern[str]") -> list[list[str]]:
+    """Top-level argument strings of every call matching ``pattern``."""
+    out = []
+    for m in pattern.finditer(text):
+        i = text.find("(", m.start())
+        j = _close(text, i, "(", ")")
+        args, depth, cur = [], 0, ""
+        for ch in text[i + 1:j]:
+            if ch == "," and depth == 0:
+                args.append(cur.strip())
+                cur = ""
+                continue
+            depth += {"(": 1, ")": -1}.get(ch, 0)
+            cur += ch
+        args.append(cur.strip())
+        out.append(args)
+    return out
+
+
+def _const_value(code: str, arg: str) -> int | None:
+    """0/1 for false/true/BOOT_UPGRADE_*/literals/#defines; None when unknown."""
+    arg = arg.strip().strip("()").strip()
+    known = {"false": 0, "true": 1, "BOOT_UPGRADE_TEST": 0, "BOOT_UPGRADE_PERMANENT": 1}
+    if arg in known:
+        return known[arg]
+    if re.fullmatch(r"\d+[uU]?", arg):
+        return int(arg.rstrip("uU"))
+    if re.fullmatch(r"[A-Za-z_]\w*", arg):
+        m = re.search(rf"#define\s+{arg}\s+\(?\s*(\w+)\s*\)?\s*$", code, re.MULTILINE)
+        if m and m.group(1) != arg:
+            return _const_value(code, m.group(1))
+    return None
+
+
+def _flushed(code: str) -> bool:
+    """Some image write passes a flush argument that is not constant false."""
+    return any(
+        len(args) == 4 and _const_value(code, args[3]) != 0
+        for args in _call_args(_clean(code), _IMG_WRITE)
+    )
+
+
+def _upgrade_is_test(code: str) -> bool:
+    """boot_request_upgrade() asks for a test (revertible) swap."""
+    calls = _call_args(_clean(code), _UPGRADE)
+    return bool(calls) and all(args and _const_value(code, args[-1]) != 1 for args in calls)
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
@@ -465,19 +548,9 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
-    # Check 2: Verify phase (dfu_target_done) before reboot
-    # (LLM failure: rebooting without calling dfu_target_done)
-    done_pos = find_in_code(generated_code, "dfu_target_done")
-    reboot_pos = find_in_code(generated_code, "sys_reboot")
-    details.append(
-        CheckDetail(
-            check_name="verify_before_reboot",
-            passed=done_pos != -1 and reboot_pos != -1 and done_pos < reboot_pos,
-            expected="dfu_target_done() (verify phase) before sys_reboot()",
-            actual="correct" if (done_pos != -1 and reboot_pos != -1 and done_pos < reboot_pos) else "missing or wrong order",
-            check_type="constraint",
-        )
-    )
+    # (Former check 2 "verify_before_reboot" compared whole-file offsets of
+    # the verify and reboot calls, which depends on the order the helpers are
+    # defined in; verify_result_gates_reboot below checks the transition.)
 
     # Check 3: Self-test before confirmation
     # (LLM failure: calling boot_write_img_confirmed without self-test)
@@ -558,15 +631,16 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
-    # Check 8: Rollback path — dfu_target_done(false) on download error
-    # (LLM failure: only happy path — no abort if download chunk fails)
-    has_rollback_abort = scoped_contains(generated_code, 'dfu_target_done(false)', scope='code_only')
+    # Check 8: Rollback path — the partly written slot is erased on a
+    # download error
+    # (LLM failure: only happy path — partial image left behind)
+    has_rollback_abort = bool(_ABORT.search(_clean(generated_code)))
     details.append(
         CheckDetail(
             check_name="rollback_abort_on_download_error",
             passed=has_rollback_abort,
-            expected="dfu_target_done(false) called to abort DFU on error (rollback path)",
-            actual="present" if has_rollback_abort else "missing (no rollback path on download failure!)",
+            expected="boot_erase_img_bank(flash_img_get_upload_slot()) on a download error",
+            actual="present" if has_rollback_abort else "missing (partial image left in the slot)",
             check_type="constraint",
         )
     )
@@ -590,22 +664,6 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
-    # Check 10: Rollback on error path — Factor E7 OTA pipeline
-    # Accepts MCUboot (dfu_target_done false / boot_write_img_invalid) or ESP-IDF rollback API
-    has_rollback = (
-        scoped_contains(generated_code, 'boot_write_img_invalid', scope='code_only')
-        or scoped_contains(generated_code, 'mark_app_invalid', scope='code_only')
-        or scoped_contains(generated_code, 'esp_ota_mark_app_invalid', scope='code_only')
-        or scoped_contains(generated_code, 'dfu_target_done(false)', scope='code_only')
-    )
-    details.append(CheckDetail(
-        check_name="rollback_on_error",
-        passed=has_rollback,
-        expected="Rollback API called on error path (image invalidation or dfu_target_done abort)",
-        actual="rollback present" if has_rollback else "no rollback on error",
-        check_type="constraint",
-    ))
-
     # Check 11: a failed confirmation must not lead to a new download.
     # The prompt sends every failure back to OTA_IDLE. While the image is
     # still unconfirmed (self-test failed / confirm timed out), the other slot
@@ -617,7 +675,7 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     confirm_body = _confirm_function_body(generated_code) or ""
     confirm_reboots = bool(re.search(r"\bsys_reboot\s*\(", confirm_body))
     idle_downloads = idle is not None and bool(
-        re.search(r"\bOTA_DOWNLOADING\b|\b(?:ota_do_download|dfu_target_init)\s*\(", idle)
+        re.search(r"\bOTA_DOWNLOADING\b|\b(?:ota_do_download|flash_img_init\w*)\s*\(", idle)
     )
     idle_gated = idle is not None and "boot_is_img_confirmed" in idle
     no_redownload = not idle_downloads or idle_gated or confirm_reboots
@@ -638,7 +696,7 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     # unconfirmed. Re-entering CONFIRMING from IDLE restarts a per-call
     # deadline, so a later self-test pass confirms the image after all.
     idle_reconfirms = idle is not None and bool(
-        re.search(r"\bOTA_CONFIRMING\b|\bota_do_confirm\s*\(", idle)
+        re.search(r"\bOTA_CONFIRMING\b|\bota_do_confirm\s*\(", _drop_one_shot(idle, generated_code))
     )
     window_restarts = bool(re.search(r"=\s*k_uptime_get\s*\(", confirm_body))
     no_reconfirm = not (idle_reconfirms and window_restarts)
@@ -671,9 +729,9 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     )
     _add(
         "verify_result_gates_reboot",
-        _every_site_gated(generated_code, _to_state("OTA_REBOOTING"), _DONE_TRUE),
-        "OTA_REBOOTING entered only after dfu_target_done(true) succeeded",
-        "REBOOTING reachable without a checked dfu_target_done(true) (VERIFYING skipped or ignored)",
+        _every_site_gated(generated_code, _to_state("OTA_REBOOTING"), _UPGRADE),
+        "OTA_REBOOTING entered only after boot_request_upgrade() succeeded",
+        "REBOOTING reachable without a checked boot_request_upgrade() (VERIFYING skipped or ignored)",
     )
     _add(
         "confirm_timeout_enforced",
@@ -702,8 +760,26 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     _add(
         "write_failure_aborts_dfu",
         _write_failure_aborts(generated_code),
-        "a dfu_target_write() failure aborts the DFU (dfu_target_done(false)/reset)",
-        "write failure leaves the DFU target open",
+        "a flash_img_buffered_write() failure erases the partly written slot",
+        "write failure leaves a partial image in the upload slot",
+    )
+    _add(
+        "verify_checks_bytes_written",
+        _every_site_gated(generated_code, _UPGRADE, _BYTES),
+        "boot_request_upgrade() only after flash_img_bytes_written() matched the image size",
+        "the image is marked without checking how much of it was written",
+    )
+    _add(
+        "last_chunk_flushed",
+        _flushed(generated_code),
+        "flash_img_buffered_write(..., true) flushes the last chunk",
+        "flush is never set: the buffered tail of the image is never written",
+    )
+    _add(
+        "upgrade_requested_as_test",
+        _upgrade_is_test(generated_code),
+        "boot_request_upgrade(BOOT_UPGRADE_TEST), so an unconfirmed image is reverted",
+        "permanent upgrade requested (no rollback possible) or upgrade missing",
     )
 
     # Check: No cross-platform API contamination

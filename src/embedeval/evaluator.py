@@ -574,7 +574,9 @@ def _configure_fragment_docker(
     ]
     if extra_args:
         cmd += ["--", *extra_args]
-    result = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+    result = subprocess.run(
+        cmd, capture_output=True, text=True, errors="replace", timeout=timeout
+    )
     return (result.stdout or "") + "\n" + (result.stderr or "")
 
 
@@ -742,6 +744,7 @@ def _run_compile_docker(
             cmd,
             capture_output=True,
             text=True,
+            errors="replace",
             timeout=timeout,
         )
         elapsed = time.monotonic() - start
@@ -802,6 +805,7 @@ def _run_compile_local(
             ["west", "build", "-b", board, str(build_dir)],
             capture_output=True,
             text=True,
+            errors="replace",
             timeout=timeout,
             cwd=str(build_dir),
         )
@@ -1041,6 +1045,7 @@ def _run_runtime(
             cmd,
             capture_output=True,
             text=True,
+            errors="replace",
             timeout=rt_timeout,
             cwd=cwd,
         )
@@ -1483,6 +1488,7 @@ def _run_compile_esp_idf(
             ["idf.py", "build"],
             capture_output=True,
             text=True,
+            errors="replace",
             timeout=timeout,
             cwd=str(case_dir),
         )
@@ -1578,6 +1584,7 @@ def _run_compile_stm32(
                 cmd,
                 capture_output=True,
                 text=True,
+                errors="replace",
                 timeout=timeout,
                 cwd=tmpdir,
             )

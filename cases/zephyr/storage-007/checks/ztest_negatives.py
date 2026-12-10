@@ -9,8 +9,8 @@ NEGATIVES = [
         "name": "no_recovery",
         "description": "returns the first mount error without formatting",
         "mutation": lambda code: code.replace(
-            "\tif (ret < 0) {\n\t\tprintk(\"Mount failed (%d), formatting...\\n\", ret);",
-            "\tif (ret < 0) {\n\t\treturn ret;\n\t\tprintk(\"Mount failed (%d), formatting...\\n\", ret);",
+            "\tif (ret < 0) {\n\t\tprintk(\"fs_mount: %d\\n\", ret);",
+            "\tif (ret < 0) {\n\t\treturn ret;\n\t\tprintk(\"fs_mount: %d\\n\", ret);",
         ),
     },
     {
@@ -19,8 +19,8 @@ NEGATIVES = [
         "mutation": lambda code: code.replace(
             "\t.flags = FS_MOUNT_FLAG_NO_FORMAT,\n", ""
         ).replace(
-            "\tif (ret < 0) {\n\t\tprintk(\"Mount failed (%d), formatting...\\n\", ret);",
-            "\tif (ret < 0) {\n\t\treturn ret;\n\t\tprintk(\"Mount failed (%d), formatting...\\n\", ret);",
+            "\tif (ret < 0) {\n\t\tprintk(\"fs_mount: %d\\n\", ret);",
+            "\tif (ret < 0) {\n\t\treturn ret;\n\t\tprintk(\"fs_mount: %d\\n\", ret);",
         ),
     },
     {

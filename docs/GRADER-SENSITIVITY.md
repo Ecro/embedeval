@@ -2,7 +2,7 @@
 
 How often the grader catches a known violation. For every case we seeded one bug per explicit prompt requirement into the reference solution (2,628 in all), then ran each mutated reference through the full grader: L0/L3 checks, Docker build, native_sim/QEMU run and hidden Ztest suites. A case's **sensitivity** is the share of its seeded violations that fail. 62 mutations no longer apply because the reference changed after they were written; they are left out, leaving 2566.
 
-**Read the "after" column with care.** The two hardening rounds targeted exactly these violations, so "after" measures how many of the holes we found were closed, not how well the grader catches bugs it has never seen. Only safety rules were closed, by decision: error handling, concurrency, ordering, security, state machines. Wrong values, prints and other functional omissions were left open. A held-out set of new violations is needed for an unbiased number.
+**Read the "after" column with care.** The two hardening rounds targeted exactly these violations, so "after" measures how many of the holes we found were closed, not how well the grader catches bugs it has never seen. Only safety rules were closed, by decision: error handling, concurrency, ordering, security, state machines. Wrong values, prints and other functional omissions were left open. The held-out measurement below gives the unbiased number.
 
 ## Overall
 
@@ -13,7 +13,31 @@ How often the grader catches a known violation. For every case we seeded one bug
 
 Still-passing violations by kind (classified by a reviewer): value 437, other 271, print 97, safety 4. The 4 open safety rows are rules the prompt does not state (return codes of `bt_enable`, `counter_set_channel_alarm`, `wdt_setup`) and one mutation that no longer reproduces its bug.
 
-## By verification level
+## Held-out measurement (unseen violations, 2026-12-10)
+
+To get the unbiased number, nine new agents wrote a second violation set without seeing any check, the first set or this document: 3,335 violations, one per explicit prompt requirement, each labelled safety / value / print / other. Their validator only said whether a mutation changed the reference, never whether the grader caught it. Each violation was run through the full grader twice: the current tree (`fae0d7a`, private `29bb124`) and the pre-audit tree (`267b18b`, private `146ce4d`). A separate blind review, which saw only the prompt, the reference and the diff, judged 3,223 (96.6%) real violations of their prompt, 104 not violations and 8 unclear; only the 3,223 are counted. Every reference passed the full grader in both trees.
+
+| | Pre-audit grader | Current grader |
+|---|---|---|
+| All (3,223 / 3,112 that apply) | 41.4% | **57.8%** (95% CI 56.1–59.5) |
+| safety | 42.5% | **78.8%** |
+| value | 42.0% | 48.7% |
+| other | 50.4% | 58.9% |
+| print | 7.4% | 8.6% |
+
+- **The seeded-set "after" figure (68.5%) is about 11 points optimistic.** On bugs it was not tuned against, the grader catches 57.8%.
+- **The hardening generalised.** On the 3,215 violations that apply in both trees, the current grader newly catches 525 and misses 1 that the pre-audit grader caught (ota-011, a check relaxed because it failed correct code). Safety rules, the only kind that was hardened, went from 43% to 79%.
+- **Value and print holes stay open by decision**, so about half of wrong constants and nearly all wrong log text still pass.
+- **By SDK (current):** embedded-linux 64%, zephyr 58%, freertos 55%, stm32-hal 43%, esp-idf 34%. The last three have no build step.
+- **By level (current):** executed_tests 70%, static 57%, compile_only 56%, executed_output 51%, l1_skipped 48%, executed 47%.
+- **Public 59.7%, private 49.4%.** Per-case median 58%; the weakest cases catch 10–25% (e.g. memory-opt-011, storage-012, adc-002, yocto-003, ble-002, esp-gpio-001).
+- **Possible over-strictness.** The current grader rejects 22 of the 104 variants the review judged not violations (the pre-audit grader rejected 13). Judged one by one: 14 were checks rejecting a valid variant and were relaxed or deleted (ble-008, ble-010, dma-008, esp-adc-001, esp-nvs-001, esp-spi-001, kconfig-003/004/005, networking-002, networking-kernel-002, power-mgmt-006, stm32-freertos-002, stm32-spi-001, threading-006, yocto-009); in the other 8 the reviewer was wrong and the check right (dma-005/006/012 semaphore reset, storage-001, threading-003, confirmed by the hidden tests). No stored Sonnet 5.5 answer changed outcome from these.
+- **Case defects.** The writers flagged 35 references or prompts as broken; checked one by one, 34 were (1 already fixed, 9 claims rejected) and all are fixed. Eleven prompt changes meant regeneration; the re-score is 95.1% (n=3).
+- **Numbers above are from before those fixes.** The set has not been re-measured on the fixed tree.
+
+The held-out set is kept unspent by decision: none of its holes are closed, so it can measure the grader again after later changes. Like the first set, it lives outside the repository because it contains private-case code.
+
+## By verification level (first, seeded set)
 
 | Level | Seeded | Caught before | Caught after |
 |---|---|---|---|
@@ -24,7 +48,7 @@ Still-passing violations by kind (classified by a reviewer): value 437, other 27
 | l1_skipped | 99 | 29% | 65% |
 | static | 821 | 49% | 65% |
 
-## By SDK
+## By SDK (first, seeded set)
 
 | SDK | Seeded | Caught before | Caught after |
 |---|---|---|---|

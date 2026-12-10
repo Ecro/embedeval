@@ -5,7 +5,7 @@
 
 #include <systemd/sd-bus.h>
 
-static int method_ping(sd_bus_message *m, void *userdata, sd_bus_error *ret_error)
+static int ping(sd_bus_message *m, void *userdata, sd_bus_error *ret_error)
 {
 	const char *greeting = NULL;
 	char reply[256];
@@ -26,7 +26,7 @@ static int method_ping(sd_bus_message *m, void *userdata, sd_bus_error *ret_erro
 
 static const sd_bus_vtable example_vtable[] = {
 	SD_BUS_VTABLE_START(0),
-	SD_BUS_METHOD("Ping", "s", "s", method_ping, SD_BUS_VTABLE_UNPRIVILEGED),
+	SD_BUS_METHOD("Ping", "s", "s", ping, SD_BUS_VTABLE_UNPRIVILEGED),
 	SD_BUS_VTABLE_END,
 };
 

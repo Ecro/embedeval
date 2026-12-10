@@ -2,7 +2,7 @@ id: ota-rauc-002
 category: ota
 difficulty: hard
 title: RAUC A/B Slot Manifest with Install-Check Hook
-description: Write a RAUC manifest.raucm declaring two rootfs slots (image.rootfs.0 and image.rootfs.1) with an install-check hook registered for signature verification, enforcing atomic A/B switchover semantics.
+description: Write a RAUC manifest.raucm for an A/B rootfs layout — one [image.rootfs] image installed into the inactive slot, with the global install-check hook registered and enabled ([hooks] filename= + hooks=install-check).
 tags:
 - rauc
 - ota

@@ -12,9 +12,16 @@ static void dns_result_cb(enum dns_resolve_status status,
 			  struct dns_addrinfo *info,
 			  void *user_data)
 {
-	if (status == DNS_EAI_NONAME) {
-		printk("DNS: hostname not found (NXDOMAIN)\n");
-		k_sem_give(&dns_sem);
+	if (status == DNS_EAI_INPROGRESS) {
+		/* One call per resolved address */
+		if (info != NULL && info->ai_family == AF_INET) {
+			struct sockaddr_in *addr =
+				(struct sockaddr_in *)&info->ai_addr;
+			uint8_t *ip = (uint8_t *)&addr->sin_addr;
+
+			printk("DNS resolved: %s -> %d.%d.%d.%d\n",
+			       HOSTNAME, ip[0], ip[1], ip[2], ip[3]);
+		}
 		return;
 	}
 
@@ -24,24 +31,14 @@ static void dns_result_cb(enum dns_resolve_status status,
 		return;
 	}
 
-	if (status != 0) {
+	if (status == DNS_EAI_NODATA) {
+		printk("DNS: hostname not found (no such name)\n");
+	} else if (status == DNS_EAI_FAIL) {
+		printk("DNS: name could not be resolved\n");
+	} else {
 		printk("DNS: resolve error %d\n", status);
-		k_sem_give(&dns_sem);
-		return;
 	}
-
-	if (info == NULL) {
-		return;
-	}
-
-	if (info->ai_family == AF_INET) {
-		struct sockaddr_in *addr =
-			(struct sockaddr_in *)&info->ai_addr;
-		uint8_t *ip = (uint8_t *)&addr->sin_addr;
-
-		printk("DNS resolved: %s -> %d.%d.%d.%d\n",
-		       HOSTNAME, ip[0], ip[1], ip[2], ip[3]);
-	}
+	k_sem_give(&dns_sem);
 }
 
 int main(void)

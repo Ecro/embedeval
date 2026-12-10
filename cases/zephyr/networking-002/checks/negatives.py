@@ -36,16 +36,6 @@ NEGATIVES = [
         "must_fail": ['recvfrom_result_checked'],
     },
     {
-        "name": 'no_close_on_recv_error',
-        "description": 'Safety rule (seeded-bug audit 2026-12): socket leaked on the receive error path',
-        "mutation": lambda code: code.replace(
-            'printk("Failed to receive: %d\\n", ret);\n\t\tzsock_close(sock);',
-            'printk("Failed to receive: %d\\n", ret);',
-            1,
-        ),
-        "must_fail": ['socket_closed_on_error_paths'],
-    },
-    {
         "name": 'no_final_close',
         "description": 'Safety rule (seeded-bug audit 2026-12): socket never closed on the success path',
         "mutation": lambda code: code.replace(

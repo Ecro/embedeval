@@ -1,5 +1,7 @@
 """Behavioral checks for Zephyr USB CDC ACM Kconfig fragment (metamorphic properties)."""
 
+import re
+
 from embedeval.models import CheckDetail
 from embedeval.check_utils import scoped_contains
 
@@ -16,7 +18,10 @@ def _parse_config(generated_code: str) -> dict[str, str]:
     config: dict[str, str] = {}
     for line in generated_code.strip().splitlines():
         line = line.strip()
-        if line and not line.startswith("#") and "=" in line:
+        not_set = re.match(r"#\s*(CONFIG_\w+)\s+is not set", line)
+        if not_set:
+            config[not_set.group(1)] = "n"
+        elif line and not line.startswith("#") and "=" in line:
             key, val = line.split("=", 1)
             config[key.strip()] = val.strip()
     return config
@@ -28,7 +33,11 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     config = _parse_config(generated_code)
 
     usb_stack_enabled = config.get("CONFIG_USB_DEVICE_STACK") == "y"
-    cdc_acm_enabled = config.get("CONFIG_USB_CDC_ACM") == "y"
+    # USB_CDC_ACM is `default y` under USB_DEVICE_STACK in Zephyr 4.1, and the
+    # prompt only names the feature: left unset, it is still enabled.
+    cdc_acm_enabled = config.get("CONFIG_USB_CDC_ACM") == "y" or (
+        "CONFIG_USB_CDC_ACM" not in config and usb_stack_enabled
+    )
     uart_ctrl_enabled = config.get("CONFIG_UART_LINE_CTRL") == "y"
 
     # Check 1: No hallucinated CONFIG options
@@ -97,7 +106,7 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         "CONFIG_USB_CDC_ACM",
         "CONFIG_UART_LINE_CTRL",
     ]
-    all_present = all(config.get(k) == "y" for k in required_configs)
+    all_present = all(config.get(k) == "y" for k in required_configs if k != "CONFIG_USB_CDC_ACM") and cdc_acm_enabled
     details.append(
         CheckDetail(
             check_name="all_required_configs_enabled",

@@ -117,9 +117,8 @@ def _held_at_output(code: str) -> dict[str, list[int | None]]:
     return result
 
 
-def _unchecked_timed_locks(code: str) -> list[str]:
-    """k_mutex_lock calls with a finite timeout whose result is discarded."""
-    clean = _clean(code)
+def _unchecked_timed_lock_sites(clean: str) -> list[tuple[int, str]]:
+    """(offset, label) of k_mutex_lock calls with a finite timeout whose result is discarded."""
     bad = []
     for m in re.finditer(r"\bk_mutex_lock\s*\(", clean):
         args = _args_at(clean, m.end() - 1)
@@ -134,8 +133,75 @@ def _unchecked_timed_locks(code: str) -> list[str]:
         before = clean[: m.start()].rstrip()
         before = re.sub(r"\(\s*void\s*\)$", "", before).rstrip()
         if not before or before[-1] in ";{}" or re.search(r"\b(?:else|do)$", before):
-            bad.append(f"k_mutex_lock(..., {args[1]})")
+            bad.append((m.start(), f"k_mutex_lock(..., {args[1]})"))
     return bad
+
+
+def _mutex_name(arg: str) -> str:
+    return re.sub(r"[&\s()]", "", arg)
+
+
+def _gated_sites(clean: str) -> set[int]:
+    """Offsets of k_mutex_lock(&M, ...) calls that cannot fail for want of M.
+
+    Walks every thread entry (helpers inlined two levels, exit branches
+    dropped) recording the mutexes held at each lock/unlock. A lock of M taken
+    while holding G cannot find M owned by another thread when every lock of
+    M anywhere happens with G held and M is always released before G: G
+    then serialises all holders of M, so a timed (or K_NO_WAIT) lock of M
+    always succeeds and its unchecked result is harmless.
+    """
+    raw = dict(function_bodies(clean))
+    bodies = {name: _drop_exit_branches(body) for name, body in raw.items()}
+    offsets = {name: clean.find(body) for name, body in raw.items()}
+    locks: list[tuple[str, frozenset, int]] = []  # (M, held before, site offset)
+    unlocks: list[tuple[str, frozenset]] = []  # (G, held before)
+
+    def walk(name: str, held: list[str], budget: int, seen: frozenset) -> None:
+        body = bodies[name]
+        for m in _CALL.finditer(body):
+            call = m.group(1)
+            if call in ("k_mutex_lock", "k_mutex_unlock"):
+                args = _args_at(body, m.end() - 1)
+                if not args:
+                    continue
+                mutex = _mutex_name(args[0])
+                if call == "k_mutex_lock":
+                    base = offsets[name]
+                    locks.append((mutex, frozenset(held), base + m.start() if base >= 0 else -1))
+                    held.append(mutex)
+                else:
+                    unlocks.append((mutex, frozenset(held)))
+                    if mutex in held:
+                        held.remove(mutex)
+            elif budget > 0 and call in bodies and call not in seen:
+                walk(call, held, budget - 1, seen | {call})
+
+    entries = [e for e in _thread_entries(clean) if e in bodies]
+    if not entries:
+        return set()
+    for entry in entries:
+        walk(entry, [], 2, frozenset({entry}))
+    gated = set()
+    for mutex, held, site in locks:
+        for gate in held - {mutex}:
+            if all(gate in h for m, h, _s in locks if m == mutex) and all(
+                mutex not in h for g, h in unlocks if g == gate
+            ):
+                gated.add(site)
+                break
+    return gated
+
+
+def _unchecked_timed_locks(code: str) -> list[str]:
+    """k_mutex_lock calls with a finite timeout whose result is discarded,
+    except where another mutex serialises every holder (see _gated_sites)."""
+    clean = _clean(code)
+    sites = _unchecked_timed_lock_sites(clean)
+    if not sites:
+        return []
+    gated = _gated_sites(clean)
+    return [label for offset, label in sites if offset not in gated]
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
@@ -306,7 +372,8 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
 
     # Check: a lock with a finite timeout must have its result checked —
     # otherwise the thread works without the mutex and later unlocks a mutex
-    # it does not own.
+    # it does not own. Exempt: a lock that cannot fail because every holder of
+    # that mutex first takes the same outer mutex (consistent lock order).
     unchecked = _unchecked_timed_locks(generated_code)
     details.append(CheckDetail(
         check_name="timed_lock_result_checked",

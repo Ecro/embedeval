@@ -43,7 +43,7 @@ int main(void)
 	       running->major, running->minor, running->revision);
 
 	if (version_newer(&offered, running)) {
-		printk("Update accepted: %d.%d.%d -> %d.%d.%d\n",
+		printk("Update accepted: %d.%d.%d → %d.%d.%d\n",
 		       running->major, running->minor, running->revision,
 		       offered.major, offered.minor, offered.revision);
 		printk("Proceeding with OTA\n");

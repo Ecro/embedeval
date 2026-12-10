@@ -6,14 +6,22 @@ Checks:    cases/zephyr/power-mgmt-006/checks/behavior.py
 
 NEGATIVES = [
     {
+        # Unguarded alone is accepted: right after the resume block the flag
+        # is always true. Here a failed RESUME falls through and still marks
+        # the peripheral active, so the unguarded SUSPEND hits a device that
+        # never powered up.
         "name": "unguarded_suspend",
         "description": (
-            "SUSPEND issued without checking peripheral_active (req 6): the "
-            "peripheral is suspended even when it is already gated"
+            "SUSPEND issued without checking peripheral_active (req 6) after a "
+            "failed RESUME that still marks the peripheral active"
         ),
         "mutation": lambda code: code.replace(
             "\tif (peripheral_active) {\n\t\tret = pm_device_action_run(dev, PM_DEVICE_ACTION_SUSPEND);",
             "\t{\n\t\tret = pm_device_action_run(dev, PM_DEVICE_ACTION_SUSPEND);",
+        ).replace(
+            "\t\t\tprintk(\"Failed to resume peripheral: %d\\n\", ret);\n\t\t\treturn ret;\n",
+            "\t\t\tprintk(\"Failed to resume peripheral: %d\\n\", ret);\n",
+            1,
         ),
         "must_fail": ["state_checked_before_suspend"],
     },

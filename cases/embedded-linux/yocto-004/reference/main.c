@@ -9,12 +9,12 @@ SRC_URI = "file://myapp.c \
 
 S = "${WORKDIR}"
 
-DEPENDS = "libssl openssl"
+DEPENDS = "openssl"
 
 RDEPENDS:${PN} = "libssl"
 
 do_compile() {
-    ${CC} ${CFLAGS} ${LDFLAGS} -lssl -lcrypto -o myapp ${S}/myapp.c
+    ${CC} ${CFLAGS} ${LDFLAGS} -o myapp ${S}/myapp.c -lssl -lcrypto
 }
 
 do_install() {

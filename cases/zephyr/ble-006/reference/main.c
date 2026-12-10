@@ -63,8 +63,11 @@ static ssize_t write_dfu_data(struct bt_conn *conn,
 	firmware_len = offset + len;
 	printk("DFU data received: %u bytes\n", len);
 
-	/* Validate image when first chunk arrives */
-	if (offset == 0) {
+	/*
+	 * The image fills firmware_buf: validate once its last byte has
+	 * arrived, before anything is confirmed.
+	 */
+	if (firmware_len == sizeof(firmware_buf)) {
 		if (firmware_buf[0] == 0xFF) {
 			printk("Image validation failed: blank flash detected\n");
 		} else {

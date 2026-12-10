@@ -184,8 +184,8 @@ NEGATIVES = [
         "name": "cleanup_order_request_first",
         "description": "request released before the event buffer is freed",
         "mutation": lambda code: code.replace(
-            "\tret = 0;\n\n\tgpiod_edge_event_buffer_free(buf);\nout_request:",
-            "\tret = 0;\n\n\tgpiod_line_request_release(request);\n\tgpiod_edge_event_buffer_free(buf);\n\tgoto out_req_cfg;\nout_request:",
+            "\t}\n\n\tgpiod_edge_event_buffer_free(buf);\nout_request:",
+            "\t}\n\n\tgpiod_line_request_release(request);\n\tgpiod_edge_event_buffer_free(buf);\n\tgoto out_req_cfg;\nout_request:",
             1,
         ),
         "must_fail": ["buffer_freed_before_request_release"],

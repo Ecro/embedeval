@@ -164,9 +164,10 @@ NEGATIVES = [
         "name": "read_no_spinlock",
         "description": "read clears the flag and reads data_len without the lock",
         "mutation": lambda code: code.replace(
-            "\tspin_lock_irqsave(&data_lock, flags);\n\tlen        = min((int)count, data_len);\n"
-            "\tdata_ready = 0;\n\tspin_unlock_irqrestore(&data_lock, flags);",
-            "\tlen        = min((int)count, data_len);\n\tdata_ready = 0;\n\t(void)flags;",
+            "\tspin_lock_irqsave(&data_lock, flags);\n\tlen        = min_t(size_t, count, data_len);\n"
+            "\tmemcpy(tmp, data_buf, len);\n\tdata_ready = 0;\n\tspin_unlock_irqrestore(&data_lock, flags);",
+            "\tlen        = min_t(size_t, count, data_len);\n\tmemcpy(tmp, data_buf, len);\n"
+            "\tdata_ready = 0;\n\t(void)flags;",
             1,
         ),
         "must_fail": ["read_clears_flag_under_spinlock"],
@@ -200,8 +201,8 @@ NEGATIVES = [
         "name": "flag_not_cleared",
         "description": "data_ready never cleared; subsequent reads never block",
         "mutation": lambda code: code.replace(
-            "\tlen        = min((int)count, data_len);\n\tdata_ready = 0;\n",
-            "\tlen        = min((int)count, data_len);\n",
+            "\tmemcpy(tmp, data_buf, len);\n\tdata_ready = 0;\n",
+            "\tmemcpy(tmp, data_buf, len);\n",
             1,
         ),
         "must_fail": ["read_clears_ready_flag"],

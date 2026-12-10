@@ -1,5 +1,4 @@
 #include <zephyr/kernel.h>
-#include <string.h>
 
 #define BLOCK_SIZE 64
 #define NUM_BLOCKS 4
@@ -17,7 +16,11 @@ int main(void)
 		return ret;
 	}
 
-	memset(block, 0xAA, BLOCK_SIZE);
+	uint8_t *data = block;
+
+	for (int i = 0; i < BLOCK_SIZE; i++) {
+		data[i] = 0xAA;
+	}
 	printk("Allocated block at %p\n", block);
 	printk("Used blocks: %u\n", k_mem_slab_num_used_get(&my_slab));
 

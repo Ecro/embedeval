@@ -6,7 +6,7 @@ Validates:
   - Enqueue pushes via skb_queue_tail; worker dequeues with skb_dequeue.
   - Worker releases consumed packets via consume_skb — NOT kfree_skb —
     on the normal completion path.
-  - Exit drains the queue via skb_queue_purge after cancelling work.
+  - Exit cancels the work synchronously and drains the queue via skb_queue_purge.
 """
 
 import re
@@ -208,20 +208,20 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
-    # 10. Exit calls skb_queue_purge AFTER cancel_work_sync.
+    # 10. Exit both cancels the worker synchronously and purges the queue.
+    # The order is not fixed by the prompt and does not matter here: purge and
+    # skb_dequeue() both take the queue lock, the worker never re-queues, and
+    # no producer can run while the exporting module unloads (its users hold a
+    # module reference), so either order frees every skb.
     cancel_pos = exit_body.find("cancel_work_sync")
     purge_pos = exit_body.find("skb_queue_purge")
-    order_ok = cancel_pos != -1 and purge_pos != -1 and cancel_pos < purge_pos
+    order_ok = cancel_pos != -1 and purge_pos != -1
     details.append(
         CheckDetail(
             check_name="exit_cancels_work_then_purges_queue",
             passed=order_ok,
-            expected="cancel_work_sync then skb_queue_purge in exit",
-            actual=(
-                f"order ok: cancel@{cancel_pos} < purge@{purge_pos}"
-                if order_ok
-                else f"WRONG order: cancel@{cancel_pos}, purge@{purge_pos}"
-            ),
+            expected="cancel_work_sync and skb_queue_purge in exit",
+            actual=f"cancel@{cancel_pos}, purge@{purge_pos} (-1 = missing)",
             check_type="constraint",
         )
     )

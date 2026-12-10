@@ -53,11 +53,11 @@ NEGATIVES = [
     {
         "name": "free_before_alloc",
         "mutation": lambda code: code.replace(
-            "\treturn ret;\n\t}\n\n\tmemset(block",
-            "\treturn ret;\n\t}\n\n\tk_mem_slab_free(&my_slab, block); /* premature free */\n\tmemset(block",
+            "\treturn ret;\n\t}\n\n\tuint8_t *data = block;",
+            "\treturn ret;\n\t}\n\n\tk_mem_slab_free(&my_slab, block); /* premature free */\n\tuint8_t *data = block;",
         ),
         "should_fail": ["alloc_before_free"],
-        "bug_description": "Block freed before use — use-after-free when memset and printk access the now-released block",
+        "bug_description": "Block freed before use — use-after-free when the fill loop and printk access the now-released block",
     },
     {
         "name": 'blocking_alloc',

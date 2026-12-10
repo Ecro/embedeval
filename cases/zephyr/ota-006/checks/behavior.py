@@ -350,7 +350,27 @@ def _compare_polarity_ok(code: str, call: str = "memcmp") -> bool:
 
 
 _VERIFY = re.compile(r"\bverify_hash\s*\(|\bmemcmp\s*\(")
-_FLASH = re.compile(r"\bdfu_target_(?:init|write|done)\s*\(")
+_FLASH_APIS = ["flash_img_init", "flash_img_init_id", "flash_img_buffered_write"]
+_FLASH = re.compile(r"\bflash_img_(?:init|init_id|buffered_write)\s*\(|\bboot_request_upgrade(?:_multi)?\s*\(")
+_IMG_WRITE = re.compile(r"\bflash_img_buffered_write\s*\(")
+_UPGRADE = re.compile(r"\bboot_request_upgrade(?:_multi)?\s*\(")
+
+
+def _flushed(code: str) -> bool:
+    """Some image write passes a flush argument that is not constant false."""
+    for args in _call_args(_clean(code), _IMG_WRITE):
+        if len(args) == 4 and args[3].strip().strip("()").strip() not in ("false", "0"):
+            return True
+    return False
+
+
+def _upgrade_is_test(code: str) -> bool:
+    """boot_request_upgrade() asks for a test (revertible) swap."""
+    calls = _call_args(_clean(code), _UPGRADE)
+    return bool(calls) and all(
+        args and args[-1].strip().strip("()").strip() not in ("BOOT_UPGRADE_PERMANENT", "1", "true")
+        for args in calls
+    )
 
 
 def _compare_len_ok(code: str) -> bool:
@@ -382,31 +402,31 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     """Validate OTA hash verification behavioral properties."""
     details: list[CheckDetail] = []
 
-    # Check 1: Hash computed BEFORE dfu_target_write (the critical ordering rule)
+    # Check 1: Hash computed BEFORE the flash is touched (the critical ordering rule)
     # (LLM failure: writing to flash first, then verifying — too late!)
     # Call-flow order, not whole-file offsets: compute_hash()/verify_hash()
     # helpers sit above main(), so file offsets passed a main() that wrote
     # flash before calling them.
-    hash_first = ordered_in_call_flow(generated_code, ["psa_hash_compute"], ["dfu_target_write"])
+    hash_first = ordered_in_call_flow(generated_code, ["psa_hash_compute"], _FLASH_APIS)
     details.append(
         CheckDetail(
             check_name="hash_before_flash_write",
             passed=hash_first,
-            expected="psa_hash_compute() called BEFORE dfu_target_write()",
+            expected="psa_hash_compute() called BEFORE flash_img_init()/flash_img_buffered_write()",
             actual="correct order" if hash_first
                    else "WRONG ORDER or missing — writing flash before verifying hash!",
             check_type="constraint",
         )
     )
 
-    # Check 2: Hash comparison present BEFORE dfu_target_write
+    # Check 2: Hash comparison present BEFORE the flash is touched
     # (LLM failure: computing hash but not comparing before writing)
-    compare_first = ordered_in_call_flow(generated_code, ["memcmp"], ["dfu_target_write"])
+    compare_first = ordered_in_call_flow(generated_code, ["memcmp"], _FLASH_APIS)
     details.append(
         CheckDetail(
             check_name="hash_comparison_before_write",
             passed=compare_first,
-            expected="memcmp() hash comparison before dfu_target_write()",
+            expected="memcmp() hash comparison before flash_img_init()/flash_img_buffered_write()",
             actual="correct" if compare_first else "missing or wrong order",
             check_type="constraint",
         )
@@ -452,14 +472,16 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
-    # Check 5: dfu_target_done called to finalize (or abort) flash write
-    has_dfu_done = scoped_contains(generated_code, 'dfu_target_done', scope='code_only')
+    # Check 5: the verified image is offered to MCUboot after it is written
+    upgrade_after_write = ordered_in_call_flow(
+        generated_code, ["flash_img_buffered_write"], ["boot_request_upgrade", "boot_request_upgrade_multi"]
+    )
     details.append(
         CheckDetail(
-            check_name="dfu_target_done_called",
-            passed=has_dfu_done,
-            expected="dfu_target_done() called to finalize or abort DFU target",
-            actual="present" if has_dfu_done else "missing (DFU session never closed)",
+            check_name="upgrade_after_write",
+            passed=upgrade_after_write,
+            expected="boot_request_upgrade() called after flash_img_buffered_write()",
+            actual="correct" if upgrade_after_write else "missing, or the image is marked before it is written",
             check_type="constraint",
         )
     )
@@ -481,7 +503,7 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     )
 
     # (Former check 7 "dfu_done_false_on_mismatch" removed: the hash is
-    # verified before dfu_target_init, so on a mismatch there is no DFU
+    # verified before flash_img_init, so on a mismatch there is no DFU
     # session to abort, and the prompt asks only to print and return.
     # Writing before verification is caught by the ordering checks.)
 
@@ -528,7 +550,7 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     _add(
         "hash_verify_gates_flash_write",
         _every_site_gated(generated_code, _FLASH, _VERIFY),
-        "dfu_target_* runs only after the hash comparison succeeded",
+        "flash_img_*/boot_request_upgrade() run only after the hash comparison succeeded",
         "flash write reachable when the hash does not match",
     )
     _add(
@@ -556,11 +578,31 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         "PSA failure ignored (compute_hash returns success)",
     )
     _add(
-        "dfu_results_checked",
-        _call_result_checked(generated_code, re.compile(r"\bdfu_target_init\s*\("))
-        and _call_result_checked(generated_code, re.compile(r"\bdfu_target_done\s*\(\s*(?!false\b|0\s*\))")),
-        "dfu_target_init()/dfu_target_done(true) results checked; failure returns",
-        "a DFU call's failure is ignored",
+        "flash_results_checked",
+        all(
+            _call_result_checked(generated_code, p)
+            for p in (re.compile(r"\bflash_img_init\w*\s*\("), _IMG_WRITE, _UPGRADE)
+        ),
+        "flash_img_init()/flash_img_buffered_write()/boot_request_upgrade() results checked; failure returns",
+        "a flash_img/MCUboot call's failure is ignored",
+    )
+    _add(
+        "upgrade_after_checked_write",
+        _every_site_gated(generated_code, _UPGRADE, _IMG_WRITE),
+        "boot_request_upgrade() only after flash_img_buffered_write() succeeded",
+        "the image is marked for boot even when the write failed",
+    )
+    _add(
+        "image_flushed",
+        _flushed(generated_code),
+        "flash_img_buffered_write(..., true) flushes the image",
+        "flush is never set: the buffered tail of the image is never written",
+    )
+    _add(
+        "upgrade_requested_as_test",
+        _upgrade_is_test(generated_code),
+        "boot_request_upgrade(BOOT_UPGRADE_TEST)",
+        "permanent upgrade requested (no rollback possible) or upgrade missing",
     )
 
     # Check: No cross-platform API contamination

@@ -1,6 +1,7 @@
 #include <zephyr/kernel.h>
 #include <zephyr/fs/fs.h>
 #include <zephyr/fs/littlefs.h>
+#include <zephyr/storage/flash_map.h>
 #include <string.h>
 
 FS_LITTLEFS_DECLARE_DEFAULT_CONFIG(storage);
@@ -8,6 +9,8 @@ FS_LITTLEFS_DECLARE_DEFAULT_CONFIG(storage);
 static struct fs_mount_t lfs_mnt = {
 	.type = FS_LITTLEFS,
 	.fs_data = &storage,
+	/* Use the board's "storage" partition, not flash area 0 (the bootloader). */
+	.storage_dev = (void *)FIXED_PARTITION_ID(storage_partition),
 	.mnt_point = "/lfs",
 };
 

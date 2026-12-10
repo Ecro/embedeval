@@ -31,4 +31,16 @@ NEGATIVES = [
         "mutation": lambda code: code.replace("CONFIG_LOG_MODE_DEFERRED=y", "CONFIG_LOG_MODE_IMMEDIATE=y"),
         "must_fail": ["log_mode_deferred_enabled", "no_log_mode_immediate_conflict"],
     },
+    {
+        "name": "uart_backend_disabled",
+        "description": "UART backend explicitly off — its default y no longer applies.",
+        "mutation": lambda code: code.replace("CONFIG_LOG_BACKEND_UART=y", "CONFIG_LOG_BACKEND_UART=n"),
+        "must_fail": ["log_backend_uart_enabled", "all_required_configs_enabled"],
+    },
+    {
+        "name": "uart_backend_unset_console_off",
+        "description": "UART backend left unset while the UART console it depends on is turned off.",
+        "mutation": lambda code: code.replace("CONFIG_LOG_BACKEND_UART=y", "CONFIG_UART_CONSOLE=n"),
+        "must_fail": ["log_backend_uart_enabled", "all_required_configs_enabled"],
+    },
 ]

@@ -1,7 +1,12 @@
 """Static analysis checks for full OTA flow with rollback safety."""
 
 from embedeval.models import CheckDetail
-from embedeval.check_utils import scoped_contains
+from embedeval.check_utils import blank_comments, scoped_contains, strip_string_literals
+import re
+
+
+def _calls(code: str, api: str) -> bool:
+    return bool(re.search(rf"\b{api}\s*\(", strip_string_literals(blank_comments(code))))
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
@@ -19,13 +24,13 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
-    has_dfu_target_h = scoped_contains(generated_code, 'dfu/dfu_target.h', scope='code_only')
+    has_flash_img_h = scoped_contains(generated_code, 'zephyr/dfu/flash_img.h', scope='code_only')
     details.append(
         CheckDetail(
-            check_name="dfu_target_header",
-            passed=has_dfu_target_h,
-            expected="zephyr/dfu/dfu_target.h included",
-            actual="present" if has_dfu_target_h else "missing",
+            check_name="flash_img_header",
+            passed=has_flash_img_h,
+            expected="zephyr/dfu/flash_img.h included",
+            actual="present" if has_flash_img_h else "missing",
             check_type="exact_match",
         )
     )
@@ -43,23 +48,23 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
-    has_init = scoped_contains(generated_code, 'dfu_target_init', scope='code_only')
+    has_init = _calls(generated_code, 'flash_img_init')
     details.append(
         CheckDetail(
-            check_name="dfu_target_init",
+            check_name="flash_img_init_called",
             passed=has_init,
-            expected="dfu_target_init() called in download phase",
+            expected="flash_img_init() called in download phase",
             actual="present" if has_init else "missing",
             check_type="exact_match",
         )
     )
 
-    has_done = scoped_contains(generated_code, 'dfu_target_done', scope='code_only')
+    has_done = _calls(generated_code, 'boot_request_upgrade')
     details.append(
         CheckDetail(
-            check_name="dfu_target_done",
+            check_name="upgrade_requested",
             passed=has_done,
-            expected="dfu_target_done() called in verify phase",
+            expected="boot_request_upgrade() called in verify phase",
             actual="present" if has_done else "missing",
             check_type="exact_match",
         )

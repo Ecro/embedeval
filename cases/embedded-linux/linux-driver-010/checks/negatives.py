@@ -225,8 +225,8 @@ NEGATIVES = [
         "name": "read_uninterruptible_wait",
         "description": "wait_event (uninterruptible) instead of wait_event_interruptible",
         "mutation": lambda code: code.replace(
-            "\tret = wait_event_interruptible(r->wq, r->head != r->tail);\n\tif (ret)\n\t\treturn ret;",
-            "\tret = 0;\n\twait_event(r->wq, r->head != r->tail);",
+            "\t\tret = wait_event_interruptible(r->wq,\n\t\t\t\t\t       READ_ONCE(r->head) != READ_ONCE(r->tail));\n\t\tif (ret)\n\t\t\treturn ret;",
+            "\t\tret = 0;\n\t\twait_event(r->wq, READ_ONCE(r->head) != READ_ONCE(r->tail));",
             1,
         ),
         "must_fail": ["read_waits_interruptibly"],
@@ -235,8 +235,8 @@ NEGATIVES = [
         "name": "read_ignores_signal",
         "description": "wait_event_interruptible result ignored; a signal pops from an empty ring",
         "mutation": lambda code: code.replace(
-            "\tret = wait_event_interruptible(r->wq, r->head != r->tail);\n\tif (ret)\n\t\treturn ret;",
-            "\tret = wait_event_interruptible(r->wq, r->head != r->tail);",
+            "\t\tret = wait_event_interruptible(r->wq,\n\t\t\t\t\t       READ_ONCE(r->head) != READ_ONCE(r->tail));\n\t\tif (ret)\n\t\t\treturn ret;",
+            "\t\tret = wait_event_interruptible(r->wq,\n\t\t\t\t\t       READ_ONCE(r->head) != READ_ONCE(r->tail));",
             1,
         ),
         "must_fail": ["read_returns_on_signal"],
@@ -255,7 +255,7 @@ NEGATIVES = [
         "name": "remove_free_irq_last",
         "description": "remove() frees the IRQ after iounmap/kfree (ISR may run on freed state)",
         "mutation": lambda code: code.replace("\tfree_irq(r->irq, r);\n\tcdev_del", "\tcdev_del", 1).replace(
-            "\tkfree(r);\n\tg_ring = NULL;\n\treturn 0;", "\tkfree(r);\n\tfree_irq(r->irq, r);\n\tg_ring = NULL;\n\treturn 0;", 1
+            "\tkfree(r);\n\treturn 0;", "\tkfree(r);\n\tfree_irq(r->irq, r);\n\treturn 0;", 1
         ),
         "must_fail": ["free_irq_before_state_teardown"],
     },

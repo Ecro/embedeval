@@ -40,7 +40,7 @@ NEGATIVES = [
         "name": "drop_do_compile",
         "description": "Remove do_compile() block — recipe has no build step.",
         "mutation": lambda code: code.replace(
-            'do_compile() {\n    ${CC} ${CFLAGS} ${LDFLAGS} -lssl -lcrypto -o myapp ${S}/myapp.c\n}\n\n',
+            'do_compile() {\n    ${CC} ${CFLAGS} ${LDFLAGS} -o myapp ${S}/myapp.c -lssl -lcrypto\n}\n\n',
             '',
         ),
         "must_fail": ["do_compile_defined"],
@@ -123,5 +123,20 @@ NEGATIVES = [
         ),
         "must_fail": ["git_src_uri_has_srcrev"],
         "factor_id": "F3.2",
+    },
+    {
+        "name": "libssl_in_depends",
+        "description": "DEPENDS names the libssl package; no recipe PROVIDES it, so bitbake fails at parse/dependency resolution.",
+        "mutation": lambda code: code.replace('DEPENDS = "openssl"', 'DEPENDS = "libssl openssl"'),
+        "must_fail": ["depends_names_recipes_not_packages"],
+    },
+    {
+        "name": "libs_before_source",
+        "description": "-lssl -lcrypto placed before the source file; with --as-needed in LDFLAGS they are dropped and the link fails.",
+        "mutation": lambda code: code.replace(
+            "${CC} ${CFLAGS} ${LDFLAGS} -o myapp ${S}/myapp.c -lssl -lcrypto",
+            "${CC} ${CFLAGS} ${LDFLAGS} -lssl -lcrypto -o myapp ${S}/myapp.c",
+        ),
+        "must_fail": ["libs_linked_after_sources"],
     },
 ]

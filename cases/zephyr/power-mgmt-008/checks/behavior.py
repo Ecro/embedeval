@@ -3,8 +3,42 @@
 import re
 
 from embedeval.models import CheckDetail
+from embedeval.check_utils import blank_comments
 from embedeval.check_utils import check_no_cross_platform_apis
+from embedeval.check_utils import function_bodies
+from embedeval.check_utils import ordered_in_call_flow
 from embedeval.check_utils import scoped_contains
+
+_WAITS = r"\b(?:k_sleep|k_msleep|k_usleep|k_sem_take|k_event_wait|k_poll|k_condvar_wait|k_msgq_get|k_fifo_get|k_timer_status_sync)\s*\("
+
+
+def _blocks_after_force(code: str) -> bool:
+    """main blocks between pm_state_force() and the post-wakeup k_timer_stop().
+
+    pm_state_force() only records the state for the next idle entry
+    (subsys/pm/pm.c); the system enters it only once the caller blocks. With
+    no wait in between, "Returned from deep sleep" prints at once and the
+    timer is stopped before it can fire.
+    """
+    b = blank_comments(code)
+    b = re.sub(r'"(?:[^"\\\n]|\\.)*"', lambda m: " " * len(m.group(0)), b)
+    bodies = dict(function_bodies(b))
+    waiting = {n for n, body in bodies.items() if re.search(_WAITS, body)}
+    forcing = {n for n, body in bodies.items() if re.search(r"\bpm_state_force\s*\(", body)}
+    force_call = re.compile(
+        r"\b(?:" + "|".join(re.escape(n) for n in sorted(forcing | {"pm_state_force"})) + r")\s*\("
+    )
+    for _name, body in bodies.items():
+        for f in force_call.finditer(body):
+            # The last k_timer_stop() is the post-wakeup cleanup; an earlier
+            # one belongs to the pm_state_force() failure branch.
+            stops = list(re.compile(r"\bk_timer_stop\s*\(").finditer(body, f.end()))
+            seg = body[f.end():stops[-1].start() if stops else len(body)]
+            if re.search(_WAITS, seg):
+                return True
+            if any(re.search(rf"\b{re.escape(w)}\s*\(", seg) for w in waiting):
+                return True
+    return False
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
@@ -13,13 +47,10 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
 
     # Check 1: Timer started BEFORE pm_state_force
     # LLM failure: starting timer after requesting PM state (timer never fires before sleep)
-    # Use regex to find the actual function call (not mentions in comments)
-    timer_start_match = re.search(r"\bk_timer_start\s*\(", generated_code)
-    pm_force_match = re.search(r"\bpm_state_force\s*\(", generated_code)
-    timer_start_pos = timer_start_match.start() if timer_start_match else -1
-    pm_force_pos = pm_force_match.start() if pm_force_match else -1
-    timer_before_force = (
-        timer_start_pos != -1 and pm_force_pos != -1 and timer_start_pos < pm_force_pos
+    # Follow the call flow (a helper holding pm_state_force() may be defined
+    # above main); comments and strings are ignored.
+    timer_before_force = ordered_in_call_flow(
+        generated_code, ["k_timer_start"], ["pm_state_force"]
     )
     details.append(
         CheckDetail(
@@ -85,6 +116,16 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
             check_type="constraint",
         )
     )
+
+    # Check 6: main blocks after pm_state_force() so the forced state is entered
+    blocks = _blocks_after_force(generated_code)
+    details.append(CheckDetail(
+        check_name="blocks_after_pm_force",
+        passed=blocks,
+        expected="after pm_state_force(), main blocks (k_sleep / k_sem_take ...) before the wakeup print and k_timer_stop()",
+        actual="blocks" if blocks else "no wait between pm_state_force() and k_timer_stop() — deep sleep never entered while the timer is armed",
+        check_type="constraint",
+    ))
 
     # Check: No cross-platform API contamination
     cross_plat = check_no_cross_platform_apis(generated_code, skip_platforms=["Linux_Userspace"])

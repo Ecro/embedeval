@@ -8,13 +8,13 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     """Validate OTA progress reporting code structure."""
     details: list[CheckDetail] = []
 
-    has_dfu_target = scoped_contains(generated_code, 'dfu/dfu_target.h', scope='code_only')
+    has_flash_img_h = scoped_contains(generated_code, 'zephyr/dfu/flash_img.h', scope='code_only')
     details.append(
         CheckDetail(
-            check_name="dfu_target_header",
-            passed=has_dfu_target,
-            expected="zephyr/dfu/dfu_target.h included",
-            actual="present" if has_dfu_target else "missing",
+            check_name="flash_img_header",
+            passed=has_flash_img_h,
+            expected="zephyr/dfu/flash_img.h included",
+            actual="present" if has_flash_img_h else "missing",
             check_type="exact_match",
         )
     )

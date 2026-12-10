@@ -163,6 +163,40 @@ def guard_requires_active(body: str, pos: int) -> bool | None:
     return None if best is None else best[1]
 
 
+def suspend_after_resume_block(body: str, pos: int) -> bool:
+    """The SUSPEND at ``pos`` is reached only with the tracked state active.
+
+    True when, earlier in the same function, an ``if (!<flag>) { ... RESUME
+    ...; <flag> = true; }`` block sets the flag at its top level (every
+    error-code branch before that assignment leaves the function), and
+    nothing clears the flag between that block and ``pos``. The flag is then
+    true on every path to the SUSPEND — either it already was, or the resume
+    just succeeded — so the SUSPEND only runs while active (req 6) without a
+    second, always-true test.
+    """
+    for cond, t0, t1, _e0, _e1 in _if_statements(body):
+        if t1 > pos or _cond_means_active(cond) is not False:
+            continue
+        block = body[t0:t1]
+        if not _RESUME_SITE.search(block):
+            continue
+        for flag in set(re.findall(r"[A-Za-z_]\w*", cond)):
+            top = _top_level(block)
+            if not re.search(rf"\b{flag}\s*=\s*(?:true|1)\s*;", top):
+                continue
+            set_at = [m.start() for m in re.finditer(rf"\b{flag}\s*=\s*(?:true|1)\s*;", block)]
+            before = block[: set_at[-1]]
+            leaves = all(
+                re.search(r"\b(return|goto)\b", before[i0:i1])
+                for c, i0, i1, _a, _b in _if_statements(before)
+                if _ERR_VAR.search(c)
+            )
+            cleared = re.search(rf"\b{flag}\s*=\s*(?:false|0)\s*;", body[t1:pos])
+            if leaves and not cleared:
+                return True
+    return False
+
+
 _RESUME_SITE = re.compile(r"\bpm_device_action_run\s*\(([^;]*?)PM_DEVICE_ACTION_RESUME")
 _SUSPEND_SITE = re.compile(r"\bpm_device_action_run\s*\(([^;]*?)PM_DEVICE_ACTION_SUSPEND")
 
@@ -241,7 +275,13 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
-    guarded_suspend = guarded(suspend_call, resume_call)
+    # A SUSPEND right after an `if (!active) { RESUME; active = true; }` block
+    # needs no second test: the flag is true there on every path.
+    guarded_suspend = guarded(suspend_call, resume_call) or any(
+        suspend_after_resume_block(body, call.start())
+        for _name, body in function_bodies(_blank_noise(generated_code))
+        for call in _SUSPEND_SITE.finditer(body)
+    )
     details.append(
         CheckDetail(
             check_name="state_checked_before_suspend",

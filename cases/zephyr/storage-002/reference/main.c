@@ -6,12 +6,21 @@
 static uint32_t loaded_val;
 
 static int mykey_load_cb(const char *key, size_t len,
-			 settings_read_cb read_cb, void *cb_arg, void *param)
+			 settings_read_cb read_cb, void *cb_arg)
 {
+	const char *next;
+	ssize_t rc;
+
+	/* The handler sees the key relative to "app": only accept "mykey". */
+	if (!settings_name_steq(key, "mykey", &next) || next != NULL) {
+		return -ENOENT;
+	}
 	if (len != sizeof(loaded_val)) {
 		return -EINVAL;
 	}
-	return read_cb(cb_arg, &loaded_val, sizeof(loaded_val));
+	rc = read_cb(cb_arg, &loaded_val, sizeof(loaded_val));
+	/* read_cb returns the byte count; h_set must return 0 on success. */
+	return rc < 0 ? (int)rc : 0;
 }
 
 static struct settings_handler my_handler = {

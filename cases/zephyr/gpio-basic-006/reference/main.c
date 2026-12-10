@@ -5,8 +5,6 @@ static const struct gpio_dt_spec led = GPIO_DT_SPEC_GET(DT_ALIAS(led0), gpios);
 static const struct gpio_dt_spec button = GPIO_DT_SPEC_GET(DT_ALIAS(sw0), gpios);
 static struct gpio_callback button_cb_data;
 
-K_TIMER_DEFINE(debounce_timer, NULL, NULL);
-
 static void debounce_expiry(struct k_timer *timer)
 {
 	int val = gpio_pin_get_dt(&button);

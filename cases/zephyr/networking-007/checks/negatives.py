@@ -69,4 +69,20 @@ NEGATIVES = [
         ),
         "must_fail": ["alldone_signals_completion"],
     },
+    {
+        "name": "address_on_status_zero",
+        "description": "Prints the address only when status == 0, which Zephyr never delivers",
+        "mutation": lambda code: code.replace(
+            "if (status == DNS_EAI_INPROGRESS) {", "if (status == 0) {", 1
+        ),
+        "must_fail": ["inprogress_carries_address"],
+    },
+    {
+        "name": "nodata_not_handled",
+        "description": "Handles the NONAME status 4.1 never produces instead of DNS_EAI_NODATA",
+        "mutation": lambda code: code.replace(
+            "if (status == DNS_EAI_NODATA) {", "if (status == DNS_EAI_NONAME) {", 1
+        ),
+        "must_fail": ["nxdomain_handled"],
+    },
 ]

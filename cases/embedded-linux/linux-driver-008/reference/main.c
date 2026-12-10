@@ -4,6 +4,7 @@
 
 #define PROC_NAME "mydriver_status"
 
+static struct proc_dir_entry *proc_entry;
 static int call_count;
 static int status_active = 1;
 
@@ -30,10 +31,8 @@ static const struct proc_ops my_proc_ops = {
 
 static int __init myproc_init(void)
 {
-	struct proc_dir_entry *entry;
-
-	entry = proc_create(PROC_NAME, 0444, NULL, &my_proc_ops);
-	if (!entry) {
+	proc_entry = proc_create(PROC_NAME, 0444, NULL, &my_proc_ops);
+	if (!proc_entry) {
 		pr_err("Failed to create /proc/%s\n", PROC_NAME);
 		return -ENOMEM;
 	}
@@ -44,7 +43,7 @@ static int __init myproc_init(void)
 
 static void __exit myproc_exit(void)
 {
-	remove_proc_entry(PROC_NAME, NULL);
+	proc_remove(proc_entry);
 	pr_info("Removed /proc/%s\n", PROC_NAME);
 }
 

@@ -1,36 +1,16 @@
-"""Behavioral checks for DFU target flash write."""
-
-from embedeval.models import CheckDetail
-from embedeval.check_utils import check_no_cross_platform_apis, check_return_after_error
-from embedeval.check_utils import scoped_contains
-from embedeval.check_utils import find_in_code
-from embedeval.check_utils import function_bodies, ordered_in_call_flow
-from embedeval.check_utils import strip_string_literals
-from embedeval.check_utils import blank_comments
+"""Behavioral checks for flash_img DFU write (Zephyr flash_img + MCUboot)."""
 
 import re
 
-def _write_results_checked(code: str) -> bool:
-    """Every dfu_target_write() call has its result tested."""
-    c = _blank(code)
-    sites = list(re.finditer(r"\bdfu_target_write\s*\(", c))
-    if not sites:
-        return False
-    for m in sites:
-        stmt_start = max(c.rfind(ch, 0, m.start()) for ch in ";{}") + 1
-        prefix = c[stmt_start : m.start()]
-        if re.search(r"\b(?:if|while|return)\b|\?|&&|\|\|", prefix):
-            continue
-        assign = re.search(r"(\w+)\s*[|+]?=\s*$", prefix)
-        if not assign:
-            return False
-        var = re.escape(assign.group(1))
-        rest = c[m.end() :]
-        reassign = re.search(rf"\b{var}\s*=(?!=)", rest)
-        window = rest[: reassign.start()] if reassign else rest
-        if not re.search(rf"\b(?:if|while)\s*\([^;{{]*\b{var}\b", window):
-            return False
-    return True
+from embedeval.check_utils import (
+    blank_comments,
+    check_no_cross_platform_apis,
+    function_bodies,
+    ordered_in_call_flow,
+    resolve_define,
+    strip_string_literals,
+)
+from embedeval.models import CheckDetail
 
 
 # ---- shared flow helpers (local copy; keep in sync across cases) ----
@@ -126,33 +106,108 @@ def _result_checked(code: str, api: str, need_exit: bool = True) -> bool:
 # ---- end helpers ----
 
 
-_SUCCESS_DONE = re.compile(r"\bdfu_target_done\s*\(\s*(?!false\b|0\s*\))[^)]*\)")
-_WRITE = re.compile(r"\bdfu_target_write\s*\(")
+_WRITE_API = "flash_img_buffered_write"
+_WRITE = re.compile(rf"\b{_WRITE_API}\s*\(")
+_UPGRADE = re.compile(r"\bboot_request_upgrade(?:_multi)?\s*\(")
+# Aborting = erasing the partly written upload slot.
+_ABORT = re.compile(r"\bboot_erase_img_bank\s*\(|\bflash_area_(?:erase|flatten)\s*\(")
 
 
-def _done_true_after_writes(code: str) -> bool:
-    """dfu_target_done(true) (any non-false argument) runs after the last write.
+def _call_args(text: str, pattern: "re.Pattern[str]") -> list[tuple[int, list[str]]]:
+    """(offset, top-level argument strings) for every call matching ``pattern``."""
+    out = []
+    for m in pattern.finditer(text):
+        i = text.find("(", m.start())
+        j = _match_close(text, i, "(", ")")
+        args, depth, cur = [], 0, ""
+        for ch in text[i + 1:j]:
+            if ch == "," and depth == 0:
+                args.append(cur.strip())
+                cur = ""
+                continue
+            depth += {"(": 1, ")": -1}.get(ch, 0)
+            cur += ch
+        args.append(cur.strip())
+        out.append((m.start(), args))
+    return out
 
-    The first ``dfu_target_done`` in the file is usually the
-    ``dfu_target_done(false)`` abort the prompt requires on init failure, so
-    "first done after last write" rejected correct code. Decided per function
-    (comments and strings ignored); when no function holds both a write and a
-    success-done, fall back to helper-aware call flow.
-    """
-    has_success = False
-    for _name, body in function_bodies(code):
-        body = strip_string_literals(body)
-        writes = [m.start() for m in _WRITE.finditer(body)]
-        dones = [m.start() for m in _SUCCESS_DONE.finditer(body)]
-        has_success = has_success or bool(dones)
-        if writes and dones:
-            return max(dones) > max(writes)
-    return has_success and ordered_in_call_flow(
-        code, ["dfu_target_write"], ["dfu_target_done"], second_anywhere_after=True
+
+def _const_value(code: str, arg: str) -> int | None:
+    """0/1 for false/true/BOOT_UPGRADE_*/literals/#defines; None when unknown."""
+    arg = arg.strip().strip("()").strip()
+    known = {"false": 0, "true": 1, "BOOT_UPGRADE_TEST": 0, "BOOT_UPGRADE_PERMANENT": 1}
+    if arg in known:
+        return known[arg]
+    if re.fullmatch(r"\d+[uU]?", arg):
+        return int(arg.rstrip("uU"))
+    if re.fullmatch(r"[A-Za-z_]\w*", arg):
+        m = re.search(rf"#define\s+{arg}\s+\(?\s*(\w+)\s*\)?\s*$", code, re.MULTILINE)
+        if m and m.group(1) != arg:
+            return _const_value(code, m.group(1))
+        return resolve_define(code, arg)
+    return None
+
+
+def _loop_spans(text: str) -> list[tuple[int, int]]:
+    out = []
+    for m in re.finditer(r"\b(?:for|while)\s*\(", text):
+        close = _match_close(text, m.end() - 1, "(", ")")
+        b0, b1 = _stmt_span(text, close + 1)
+        out.append((b0, b1))
+    for m in re.finditer(r"\bdo\s*\{", text):
+        b0 = m.end() - 1
+        out.append((b0, _match_close(text, b0, "{", "}") + 1))
+    return out
+
+
+def _flushed(code: str) -> bool:
+    """Some write passes a flush argument that is not constant false."""
+    text = _blank(code)
+    return any(
+        len(args) == 4 and _const_value(code, args[3]) != 0
+        for _pos, args in _call_args(text, _WRITE)
     )
 
 
-_ABORT = re.compile(r"\bdfu_target_done\s*\(\s*(?:false|0)\s*\)")
+def _flush_only_last(code: str) -> bool:
+    """No write inside a loop passes a constant ``true`` flush (flushing every chunk)."""
+    text = _blank(code)
+    loops = _loop_spans(text)
+    for pos, args in _call_args(text, _WRITE):
+        if len(args) == 4 and _const_value(code, args[3]) == 1 and any(a <= pos < b for a, b in loops):
+            return False
+    return True
+
+
+def _upgrade_is_test(code: str) -> bool:
+    """boot_request_upgrade() asks for a test (revertible) swap, not a permanent one."""
+    text = _blank(code)
+    calls = _call_args(text, _UPGRADE)
+    for _pos, args in calls:
+        if not args:
+            return False
+        mode = args[-1]
+        if _const_value(code, mode) == 1:
+            return False
+    return bool(calls)
+
+
+def _upgrade_after_writes(code: str) -> bool:
+    """boot_request_upgrade() runs after the last chunk write.
+
+    Decided per function (comments and strings ignored); when no function
+    holds both, fall back to helper-aware call flow.
+    """
+    has_upgrade = False
+    for _name, body in function_bodies(_blank(code)):
+        writes = [m.start() for m in _WRITE.finditer(body)]
+        ups = [m.start() for m in _UPGRADE.finditer(body)]
+        has_upgrade = has_upgrade or bool(ups)
+        if writes and ups:
+            return min(ups) > max(writes)
+    return has_upgrade and ordered_in_call_flow(
+        code, [_WRITE_API], ["boot_request_upgrade", "boot_request_upgrade_multi"]
+    )
 
 
 def _balanced_end(text: str, pos: int, open_ch: str, close_ch: str) -> int:
@@ -197,7 +252,7 @@ def _error_branch(text: str, call_pos: int) -> str:
 
 
 def _reaches_abort(text: str, block: str, bodies: dict[str, str], depth: int) -> bool:
-    """``block`` calls dfu_target_done(false), directly, via a helper, or a goto."""
+    """``block`` erases the upload slot, directly, via a helper, or a goto."""
     if _ABORT.search(block):
         return True
     for label in re.findall(r"\bgoto\s+(\w+)\s*;", block):
@@ -212,7 +267,7 @@ def _reaches_abort(text: str, block: str, bodies: dict[str, str], depth: int) ->
 
 
 def _failure_aborts(code: str, api: str, depth: int = 2) -> bool:
-    """The error branch after the first call of ``api`` aborts the DFU.
+    """The error branch after the first call of ``api`` erases the slot.
 
     If ``api`` is wrapped in a helper whose own branch only propagates the
     error, the caller's branch for that helper is examined instead.
@@ -232,147 +287,104 @@ def _failure_aborts(code: str, api: str, depth: int = 2) -> bool:
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
-    """Validate DFU target behavioral properties."""
+    """Validate flash_img DFU behavioral properties."""
     details: list[CheckDetail] = []
 
+    def _add(name: str, ok: bool, expected: str, bad: str) -> None:
+        details.append(CheckDetail(
+            check_name=name, passed=ok, expected=expected,
+            actual="ok" if ok else bad, check_type="constraint",
+        ))
+
     # Check 1: init before write (mandatory ordering)
-    # (LLM failure: calling dfu_target_write without prior init)
-    init_pos = find_in_code(generated_code, "dfu_target_init")
-    write_pos = find_in_code(generated_code, "dfu_target_write")
-    details.append(
-        CheckDetail(
-            check_name="init_before_write",
-            passed=init_pos != -1 and write_pos != -1 and init_pos < write_pos,
-            expected="dfu_target_init() before dfu_target_write()",
-            actual="correct order" if (init_pos != -1 and write_pos != -1 and init_pos < write_pos) else "wrong order or missing",
-            check_type="constraint",
-        )
+    _add(
+        "init_before_write",
+        ordered_in_call_flow(generated_code, ["flash_img_init", "flash_img_init_id"], [_WRITE_API]),
+        "flash_img_init() before flash_img_buffered_write()",
+        "wrong order or missing",
     )
 
-    # Check 2: done() called after all writes
-    # (LLM failure: omitting dfu_target_done entirely)
-    done_ok = _done_true_after_writes(generated_code)
-    details.append(
-        CheckDetail(
-            check_name="done_after_write",
-            passed=done_ok,
-            expected="dfu_target_done(true) called after all writes complete",
-            actual="correct" if done_ok else "missing or wrong order",
-            check_type="constraint",
-        )
+    # Check 2: the upgrade is requested only after all writes
+    # (LLM failure: never marking the image, or marking it before it is written)
+    _add(
+        "upgrade_after_writes",
+        _upgrade_after_writes(generated_code),
+        "boot_request_upgrade() called after all chunks are written",
+        "upgrade missing or requested before the image is written",
     )
 
-    # Check 3: Error path calls dfu_target_done(false) to abort
-    # (LLM failure: leaving DFU in partially initialized state on error)
-    has_abort = scoped_contains(generated_code, 'dfu_target_done(false)', scope='code_only')
-    details.append(
-        CheckDetail(
-            check_name="abort_on_error",
-            passed=has_abort,
-            expected="dfu_target_done(false) called on error path to abort",
-            actual="present" if has_abort else "missing (DFU left in bad state on error)",
-            check_type="constraint",
-        )
+    # Check 3: the last chunk is flushed (otherwise the buffered tail never
+    # reaches flash and MCUboot tests a truncated image)
+    _add(
+        "last_chunk_flushed",
+        _flushed(generated_code),
+        "flash_img_buffered_write(..., true) flushes the last chunk",
+        "flush is never set: the buffered tail of the image is never written",
+    )
+    _add(
+        "flush_only_last",
+        _flush_only_last(generated_code),
+        "flush = true only for the last chunk, not on every write in the loop",
+        "every chunk in the loop is written with flush = true",
     )
 
-    # Check 4: Error handling on init return value
-    has_init_err = scoped_contains(generated_code, 'dfu_target_init', scope='code_only') and (
-        scoped_contains(generated_code, '< 0', scope='code_only') or scoped_contains(generated_code, '!= 0', scope='code_only')
-    )
-    details.append(
-        CheckDetail(
-            check_name="init_error_handling",
-            passed=has_init_err,
-            expected="Return value of dfu_target_init() checked",
-            actual="present" if has_init_err else "missing",
-            check_type="constraint",
-        )
+    # Check 4: test swap, so MCUboot can revert an image that is never confirmed
+    _add(
+        "upgrade_requested_as_test",
+        _upgrade_is_test(generated_code),
+        "boot_request_upgrade(BOOT_UPGRADE_TEST)",
+        "permanent upgrade requested (no rollback possible) or upgrade missing",
     )
 
-    # Check 5: Reboot called after done(true)
-    done_true_pos = find_in_code(generated_code, "dfu_target_done(true)")
-    reboot_pos = find_in_code(generated_code, "sys_reboot")
-    details.append(
-        CheckDetail(
-            check_name="reboot_after_done",
-            passed=done_true_pos != -1 and reboot_pos != -1 and reboot_pos > done_true_pos,
-            expected="sys_reboot() called after dfu_target_done(true)",
-            actual="correct" if (done_true_pos != -1 and reboot_pos != -1 and reboot_pos > done_true_pos) else "wrong or missing",
-            check_type="constraint",
-        )
+    # Check 5: an aborted update erases the partly written slot
+    has_abort = bool(_ABORT.search(_blank(generated_code)))
+    _add(
+        "abort_on_error",
+        has_abort,
+        "boot_erase_img_bank(flash_img_get_upload_slot()) on the error path",
+        "missing (partial image left in the upload slot)",
     )
 
-    # Check 6: Error handling on dfu_target_write return value
-    # (LLM failure: ignoring write errors — partial flash writes go undetected)
-    # Every dfu_target_write() result must be tested: the call sits in an
-    # if/while/return/conditional expression, or its result variable is tested
-    # in an if/while before that variable is assigned again. A "< 0" anywhere
-    # in the file (e.g. on dfu_target_done(true)) is not enough.
-    write_err_handled = _write_results_checked(generated_code)
-    details.append(
-        CheckDetail(
-            check_name="write_error_handling",
-            passed=write_err_handled,
-            expected="Return value of dfu_target_write() checked (< 0 or != 0)",
-            actual="present" if write_err_handled else "missing (write errors silently ignored)",
-            check_type="constraint",
-        )
+    # Check 6: every write result is tested and a failure leaves the path
+    _add(
+        "write_error_handling",
+        bool(_WRITE.search(_blank(generated_code))) and _result_checked(generated_code, _WRITE_API),
+        "Every flash_img_buffered_write() result checked; failure returns",
+        "write errors ignored, or the update continues after a failed write",
     )
 
-    # Check 7: No partial write to flash if error occurs (error path leads to abort, not continue)
-    # (LLM failure: continuing to write chunks after a write error)
-    # Note: "return" in generated_code is always true for any C code — use
-    # check_return_after_error to verify that error-handling blocks contain returns.
-    abort_returns = (
-        scoped_contains(generated_code, 'dfu_target_done(false)', scope='code_only')
-        and check_return_after_error(generated_code)
-    )
-    details.append(
-        CheckDetail(
-            check_name="abort_and_return_on_error",
-            passed=abort_returns,
-            expected="On error: dfu_target_done(false) called AND function returns (no partial write continues)",
-            actual="correct" if abort_returns else "missing: may continue writing after error",
-            check_type="constraint",
-        )
-    )
-
-    # Check 8/9: "On any error: call dfu_target_done(false)". The branch that
-    # handles a failed dfu_target_init() / dfu_target_write() must itself
-    # abort; a dfu_target_done(false) somewhere else in the file is not enough.
-    # (dfu_target_init leaves the target selected even when its init fails.)
+    # Check 7/8: a failed write / upgrade request erases the slot (in its own
+    # error branch, via a helper or a goto)
     for api, name in (
-        ("dfu_target_init", "init_failure_aborts"),
-        ("dfu_target_write", "write_failure_aborts"),
+        (_WRITE_API, "write_failure_aborts"),
+        ("boot_request_upgrade", "upgrade_failure_aborts"),
     ):
-        aborts = _failure_aborts(generated_code, api)
-        details.append(
-            CheckDetail(
-                check_name=name,
-                passed=aborts,
-                expected=f"error branch after {api}() calls dfu_target_done(false)",
-                actual="aborts" if aborts else f"{api}() failure path does not abort the DFU",
-                check_type="constraint",
-            )
+        _add(
+            name,
+            _failure_aborts(generated_code, api),
+            f"error branch after {api}() erases the upload slot",
+            f"{api}() failure leaves a partial image behind",
         )
 
-    # Check 10/11: the init and the final done(true) results are tested by an
-    # if on THEIR result variable whose failure path leaves (a later if on the
-    # write loop's ret does not count)
+    # Check 9/10: init and upgrade results are tested; failure returns
     for api, name, label in (
-        ("dfu_target_init", "init_result_checked", "dfu_target_init()"),
-        (r"dfu_target_done(?=\s*\(\s*(?:true|1)\s*\))", "done_true_result_checked", "dfu_target_done(true)"),
+        ("flash_img_init", "init_result_checked", "flash_img_init()"),
+        ("boot_request_upgrade", "upgrade_result_checked", "boot_request_upgrade()"),
     ):
-        ok = _result_checked(generated_code, api)
-        details.append(
-            CheckDetail(
-                check_name=name,
-                passed=ok,
-                expected=f"{label} result tested and the failure path returns",
-                actual="checked" if ok else f"{label} result ignored",
-                check_type="constraint",
-            )
+        _add(
+            name,
+            bool(re.search(rf"\b{api}\s*\(", _blank(generated_code))) and _result_checked(generated_code, api),
+            f"{label} result tested and the failure path returns",
+            f"{label} result ignored",
         )
+
+    # Check 11: reboot only after the upgrade was requested
+    _add(
+        "reboot_after_upgrade",
+        ordered_in_call_flow(generated_code, ["boot_request_upgrade"], ["sys_reboot"]),
+        "sys_reboot() after boot_request_upgrade()",
+        "reboot before the image is marked, or missing",
+    )
 
     # Check: No cross-platform API contamination
     cross_plat = check_no_cross_platform_apis(generated_code, skip_platforms=["Linux_Userspace"])

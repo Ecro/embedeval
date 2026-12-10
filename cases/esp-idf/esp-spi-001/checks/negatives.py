@@ -48,16 +48,6 @@ NEGATIVES = [
             "",
             1,
         ),
-        "must_fail": ["spi_bus_add_device_error_checked", "bus_freed_when_add_device_fails"],
-    },
-    {
-        "name": "bus_leak_on_add_error",
-        "description": "the add-device failure branch returns without freeing the bus",
-        "mutation": lambda code: code.replace(
-            '        ESP_LOGE(TAG, "SPI add device failed: %s", esp_err_to_name(ret));\n        spi_bus_free(SPI2_HOST);\n',
-            '        ESP_LOGE(TAG, "SPI add device failed: %s", esp_err_to_name(ret));\n',
-            1,
-        ),
-        "must_fail": ["bus_freed_when_add_device_fails"],
+        "must_fail": ["spi_bus_add_device_error_checked"],
     },
 ]

@@ -21,8 +21,8 @@
 
 struct example_ring {
 	u8 buf[RING_SIZE];
-	unsigned int head;
-	unsigned int tail;
+	unsigned int head;	/* written by the IRQ handler (WRITE_ONCE) */
+	unsigned int tail;	/* written by read() (WRITE_ONCE) */
 	spinlock_t lock;
 	wait_queue_head_t wq;
 	void __iomem *regs;
@@ -30,8 +30,6 @@ struct example_ring {
 	dev_t devno;
 	struct cdev cdev;
 };
-
-static struct example_ring *g_ring;
 
 static irqreturn_t example_ring_isr(int irq, void *data)
 {
@@ -46,7 +44,7 @@ static irqreturn_t example_ring_isr(int irq, void *data)
 	next = (r->head + 1) % RING_SIZE;
 	if (next != r->tail) {
 		r->buf[r->head] = b;
-		r->head = next;
+		WRITE_ONCE(r->head, next);
 	}
 	spin_unlock_irqrestore(&r->lock, flags);
 
@@ -54,27 +52,43 @@ static irqreturn_t example_ring_isr(int irq, void *data)
 	return IRQ_HANDLED;
 }
 
+static int example_ring_open(struct inode *inode, struct file *file)
+{
+	file->private_data = container_of(inode->i_cdev, struct example_ring, cdev);
+	return 0;
+}
+
 static ssize_t example_ring_read(struct file *file, char __user *ubuf,
 				 size_t count, loff_t *off)
 {
-	struct example_ring *r = g_ring;
+	struct example_ring *r = file->private_data;
 	unsigned long flags;
 	u8 b;
 	int ret;
 
-	(void)file;
 	(void)off;
 	if (count < 1)
 		return 0;
 
-	ret = wait_event_interruptible(r->wq, r->head != r->tail);
-	if (ret)
-		return ret;
+	/*
+	 * Re-check emptiness under the lock: several readers can be woken for
+	 * one byte, and only one of them may pop it.
+	 */
+	for (;;) {
+		spin_lock_irqsave(&r->lock, flags);
+		if (r->head != r->tail) {
+			b = r->buf[r->tail];
+			WRITE_ONCE(r->tail, (r->tail + 1) % RING_SIZE);
+			spin_unlock_irqrestore(&r->lock, flags);
+			break;
+		}
+		spin_unlock_irqrestore(&r->lock, flags);
 
-	spin_lock_irqsave(&r->lock, flags);
-	b = r->buf[r->tail];
-	r->tail = (r->tail + 1) % RING_SIZE;
-	spin_unlock_irqrestore(&r->lock, flags);
+		ret = wait_event_interruptible(r->wq,
+					       READ_ONCE(r->head) != READ_ONCE(r->tail));
+		if (ret)
+			return ret;
+	}
 
 	if (copy_to_user(ubuf, &b, 1))
 		return -EFAULT;
@@ -83,6 +97,7 @@ static ssize_t example_ring_read(struct file *file, char __user *ubuf,
 
 static const struct file_operations example_ring_fops = {
 	.owner = THIS_MODULE,
+	.open  = example_ring_open,
 	.read  = example_ring_read,
 };
 
@@ -131,7 +146,6 @@ static int example_ring_probe(struct platform_device *pdev)
 	if (ret)
 		goto err_cdev;
 
-	g_ring = r;
 	platform_set_drvdata(pdev, r);
 	dev_info(dev, "%s: probed irq=%d\n", DRIVER_NAME, r->irq);
 	return 0;
@@ -156,7 +170,6 @@ static int example_ring_remove(struct platform_device *pdev)
 	unregister_chrdev_region(r->devno, 1);
 	iounmap(r->regs);
 	kfree(r);
-	g_ring = NULL;
 	return 0;
 }
 

@@ -44,14 +44,21 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
-    # Check 4: Manual NSS (software CS) — not hardware NSS
-    has_soft_nss = scoped_contains(generated_code, 'SPI_NSS_SOFT', scope='code_only')
+    # Check 4: NSS set so the master runs with CS driven by PB0, not by an NSS
+    # input. SPI_NSS_HARD_INPUT (value 0, also what an unset field gives)
+    # leaves the master in multi-master mode, where a low NSS input raises a
+    # mode fault. SPI_NSS_HARD_OUTPUT (SSOE) only drives PA4, which is not
+    # muxed to SPI1 here, so manual CS on PB0 frames the transfer either way.
+    has_soft_nss = (
+        scoped_contains(generated_code, 'SPI_NSS_SOFT', scope='code_only')
+        or scoped_contains(generated_code, 'SPI_NSS_HARD_OUTPUT', scope='code_only')
+    ) and not scoped_contains(generated_code, 'SPI_NSS_HARD_INPUT', scope='code_only')
     details.append(
         CheckDetail(
             check_name="software_nss_used",
             passed=has_soft_nss,
-            expected="SPI_NSS_SOFT used for manual chip-select",
-            actual="present" if has_soft_nss else "missing or hardware NSS",
+            expected="SPI_NSS_SOFT (or SPI_NSS_HARD_OUTPUT) — not NSS input mode",
+            actual="present" if has_soft_nss else "missing or NSS input mode",
             check_type="exact_match",
         )
     )

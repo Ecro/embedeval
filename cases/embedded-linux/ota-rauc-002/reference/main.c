@@ -6,15 +6,11 @@ description=A/B rootfs bundle with install-check hook
 [bundle]
 format=plain
 
-[image.rootfs.0]
-filename=rootfs-0.ext4
+[image.rootfs]
+filename=rootfs.ext4
 sha256=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-size=104857600
-
-[image.rootfs.1]
-filename=rootfs-1.ext4
-sha256=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
 size=104857600
 
 [hooks]
 filename=install-check.sh
+hooks=install-check

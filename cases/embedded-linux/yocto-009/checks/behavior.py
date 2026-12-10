@@ -44,17 +44,19 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
-    # 3. BBFILE_PATTERN_ is anchored to ${LAYERDIR} with a caret regex
-    # (required by BitBake — otherwise it matches everything).
+    # 3. BBFILE_PATTERN_ is pinned to ${LAYERDIR} (req 4). BitBake matches it
+    # with re.match() (cooker.calc_bbfile_priority), which already anchors at
+    # the start of the path, so the conventional leading caret is optional;
+    # what matters is that the pattern starts with the layer directory.
     has_anchored_pattern = bool(
-        re.search(r"BBFILE_PATTERN_\S+\s*=\s*\"\^\$\{LAYERDIR\}", body)
+        re.search(r"BBFILE_PATTERN_\S+\s*=\s*\"\^?\$\{LAYERDIR\}", body)
     )
     details.append(
         CheckDetail(
             check_name="bbfile_pattern_anchored",
             passed=has_anchored_pattern,
-            expected='BBFILE_PATTERN_* = "^${LAYERDIR}/"',
-            actual="present" if has_anchored_pattern else "missing caret anchor",
+            expected='BBFILE_PATTERN_* = "^${LAYERDIR}/" (caret optional: re.match)',
+            actual="present" if has_anchored_pattern else "pattern not pinned to ${LAYERDIR}",
             check_type="constraint",
         )
     )

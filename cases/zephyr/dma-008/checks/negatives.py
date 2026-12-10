@@ -62,11 +62,18 @@ NEGATIVES = [
     },
     {
         "name": "error_detected_but_no_return",
+        # Drops the timeout return too: with it, the k_sem_take() guard still
+        # returns an error right after "DMA error" (the callback never gives
+        # the semaphore on error), which is accepted.
         "mutation": lambda code: code.replace(
             "return dma_error;",
             'printk("error detected but continuing anyway\\n");'
+        ).replace(
+            "\t\tprintk(\"DMA timed out\\n\");\n\t\treturn ret;",
+            "\t\tprintk(\"DMA timed out\\n\");",
+            1,
         ),
-        "should_fail": ["error_flag_causes_return"],
+        "must_fail": ["error_flag_causes_return"],
         "bug_description": "Error flag checked but program continues — no early return on error",
     },
     # --- safety-rule holes closed 2026-12 ---

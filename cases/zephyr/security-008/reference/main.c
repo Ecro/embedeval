@@ -34,6 +34,7 @@ int hmac_sha256(const uint8_t *key, size_t key_len, const uint8_t *msg,
 				    PSA_ALG_HMAC(PSA_ALG_SHA_256));
 	if (status != PSA_SUCCESS) {
 		printk("psa_mac_sign_setup failed: %d\n", status);
+		psa_mac_abort(&operation);
 		psa_destroy_key(key_id);
 		return -1;
 	}
@@ -66,6 +67,7 @@ int main(void)
 	status = psa_crypto_init();
 	if (status != PSA_SUCCESS) {
 		printk("psa_crypto_init failed: %d\n", status);
+		printk("HMAC FAILED\n");
 		return -1;
 	}
 

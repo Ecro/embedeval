@@ -5,32 +5,34 @@ Context:
 - Target: embedded Linux device on Yocto kirkstone with RAUC 1.7.
 - A/B layout: two rootfs partitions. At install time RAUC writes to
   the currently inactive slot, then flips the boot selector — an
-  atomic switchover. Slots share a class (``rootfs``) but have
-  distinct indices (0 and 1).
+  atomic switchover. Both slots share the class ``rootfs`` (the slots
+  themselves, ``rootfs.0`` and ``rootfs.1``, are declared in the
+  device's ``system.conf``, not in the bundle).
 - Per-slot hooks or a global install-check hook run at defined points
-  in the install pipeline. The ``[hooks]`` section registers a hook
-  filename that exists inside the bundle.
+  in the install pipeline. The ``[hooks]`` section names a hook
+  script that exists inside the bundle and enables the global hooks
+  the bundle uses.
 
 Requirements:
 1. ``[update]`` section with ``compatible=<vendor,product>``,
    ``version=<semver>``, and ``description=<string>``.
-2. ``[bundle]`` section with ``format=<plain|verity|crypt>``.
-3. Two rootfs slot sections:
-   - ``[image.rootfs.0]`` — index 0.
-   - ``[image.rootfs.1]`` — index 1.
-   Each has ``filename``, ``sha256``, and ``size`` directives. The
-   filenames AND sha256 values across the two slots are distinct
-   (different images per slot); sharing either would mean both slots
-   point at the same bytes, breaking the A/B invariant.
-4. ``[hooks]`` section registering a global hook:
-   ``filename=<hook-script-name>`` — the executable that RAUC runs for
-   the install lifecycle.
-5. Slot class naming follows ``image.<class>.<index>`` — index is a
-   non-negative integer. NOT ``image.rootfs.a`` / ``image.rootfs.b``.
+2. ``[bundle]`` section with ``format=<plain|verity>``.
+3. One rootfs image section, ``[image.rootfs]``, with ``filename``,
+   ``sha256``, and ``size`` directives. The bundle carries a single
+   rootfs image; RAUC installs it into whichever rootfs slot is
+   inactive.
+4. ``[hooks]`` section registering the global install-check hook:
+   ``filename=<hook-script-name>`` — the executable that RAUC runs —
+   and ``hooks=install-check`` to enable it (``filename`` alone only
+   names the script; no hook runs).
+5. Image sections are named ``image.<slot-class>`` — the slot class,
+   with no slot index. NOT ``image.rootfs.0`` / ``image.rootfs.1``: in
+   a manifest a suffix after the class names a board variant, not a
+   slot.
 
-Directive surface: ``[update]``, ``[bundle]``, ``[image.rootfs.0]``,
-``[image.rootfs.1]``, ``[hooks]``, ``compatible``, ``version``,
-``description``, ``format``, ``filename``, ``sha256``, ``size``.
+Directive surface: ``[update]``, ``[bundle]``, ``[image.rootfs]``,
+``[hooks]``, ``compatible``, ``version``, ``description``, ``format``,
+``filename``, ``sha256``, ``size``, ``hooks``.
 
 Do NOT reference the ``rauc`` CLI, and do NOT wrap content in YAML /
 TOML / libconfig / JSON.

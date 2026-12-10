@@ -1,6 +1,6 @@
 #include <zephyr/kernel.h>
 #include <zephyr/dfu/mcuboot.h>
-#include <zephyr/dfu/dfu_target.h>
+#include <zephyr/dfu/flash_img.h>
 #include <zephyr/sys/reboot.h>
 
 #define CONFIRM_TIMEOUT_MS  30000
@@ -17,6 +17,7 @@ typedef enum {
 } ota_state_t;
 
 static uint8_t chunk[CHUNK_SIZE];
+static struct flash_img_context img_ctx;
 
 static int self_test(void)
 {
@@ -42,17 +43,18 @@ static int ota_do_download(ota_state_t *state)
 	int ret;
 	int i;
 
-	ret = dfu_target_init(DFU_TARGET_IMAGE_TYPE_MCUBOOT, 0, TOTAL_SIZE, NULL);
+	ret = flash_img_init(&img_ctx);
 	if (ret < 0) {
-		printk("dfu_target_init failed: %d\n", ret);
+		printk("flash_img_init failed: %d\n", ret);
 		return ret;
 	}
 
 	for (i = 0; i < NUM_CHUNKS; i++) {
-		ret = dfu_target_write(chunk, sizeof(chunk));
+		ret = flash_img_buffered_write(&img_ctx, chunk, sizeof(chunk),
+					       i == NUM_CHUNKS - 1);
 		if (ret < 0) {
-			printk("dfu_target_write failed at chunk %d: %d\n", i + 1, ret);
-			dfu_target_done(false);
+			printk("flash_img_buffered_write failed at chunk %d: %d\n", i + 1, ret);
+			(void)boot_erase_img_bank(flash_img_get_upload_slot());
 			return ret;
 		}
 	}
@@ -64,11 +66,17 @@ static int ota_do_download(ota_state_t *state)
 static int ota_do_verify(ota_state_t *state)
 {
 	int ret;
+	size_t written = flash_img_bytes_written(&img_ctx);
 
-	ret = dfu_target_done(true);
+	if (written != TOTAL_SIZE) {
+		printk("Image incomplete: %u of %u bytes\n",
+		       (unsigned int)written, (unsigned int)TOTAL_SIZE);
+		return -EIO;
+	}
+
+	ret = boot_request_upgrade(BOOT_UPGRADE_TEST);
 	if (ret < 0) {
-		printk("dfu_target_done failed: %d\n", ret);
-		dfu_target_done(false);
+		printk("boot_request_upgrade failed: %d\n", ret);
 		return ret;
 	}
 
@@ -87,7 +95,6 @@ static int ota_do_reboot(ota_state_t *state)
 static int ota_do_confirm(ota_state_t *state)
 {
 	int ret;
-	int64_t deadline = k_uptime_get() + CONFIRM_TIMEOUT_MS;
 
 	if (boot_is_img_confirmed()) {
 		printk("Image already confirmed\n");
@@ -98,10 +105,11 @@ static int ota_do_confirm(ota_state_t *state)
 	ret = self_test();
 	if (ret != 0) {
 		printk("Self-test failed (%d) — not confirming, rollback will occur\n", ret);
-		return ret;
+		return -EIO;
 	}
 
-	if (k_uptime_get() > deadline) {
+	/* The 30 s window starts at boot, so it cannot be restarted */
+	if (k_uptime_get() > CONFIRM_TIMEOUT_MS) {
 		printk("Confirm timeout — not confirming, rollback will occur\n");
 		return -ETIMEDOUT;
 	}

@@ -1,15 +1,15 @@
 # EmbedEval Test Results
 
-*Last updated: 2026-12-09 15:40 UTC*
+*Last updated: 2026-12-10 04:14 UTC*
 
 ## Summary
 
-> **968 case(s) need retesting** — run `/test <model> --retest-only`
+> **974 case(s) need retesting** — run `/test <model> --retest-only`
 
 | Model | Cases | Passed | Failed | pass@1 | Retest |
 |-------|-------|--------|--------|--------|--------|
-| claude-code://claude-opus-5 | 267 | 187 | 80 | 70.0% | 246 |
-| claude-code://claude-sonnet-5 | 263 | 177 | 86 | 67.3% | 248 |
+| claude-code://claude-opus-5 | 267 | 187 | 80 | 70.0% | 250 |
+| claude-code://claude-sonnet-5 | 263 | 177 | 86 | 67.3% | 250 |
 | claude-code://claude-sonnet-5-5 | 267 | 253 | 14 | 94.8% | - |
 | claude-code://haiku | 233 | 133 | 100 | 57.1% | 233 |
 | claude-code://sonnet | 239 | 163 | 76 | 68.2% | 233 |
@@ -17,7 +17,7 @@
 
 ## claude-code://claude-opus-5
 
-### Needs Retest (246)
+### Needs Retest (250)
 
 - **adc-001** (was PASS, tested 2026-09-09)
 - **adc-002** (was PASS, tested 2026-09-09)
@@ -117,6 +117,7 @@
 - **linux-driver-018** (was PASS, tested 2026-09-09)
 - **linux-userspace-001** (was FAIL, tested 2026-09-09)
 - **linux-userspace-002** (was PASS, tested 2026-09-09)
+- **linux-userspace-003** (was PASS, tested 2026-09-09)
 - **linux-userspace-004** (was PASS, tested 2026-09-09)
 - **linux-userspace-006** (was PASS, tested 2026-09-09)
 - **linux-userspace-007** (was PASS, tested 2026-09-09)
@@ -264,7 +265,10 @@
 - **watchdog-008** (was PASS, tested 2026-09-09)
 - **watchdog-009** (was FAIL, tested 2026-09-09)
 - **watchdog-010** (was PASS, tested 2026-09-09)
+- **yocto-004** (was PASS, tested 2026-09-09)
 - **yocto-007** (was FAIL, tested 2026-09-09)
+- **yocto-009** (was PASS, tested 2026-09-09)
+- **yocto-013** (was PASS, tested 2026-09-09)
 
 | Category | Cases | Passed | pass@1 | Failed Checks |
 |----------|-------|--------|--------|---------------|
@@ -403,7 +407,7 @@
 
 ## claude-code://claude-sonnet-5
 
-### Needs Retest (248)
+### Needs Retest (250)
 
 - **adc-001** (was PASS, tested 2026-07-19)
 - **adc-002** (was PASS, tested 2026-07-19)
@@ -449,6 +453,7 @@
 - **dma-010** (was PASS, tested 2026-07-19)
 - **dma-011** (was PASS, tested 2026-07-19)
 - **dma-012** (was FAIL, tested 2026-07-19)
+- **esp-adc-001** (was FAIL, tested 2026-07-19)
 - **esp-ble-001** (was PASS, tested 2026-07-19)
 - **esp-gpio-001** (was PASS, tested 2026-07-19)
 - **esp-i2c-001** (was PASS, tested 2026-07-19)
@@ -649,6 +654,7 @@
 - **watchdog-008** (was PASS, tested 2026-07-19)
 - **watchdog-009** (was FAIL, tested 2026-07-19)
 - **watchdog-010** (was PASS, tested 2026-07-19)
+- **yocto-004** (was FAIL, tested 2026-07-19)
 - **yocto-006** (was PASS, tested 2026-07-19)
 - **yocto-007** (was FAIL, tested 2026-07-19)
 - **yocto-009** (was PASS, tested 2026-07-19)
@@ -718,7 +724,7 @@
 | dma-007 | L0 | two_dma_config_calls | 2026-07-19 | RETEST |
 | dma-009 | L3 | dma_start_called_twice | 2026-07-19 | RETEST |
 | dma-012 | L0 | buffer_alignment | 2026-07-19 | RETEST |
-| esp-adc-001 | L3 | adc_read_error_checked | 2026-07-19 | - |
+| esp-adc-001 | L3 | adc_read_error_checked | 2026-07-19 | RETEST |
 | esp-wifi-001 | L3 | nvs_initialized_before_wifi | 2026-07-19 | RETEST |
 | gpio-basic-010 | L1 | west_build_docker | 2026-07-19 | RETEST |
 | isr-concurrency-001 | L0 | no_printk | 2026-07-19 | RETEST |
@@ -791,7 +797,7 @@
 | watchdog-009 | L0 | window_min_greater_than_zero, window_max_greater_than_zero, window_min_less_than_max | 2026-07-19 | RETEST |
 | yocto-002 | L0 | lic_files_chksum, srcrev_defined | 2026-07-19 | - |
 | yocto-003 | L0 | summary_defined, license_defined, inherit_systemd, systemd_service_var (+2) | 2026-07-19 | - |
-| yocto-004 | L0 | depends_defined, rdepends_defined, do_install_defined | 2026-07-19 | - |
+| yocto-004 | L0 | depends_defined, rdepends_defined, do_install_defined | 2026-07-19 | RETEST |
 | yocto-005 | L0 | summary_defined, license_defined, inherit_module, src_uri_defined (+2) | 2026-07-19 | - |
 | yocto-007 | L3 | rootfs_size_uses_weak_assignment | 2026-07-19 | RETEST |
 
@@ -823,10 +829,10 @@
 | memory-opt | 12 | 12 | 100% | - |
 | networking | 10 | 9 | 90% | recv_buffer_distinct_from_tmp_buf |
 | networking-kernel | 5 | 5 | 100% | - |
-| ota | 11 | 10 | 91% | no_confirm_retry_after_timeout |
+| ota | 11 | 11 | 100% | - |
 | ota-rauc | 2 | 2 | 100% | - |
 | ota-swupdate | 4 | 4 | 100% | - |
-| power-mgmt | 10 | 10 | 100% | - |
+| power-mgmt | 10 | 9 | 90% | west_build_docker |
 | pwm | 1 | 1 | 100% | - |
 | security | 10 | 9 | 90% | hidden_tests |
 | sensor-driver | 10 | 9 | 90% | west_build_docker |
@@ -851,20 +857,20 @@
 
 | Case | Layer | Failed Checks | Tested |
 |------|-------|---------------|--------|
-| boot-004 | L1 | kconfig_fragment_valid | 2026-12-09 |
-| boot-006 | L0 | hidden_encrypt_rsa_not_assigned | 2026-12-09 |
-| device-tree-007 | L1 | devicetree_overlay_valid | 2026-12-09 |
-| dma-010 | L3 | dma_source_address_valid | 2026-12-09 |
-| isr-concurrency-010 | L3 | single_producer_context | 2026-12-09 |
-| kconfig-002 | L1 | kconfig_fragment_valid | 2026-12-09 |
-| kconfig-005 | L1 | kconfig_fragment_valid | 2026-12-09 |
-| kconfig-006 | L1 | kconfig_fragment_valid | 2026-12-09 |
-| kconfig-010 | L1 | kconfig_fragment_valid | 2026-12-09 |
-| networking-009 | L3 | recv_buffer_distinct_from_tmp_buf | 2026-12-09 |
-| ota-005 | L3 | no_confirm_retry_after_timeout | 2026-12-09 |
-| security-002 | L2 | hidden_tests | 2026-12-09 |
-| sensor-driver-010 | L1 | west_build_docker | 2026-12-09 |
-| watchdog-006 | L1 | west_build_docker | 2026-12-09 |
+| boot-004 | L1 | kconfig_fragment_valid | 2026-12-10 |
+| boot-006 | L0 | hidden_encrypt_rsa_not_assigned | 2026-12-10 |
+| device-tree-007 | L1 | devicetree_overlay_valid | 2026-12-10 |
+| dma-010 | L3 | dma_source_address_valid | 2026-12-10 |
+| isr-concurrency-010 | L3 | single_producer_context | 2026-12-10 |
+| kconfig-002 | L1 | kconfig_fragment_valid | 2026-12-10 |
+| kconfig-005 | L1 | kconfig_fragment_valid | 2026-12-10 |
+| kconfig-006 | L1 | kconfig_fragment_valid | 2026-12-10 |
+| kconfig-010 | L1 | kconfig_fragment_valid | 2026-12-10 |
+| networking-009 | L3 | recv_buffer_distinct_from_tmp_buf | 2026-12-10 |
+| power-mgmt-005 | L1 | west_build_docker | 2026-12-10 |
+| security-002 | L2 | hidden_tests | 2026-12-10 |
+| sensor-driver-010 | L1 | west_build_docker | 2026-12-10 |
+| watchdog-006 | L1 | west_build_docker | 2026-12-10 |
 
 ## claude-code://haiku
 

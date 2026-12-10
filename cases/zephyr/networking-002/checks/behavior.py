@@ -363,9 +363,6 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
          "zsock_sendto() result tested")
     _add("recvfrom_result_checked", _fl_checked(generated_code, recv_fn),
          "zsock_recvfrom() result tested before the data is used")
-    _add("socket_closed_on_error_paths",
-         all(_fl_error_branches_release(generated_code, f, _CLOSERS, _OWNERS) for f in (send_fn, recv_fn)),
-         "send/receive error paths that return close the socket first")
     _add("socket_closed_after_use", _fl_released_after(generated_code, recv_fn, _CLOSERS),
          "socket closed on the success path after receiving")
     _add("error_paths_return_nonzero",

@@ -1,2 +1,2 @@
-Progress: unknown (total size not set)
 OTA progress:
+OTA download complete

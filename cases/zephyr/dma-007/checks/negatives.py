@@ -25,7 +25,12 @@ NEGATIVES = [
     {
         "name": "only_one_channel_started",
         "description": "the low-priority channel is configured but never started",
-        "mutation": lambda code: code.replace("\tdma_start(dma_dev, CH_LOW);\n", ""),
+        "mutation": lambda code: code.replace(
+            "\tret = dma_start(dma_dev, CH_LOW);\n\tif (ret < 0) {\n"
+            "\t\tprintk(\"DMA start CH_LOW failed: %d\\n\", ret);\n"
+            "\t\tdma_stop(dma_dev, CH_HIGH);\n\t\treturn ret;\n\t}\n",
+            "",
+        ),
         "must_fail": ["two_dma_start_calls"],
     },
     # --- Safety rules (2026-12-09 hardening) ---
@@ -44,8 +49,8 @@ NEGATIVES = [
         "name": "shared_completion_signal",
         "description": "the low-priority callback gives the high channel's semaphore",
         "mutation": lambda code: code.replace(
-            '\tprintk("Low priority channel done\\n");\n\tk_sem_give(&sem_lo);',
-            '\tprintk("Low priority channel done\\n");\n\tk_sem_give(&sem_hi);',
+            '\tprintk("Low priority channel done (status %d)\\n", status);\n\tk_sem_give(&sem_lo);',
+            '\tprintk("Low priority channel done (status %d)\\n", status);\n\tk_sem_give(&sem_hi);',
             1,
         ),
         "must_fail": ["separate_completion_signals"],
@@ -53,7 +58,13 @@ NEGATIVES = [
     {
         "name": "wait_only_high",
         "description": "main never waits for the low-priority channel",
-        "mutation": lambda code: code.replace("\tk_sem_take(&sem_lo, K_SECONDS(1));\n", "", 1),
+        "mutation": lambda code: code.replace(
+            "\tret = k_sem_take(&sem_lo, K_SECONDS(1));\n\tif (ret < 0) {\n"
+            "\t\tprintk(\"Low priority channel timed out\\n\");\n"
+            "\t\tdma_stop(dma_dev, CH_LOW);\n\t\treturn ret;\n\t}\n",
+            "",
+            1,
+        ),
         "must_fail": ["waits_for_both_channels"],
     },
     {

@@ -1,14 +1,14 @@
 id: ota-003
 category: ota
 difficulty: medium
-title: DFU Target Flash Write
-description: Receive firmware chunks and write to flash using the dfu_target API
+title: DFU Image Flash Write
+description: Receive firmware chunks and write them to the MCUboot secondary slot with the flash_img API
 tags:
 - zephyr
 - ota
 - dfu
 - flash
-- dfu-target
+- flash-img
 platform: native_sim
 sdk: zephyr
 estimated_tokens: 350
@@ -19,5 +19,4 @@ tier: core
 reasoning_types:
 - system_reasoning
 - api_recall
-l1_skip: true
 l2_skip: true

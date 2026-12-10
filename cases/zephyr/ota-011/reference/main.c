@@ -26,7 +26,9 @@ int main(void)
 	int ret = boot_write_img_confirmed();
 
 	if (ret != 0) {
-		printk("boot_write_img_confirmed failed: %d\n", ret);
+		/* Confirmation failed: the image is still unconfirmed, so MCUboot
+		 * restores the previous version on the next boot. */
+		printk("rollback pending\n");
 		return ret;
 	}
 

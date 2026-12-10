@@ -105,4 +105,19 @@ NEGATIVES = [
         "mutation": lambda code: code.replace("if (data->data_len == strlen(TARGET_NAME) &&\n\t\t    memcmp(", "if (memcmp(", 1),
         "must_fail": ["target_name_match_exact"],
     },
+    {
+        "name": "enable_and_scan_unchecked",
+        "description": "neither bt_enable() nor bt_le_scan_start() result is checked: "
+        "a failed enable leaves the app silently not scanning",
+        "mutation": lambda code: code.replace(
+            "\terr = bt_enable(NULL);\n\tif (err) {\n\t\tprintk(\"Bluetooth init failed: %d\\n\", err);\n\t\treturn err;\n\t}\n",
+            "\t(void)bt_enable(NULL);\n",
+            1,
+        ).replace(
+            "\terr = bt_le_scan_start(BT_LE_SCAN_ACTIVE, NULL);\n\tif (err) {\n\t\tprintk(\"Scanning failed: %d\\n\", err);\n\t\treturn err;\n\t}\n",
+            "\t(void)bt_le_scan_start(BT_LE_SCAN_ACTIVE, NULL);\n",
+            1,
+        ),
+        "must_fail": ["bt_enable_error_checked"],
+    },
 ]

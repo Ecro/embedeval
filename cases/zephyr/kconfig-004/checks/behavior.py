@@ -1,5 +1,7 @@
 """Behavioral checks for Zephyr logging Kconfig fragment (metamorphic properties)."""
 
+import re
+
 from embedeval.models import CheckDetail
 
 _HALLUCINATED_CONFIGS = [
@@ -21,6 +23,37 @@ def _parse_config(generated_code: str) -> dict[str, str]:
     return config
 
 
+def _assignments(generated_code: str) -> dict[str, str]:
+    """Symbol -> value, counting `# CONFIG_X is not set` as n (as Kconfig does)."""
+    config: dict[str, str] = {}
+    for line in generated_code.strip().splitlines():
+        line = line.strip()
+        not_set = re.match(r"#\s*(CONFIG_\w+)\s+is not set", line)
+        if not_set:
+            config[not_set.group(1)] = "n"
+        elif line and not line.startswith("#") and "=" in line:
+            key, val = line.split("=", 1)
+            config[key.strip()] = val.strip()
+    return config
+
+
+def _uart_backend_on(config: dict[str, str]) -> bool:
+    """LOG_BACKEND_UART is set, or left at its Zephyr 4.1 default.
+
+    It is `default y if !SHELL_BACKEND_SERIAL` and depends on UART_CONSOLE
+    (on by default), and the prompt only asks for the feature, so with LOG=y
+    leaving it unset still enables it — unless the fragment turns it, the
+    console, or the serial driver off, or brings in the serial shell backend.
+    """
+    if config.get("CONFIG_LOG_BACKEND_UART") == "y":
+        return True
+    if "CONFIG_LOG_BACKEND_UART" in config or config.get("CONFIG_LOG") != "y":
+        return False
+    if any(config.get(k) == "n" for k in ("CONFIG_UART_CONSOLE", "CONFIG_CONSOLE", "CONFIG_SERIAL")):
+        return False
+    return not any(config.get(k) == "y" for k in ("CONFIG_SHELL", "CONFIG_SHELL_BACKEND_SERIAL"))
+
+
 def run_checks(generated_code: str) -> list[CheckDetail]:
     """Validate logging Kconfig mutual exclusion and buffer invariants."""
     details: list[CheckDetail] = []
@@ -29,7 +62,7 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     log_enabled = config.get("CONFIG_LOG") == "y"
     deferred_enabled = config.get("CONFIG_LOG_MODE_DEFERRED") == "y"
     immediate_enabled = config.get("CONFIG_LOG_MODE_IMMEDIATE") == "y"
-    uart_backend_enabled = config.get("CONFIG_LOG_BACKEND_UART") == "y"
+    uart_backend_enabled = _uart_backend_on(_assignments(generated_code))
     buffer_size_raw = config.get("CONFIG_LOG_BUFFER_SIZE", "0")
 
     # Check 1: No hallucinated CONFIG options
@@ -160,7 +193,11 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         "CONFIG_LOG_BACKEND_FS",
         "CONFIG_LOG_MODE_DEFERRED",
     ]
-    all_present = all(config.get(k) == "y" for k in required_y) and buffer_size > 0
+    all_present = (
+        all(config.get(k) == "y" for k in required_y if k != "CONFIG_LOG_BACKEND_UART")
+        and uart_backend_enabled
+        and buffer_size > 0
+    )
     details.append(
         CheckDetail(
             check_name="all_required_configs_enabled",

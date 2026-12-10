@@ -1,77 +1,45 @@
-"""Static analysis checks for DFU target flash write."""
+"""Static analysis checks for flash_img DFU write."""
 
+import re
+
+from embedeval.check_utils import blank_comments, scoped_contains, strip_string_literals
 from embedeval.models import CheckDetail
-from embedeval.check_utils import scoped_contains
+
+
+def _calls(code: str, api: str) -> bool:
+    return bool(re.search(rf"\b{api}\s*\(", strip_string_literals(blank_comments(code))))
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
-    """Validate DFU target code structure."""
+    """Validate flash_img DFU code structure."""
     details: list[CheckDetail] = []
 
-    has_dfu_target_h = scoped_contains(generated_code, 'dfu/dfu_target.h', scope='code_only')
+    has_flash_img_h = scoped_contains(generated_code, "zephyr/dfu/flash_img.h", scope="code_only")
     details.append(
         CheckDetail(
-            check_name="dfu_target_header",
-            passed=has_dfu_target_h,
-            expected="zephyr/dfu/dfu_target.h included",
-            actual="present" if has_dfu_target_h else "missing",
+            check_name="flash_img_header",
+            passed=has_flash_img_h,
+            expected="zephyr/dfu/flash_img.h included",
+            actual="present" if has_flash_img_h else "missing",
             check_type="exact_match",
         )
     )
 
-    has_init = scoped_contains(generated_code, 'dfu_target_init', scope='code_only')
-    details.append(
-        CheckDetail(
-            check_name="dfu_target_init",
-            passed=has_init,
-            expected="dfu_target_init() called",
-            actual="present" if has_init else "missing",
-            check_type="exact_match",
+    for api, name, what in (
+        ("flash_img_init", "flash_img_init_called", "flash_img_init() called"),
+        ("flash_img_buffered_write", "flash_img_write_called", "flash_img_buffered_write() called"),
+        ("boot_request_upgrade", "upgrade_requested", "boot_request_upgrade() called"),
+        ("sys_reboot", "sys_reboot_after_dfu", "sys_reboot() called after the DFU"),
+    ):
+        ok = _calls(generated_code, api)
+        details.append(
+            CheckDetail(
+                check_name=name,
+                passed=ok,
+                expected=what,
+                actual="present" if ok else "missing",
+                check_type="exact_match",
+            )
         )
-    )
-
-    has_write = scoped_contains(generated_code, 'dfu_target_write', scope='code_only')
-    details.append(
-        CheckDetail(
-            check_name="dfu_target_write",
-            passed=has_write,
-            expected="dfu_target_write() called",
-            actual="present" if has_write else "missing",
-            check_type="exact_match",
-        )
-    )
-
-    has_done = scoped_contains(generated_code, 'dfu_target_done', scope='code_only')
-    details.append(
-        CheckDetail(
-            check_name="dfu_target_done",
-            passed=has_done,
-            expected="dfu_target_done() called",
-            actual="present" if has_done else "missing",
-            check_type="exact_match",
-        )
-    )
-
-    has_mcuboot_type = scoped_contains(generated_code, 'DFU_TARGET_IMAGE_TYPE_MCUBOOT', scope='code_only')
-    details.append(
-        CheckDetail(
-            check_name="mcuboot_image_type",
-            passed=has_mcuboot_type,
-            expected="DFU_TARGET_IMAGE_TYPE_MCUBOOT used",
-            actual="present" if has_mcuboot_type else "missing or wrong type",
-            check_type="exact_match",
-        )
-    )
-
-    has_reboot = scoped_contains(generated_code, 'sys_reboot', scope='code_only')
-    details.append(
-        CheckDetail(
-            check_name="sys_reboot_after_dfu",
-            passed=has_reboot,
-            expected="sys_reboot() called after DFU complete",
-            actual="present" if has_reboot else "missing",
-            check_type="exact_match",
-        )
-    )
 
     return details

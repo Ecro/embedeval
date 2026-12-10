@@ -348,6 +348,10 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     # local snapshot of it (`err = atomic_get(&dma_error); if (err != 0)`).
     # Either way the *branch body* must leave — a `return 0;` at the end of main
     # is not error handling.
+    # On an error the callback never gives the semaphore, so the wait has
+    # timed out: a flag branch that only prints and then falls into a guard on
+    # the k_sem_take() result that returns (before the memcmp) still returns
+    # an error right after printing "DMA error" — accepted.
     error_causes_return = False
     if error_flag_name:
         tail = code_only[sem_pos:] if sem_pos != -1 else code_only
@@ -355,12 +359,28 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
             re.findall(rf"(\w+)\s*=[^;]*\b{re.escape(error_flag_name)}\b", tail)
         )
         guarded_names = {error_flag_name} | snapshots
+        wait_var = re.search(r"(\w+)\s*=\s*k_sem_take\s*\(", code_only)
         for guard in re.finditer(r"if\s*\(([^)]*)\)", tail):
             if not any(re.search(rf"\b{re.escape(n)}\b", guard.group(1)) for n in guarded_names):
                 continue
             branch = _branch_after(tail, guard.end())
             if "return" in branch or "goto" in branch:
                 error_causes_return = True
+                break
+            if wait_var:
+                after = tail[guard.end() + len(branch):]
+                verify = after.find("memcmp")
+                if verify != -1:
+                    after = after[:verify]
+                name = re.escape(wait_var.group(1))
+                for wait_guard in re.finditer(r"if\s*\(([^)]*)\)", after):
+                    if not re.search(rf"\b{name}\b", wait_guard.group(1)):
+                        continue
+                    wait_branch = _branch_after(after, wait_guard.end())
+                    if "return" in wait_branch or "goto" in wait_branch:
+                        error_causes_return = True
+                    break
+            if error_causes_return:
                 break
     details.append(
         CheckDetail(

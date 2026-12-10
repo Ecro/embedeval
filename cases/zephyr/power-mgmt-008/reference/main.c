@@ -26,8 +26,13 @@ int main(void)
 
 	printk("Entering deep sleep, wakeup in %d ms\n", WAKEUP_TIMER_MS);
 
-	/* Force system into SUSPEND_TO_RAM deep sleep */
+	/* Select SUSPEND_TO_RAM for the next idle entry */
 	pm_state_force(0, &(struct pm_state_info){PM_STATE_SUSPEND_TO_RAM, 0, 0});
+
+	/* Block so the idle thread runs and enters the forced state; the
+	 * wakeup timer fires before SLEEP_DURATION_MS elapses.
+	 */
+	k_sleep(K_MSEC(SLEEP_DURATION_MS));
 
 	/* Execution resumes here after wakeup */
 	printk("Returned from deep sleep\n");

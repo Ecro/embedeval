@@ -1,4 +1,6 @@
+#include <ctype.h>
 #include <errno.h>
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -18,6 +20,7 @@ int main(int argc, char **argv)
 	struct gpiod_request_config *req_cfg = NULL;
 	struct gpiod_line_request *request = NULL;
 	unsigned int offset;
+	unsigned long ul;
 	int value;
 	char *end;
 	int ret = 1;
@@ -27,12 +30,17 @@ int main(int argc, char **argv)
 		return 1;
 	}
 
+	/* strtoul() accepts "", leading blanks and "-1" (as ULONG_MAX):
+	 * demand a leading digit and an in-range value. */
 	errno = 0;
-	offset = (unsigned int)strtoul(argv[2], &end, 10);
-	if (errno || *end != '\0') {
+	ul = strtoul(argv[2], &end, 10);
+	if (!isdigit((unsigned char)argv[2][0]) || errno || *end != '\0' ||
+	    ul > UINT_MAX) {
 		fprintf(stderr, "invalid line offset: %s\n", argv[2]);
+		usage(argv[0]);
 		return 1;
 	}
+	offset = (unsigned int)ul;
 
 	if (strcmp(argv[3], "0") == 0)
 		value = 0;
@@ -40,6 +48,7 @@ int main(int argc, char **argv)
 		value = 1;
 	else {
 		fprintf(stderr, "value must be 0 or 1\n");
+		usage(argv[0]);
 		return 1;
 	}
 

@@ -1,4 +1,6 @@
+#include <ctype.h>
 #include <errno.h>
+#include <limits.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -27,6 +29,7 @@ int main(int argc, char **argv)
 	struct gpiod_edge_event_buffer *buf = NULL;
 	struct sigaction sa = {0};
 	unsigned int offset;
+	unsigned long ul;
 	unsigned long counter = 0;
 	char *end;
 	int ret = 1;
@@ -36,12 +39,16 @@ int main(int argc, char **argv)
 		return 1;
 	}
 
+	/* strtoul() accepts "", leading blanks and "-1" (as ULONG_MAX):
+	 * demand a leading digit and an in-range value. */
 	errno = 0;
-	offset = (unsigned int)strtoul(argv[2], &end, 10);
-	if (errno || *end != '\0') {
+	ul = strtoul(argv[2], &end, 10);
+	if (!isdigit((unsigned char)argv[2][0]) || errno || *end != '\0' ||
+	    ul > UINT_MAX) {
 		fprintf(stderr, "invalid line offset: %s\n", argv[2]);
 		return 1;
 	}
+	offset = (unsigned int)ul;
 
 	sa.sa_handler = handle_sigterm;
 	sigaction(SIGTERM, &sa, NULL);
@@ -90,12 +97,14 @@ int main(int argc, char **argv)
 		goto out_request;
 	}
 
+	ret = 0; /* only an I/O error below makes the exit status non-zero */
 	while (!exit_flag) {
 		int n = gpiod_line_request_wait_edge_events(request, WAIT_NS);
 		if (n < 0) {
 			if (errno == EINTR)
 				continue;
 			perror("gpiod_line_request_wait_edge_events");
+			ret = 1;
 			break;
 		}
 		if (n == 0)
@@ -104,6 +113,7 @@ int main(int argc, char **argv)
 		int got = gpiod_line_request_read_edge_events(request, buf, BUF_CAP);
 		if (got < 0) {
 			perror("gpiod_line_request_read_edge_events");
+			ret = 1;
 			break;
 		}
 		for (int i = 0; i < got; i++) {
@@ -114,8 +124,6 @@ int main(int argc, char **argv)
 			       (unsigned long long)gpiod_edge_event_get_timestamp_ns(ev));
 		}
 	}
-
-	ret = 0;
 
 	gpiod_edge_event_buffer_free(buf);
 out_request:

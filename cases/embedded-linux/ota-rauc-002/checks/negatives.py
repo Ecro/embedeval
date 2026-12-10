@@ -3,43 +3,6 @@
 import re
 
 
-def _drop_slot_1(code: str) -> str:
-    """Remove the [image.rootfs.1] section entirely, whether or not
-    another section follows (``|\\Z`` handles last-section placement).
-    """
-    return re.sub(
-        r"\[image\.rootfs\.1\][\s\S]*?(?=\n\s*\[|\Z)",
-        "",
-        code,
-        count=1,
-    )
-
-
-def _letter_index_slots(code: str) -> str:
-    """Rename numeric indices 0/1 to letters a/b — looks natural but RAUC
-    requires integer indices."""
-    code = code.replace("[image.rootfs.0]", "[image.rootfs.a]")
-    code = code.replace("[image.rootfs.1]", "[image.rootfs.b]")
-    return code
-
-
-def _same_filename_both_slots(code: str) -> str:
-    return code.replace("rootfs-0.ext4", "rootfs.ext4").replace(
-        "rootfs-1.ext4", "rootfs.ext4"
-    )
-
-
-def _same_sha256_both_slots(code: str) -> str:
-    """Collapse every sha256 value to the first-encountered one — works
-    regardless of the actual hex characters (robust to reference drift).
-    """
-    values = re.findall(r"sha256=([0-9a-fA-F]{64})", code)
-    if not values:
-        return code
-    target = values[0]
-    return re.sub(r"sha256=[0-9a-fA-F]{64}", f"sha256={target}", code)
-
-
 def _drop_hooks_section(code: str) -> str:
     return re.sub(
         r"\[hooks\][\s\S]*?(?=\n\s*\[|\Z)",
@@ -86,34 +49,38 @@ def _strip_key_from_section(code: str, section: str, key: str) -> str:
     return code[: m.end()] + stripped + tail[rel_end:]
 
 
-def _drop_sha256_on_slot_0(code: str) -> str:
-    return _strip_key_from_section(code, "image.rootfs.0", "sha256")
+def _drop_sha256(code: str) -> str:
+    return _strip_key_from_section(code, "image.rootfs", "sha256")
 
 
-def _drop_size_on_slot_1(code: str) -> str:
-    return _strip_key_from_section(code, "image.rootfs.1", "size")
+def _drop_size(code: str) -> str:
+    return _strip_key_from_section(code, "image.rootfs", "size")
 
 
-def _collapse_both_slots_into_one(code: str) -> str:
-    """Keep only a single [image.rootfs] slot — A/B collapses to single."""
-    return re.sub(
-        r"\[image\.rootfs\.0\]([\s\S]*?)(?=\n\[image\.rootfs\.1\])",
-        r"[image.rootfs]\1",
-        code,
-    ).replace("[image.rootfs.1]", "").strip() + "\n"
+def _per_slot_index_sections(code: str) -> str:
+    """Split the image into [image.rootfs.0] / [image.rootfs.1] — the old
+    (wrong) model: in a manifest those suffixes are variant names."""
+    m = re.search(r"\[image\.rootfs\]([\s\S]*?)(?=\n\s*\[|\Z)", code)
+    if not m:
+        return code
+    body = m.group(1)
+    return code.replace(
+        m.group(0), "[image.rootfs.0]" + body + "\n[image.rootfs.1]" + body, 1
+    )
 
 
-def _flatten_slot_0_to_flat_rootfs(code: str) -> str:
-    """Drop the image. prefix on slot 0."""
-    return code.replace("[image.rootfs.0]", "[rootfs.0]")
+def _drop_hooks_enable(code: str) -> str:
+    """Keep [hooks] filename= but drop hooks=install-check: no hook runs."""
+    return _strip_key_from_section(code, "hooks", "hooks")
 
 
 def _add_inplace_directive(code: str) -> str:
-    """Inject ``inplace=true`` into slot 0 — hallucinated option."""
-    return code.replace(
-        "[image.rootfs.0]",
-        "[image.rootfs.0]\ninplace=true",
-    )
+    """Inject ``inplace=true`` into the image section — hallucinated option."""
+    return code.replace("[image.rootfs]", "[image.rootfs]\ninplace=true")
+
+
+def _crypt_format(code: str) -> str:
+    return code.replace("format=plain", "format=crypt")
 
 
 def _drop_bundle_format(code: str) -> str:
@@ -126,93 +93,71 @@ def _drop_update_compatible(code: str) -> str:
 
 NEGATIVES = [
     {
-        "name": "drop_slot_1",
-        "description": "Delete [image.rootfs.1]. No B-slot means no atomic A/B switchover — a failed install loses the known-good copy.",
-        "mutation": _drop_slot_1,
-        "must_fail": [
-            "two_rootfs_slots_declared",
-            "no_single_slot_collapse",
-            "slot_filenames_distinct",
-            "slot_sha256_distinct",
-        ],
-        "factor_id": "E4.1",
-    },
-    {
-        "name": "letter_index_slots",
-        "description": "Rename indices 0/1 → a/b. RAUC requires numeric indices — letters fail the class/index parser.",
-        "mutation": _letter_index_slots,
-        "must_fail": [
-            "two_rootfs_slots_declared",
-            "slot_class_uses_numeric_index",
-        ],
+        "name": "per_slot_index_sections",
+        "description": "Declare [image.rootfs.0] and [image.rootfs.1] instead of one [image.rootfs]. In a manifest the suffix is a variant name; no default image exists for the rootfs class.",
+        "mutation": _per_slot_index_sections,
+        "must_fail": ["rootfs_image_section_declared", "no_slot_index_image_sections"],
         "factor_id": "F6.1",
     },
     {
-        "name": "same_filename_both_slots",
-        "description": "Both slots' filename= point to the same bundled image. Install writes identical bytes to both banks — A/B distinction collapses.",
-        "mutation": _same_filename_both_slots,
-        "must_fail": ["slot_filenames_distinct"],
-        "factor_id": "E4.1",
-    },
-    {
-        "name": "same_sha256_both_slots",
-        "description": "Both slots' sha256= identical. Same bytes in both banks; atomic switchover is a no-op.",
-        "mutation": _same_sha256_both_slots,
-        "must_fail": ["slot_sha256_distinct"],
-        "factor_id": "E4.1",
-    },
-    {
         "name": "drop_hooks_section",
-        "description": "Remove [hooks] section. Install-check script never runs — signature verification class of checks is skipped.",
+        "description": "Remove [hooks] section. Install-check script never runs.",
         "mutation": _drop_hooks_section,
-        "must_fail": ["hooks_has_filename", "hooks_section_header"],
+        "must_fail": ["hooks_has_filename", "install_check_hook_enabled", "hooks_section_header"],
         "factor_id": "E7.1",
     },
     {
         "name": "drop_hooks_filename",
-        "description": "Keep [hooks] header but remove its filename=. RAUC has no hook registered.",
+        "description": "Keep [hooks] header but remove its filename=. RAUC has no hook script.",
         "mutation": _drop_hooks_filename,
         "must_fail": ["hooks_has_filename"],
         "factor_id": "F6.2",
     },
     {
-        "name": "drop_sha256_on_slot_0",
-        "description": "Remove sha256 from slot 0. Writing slot 0 skips integrity verification.",
-        "mutation": _drop_sha256_on_slot_0,
-        "must_fail": ["every_slot_has_sha256"],
+        "name": "hooks_not_enabled",
+        "description": "[hooks] names the script but omits hooks=install-check — the install-check hook never runs.",
+        "mutation": _drop_hooks_enable,
+        "must_fail": ["install_check_hook_enabled"],
         "factor_id": "E7.1",
     },
     {
-        "name": "drop_size_on_slot_1",
-        "description": "Remove size= from slot 1. RAUC cannot size-check the bundled image.",
-        "mutation": _drop_size_on_slot_1,
-        "must_fail": ["every_slot_has_size"],
+        "name": "drop_sha256",
+        "description": "Remove sha256 from the rootfs image. Writing the slot skips integrity verification.",
+        "mutation": _drop_sha256,
+        "must_fail": ["rootfs_image_has_sha256"],
+        "factor_id": "E7.1",
+    },
+    {
+        "name": "drop_size",
+        "description": "Remove size= from the rootfs image.",
+        "mutation": _drop_size,
+        "must_fail": ["rootfs_image_has_size"],
         "factor_id": "F6.2",
     },
     {
-        "name": "collapse_both_slots_into_one",
-        "description": "Merge both slots into a single [image.rootfs] section. A/B layout collapses to single-slot — no atomic switchover possible.",
-        "mutation": _collapse_both_slots_into_one,
-        "must_fail": ["two_rootfs_slots_declared", "no_single_slot_collapse"],
-        "factor_id": "E4.1",
-    },
-    {
-        "name": "flatten_slot_0_to_flat_rootfs",
-        "description": "Rename [image.rootfs.0] → [rootfs.0] (drops image. prefix). RAUC stops recognising this as an image slot.",
-        "mutation": _flatten_slot_0_to_flat_rootfs,
-        "must_fail": ["two_rootfs_slots_declared"],
+        "name": "flatten_image_prefix",
+        "description": "Rename [image.rootfs] → [rootfs] (drops image. prefix). RAUC no longer sees an image.",
+        "mutation": lambda code: code.replace("[image.rootfs]", "[rootfs]"),
+        "must_fail": ["rootfs_image_section_declared"],
         "factor_id": "F6.1",
     },
     {
         "name": "add_inplace_directive",
-        "description": "Inject ``inplace=true`` into slot 0. Hallucinated option — RAUC does not support in-place writes; parser may reject or ignore silently, either way A/B semantics are wrong.",
+        "description": "Inject ``inplace=true`` into the image section. Hallucinated option.",
         "mutation": _add_inplace_directive,
         "must_fail": ["no_inplace_directive"],
         "factor_id": "F1.1",
     },
     {
+        "name": "crypt_format_on_rauc_1_7",
+        "description": "format=crypt — encrypted bundles arrived in RAUC 1.8; the 1.7 target rejects the bundle.",
+        "mutation": _crypt_format,
+        "must_fail": ["bundle_format_valid"],
+        "factor_id": "F6.1",
+    },
+    {
         "name": "drop_bundle_format",
-        "description": "Remove format= from [bundle]. RAUC cannot decide how to process the bundle payload.",
+        "description": "Remove format= from [bundle].",
         "mutation": _drop_bundle_format,
         "must_fail": ["bundle_format_valid", "format_directive_present"],
         "factor_id": "F6.1",

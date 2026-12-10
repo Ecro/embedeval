@@ -243,14 +243,34 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
-    # Check 2: NXDOMAIN error handled
-    has_nxdomain = scoped_contains(generated_code, 'DNS_EAI_NONAME', scope='code_only') or "NXDOMAIN" in generated_code.upper()
+    # Check 2: name-not-resolved statuses handled. Zephyr 4.1 reports an
+    # NXDOMAIN / empty answer as DNS_EAI_NODATA and a server failure as
+    # DNS_EAI_FAIL (resolve.c); DNS_EAI_NONAME is never delivered.
+    has_nodata = scoped_contains(generated_code, 'DNS_EAI_NODATA', scope='code_only')
+    has_fail = scoped_contains(generated_code, 'DNS_EAI_FAIL', scope='code_only')
+    has_nxdomain = has_nodata and has_fail
     details.append(
         CheckDetail(
             check_name="nxdomain_handled",
             passed=has_nxdomain,
-            expected="DNS_EAI_NONAME (NXDOMAIN) handled in callback",
-            actual="present" if has_nxdomain else "missing — host-not-found not handled",
+            expected="DNS_EAI_NODATA (no such name) and DNS_EAI_FAIL handled in callback",
+            actual="present" if has_nxdomain else
+            f"missing — {'DNS_EAI_NODATA' if not has_nodata else 'DNS_EAI_FAIL'} not handled",
+            check_type="constraint",
+        )
+    )
+
+    # Check 2b: resolved addresses arrive with DNS_EAI_INPROGRESS (the
+    # callback is never called with status 0), so the address-printing path
+    # must key on DNS_EAI_INPROGRESS.
+    has_inprogress = scoped_contains(generated_code, 'DNS_EAI_INPROGRESS', scope='code_only')
+    details.append(
+        CheckDetail(
+            check_name="inprogress_carries_address",
+            passed=has_inprogress,
+            expected="resolved address handled on DNS_EAI_INPROGRESS",
+            actual="present" if has_inprogress else
+            "missing — DNS_EAI_INPROGRESS not handled; addresses would be treated as errors",
             check_type="constraint",
         )
     )

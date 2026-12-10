@@ -2,7 +2,7 @@
 
 *Auto-generated from benchmark results. Use this to decide when LLM-generated code needs human review.*
 
-**Last updated:** 2026-12-09 15:40 UTC
+**Last updated:** 2026-12-10 04:14 UTC
 
 ## Models Tested
 
@@ -39,14 +39,14 @@
 |----------|------|------|------|------|------|------|
 | adc | 100% | 100% | 100% | 50% | 100% | - |
 | timer | 75% | 83% | 100% | 50% | 83% | - |
-| ota | 72% | 61% | 94% | 58% | 67% | - |
+| ota | 72% | 61% | 100% | 58% | 67% | - |
 | yocto | 79% | 58% | 100% | 70% | 80% | - |
 | networking | 65% | 59% | 94% | 75% | 75% | - |
 | kconfig | 90% | 70% | 60% | 60% | 90% | - |
 | watchdog | 80% | 80% | 90% | 60% | 90% | - |
 | spi-i2c | 71% | 79% | 100% | 64% | 79% | - |
 | gpio-basic | 83% | 83% | 100% | 83% | 67% | - |
-| power-mgmt | 75% | 83% | 100% | 67% | 75% | - |
+| power-mgmt | 75% | 83% | 92% | 67% | 75% | - |
 | sensor-driver | 83% | 67% | 92% | 67% | 75% | - |
 | linux-driver | 78% | 69% | 100% | 70% | 70% | - |
 | linux-userspace | 88% | 75% | 100% | - | - | - |
@@ -66,8 +66,8 @@
 
 | Pattern | Failures | What to Check |
 |---------|----------|---------------|
-| `west_build_docker` | 389 | Review LLM output against hardware/RTOS requirements |
-| `kconfig_fragment_valid` | 63 | Review LLM output against hardware/RTOS requirements |
+| `west_build_docker` | 399 | Review LLM output against hardware/RTOS requirements |
+| `kconfig_fragment_valid` | 76 | Review LLM output against hardware/RTOS requirements |
 | `output_validation` | 42 | Review LLM output against hardware/RTOS requirements |
 | `window_min_greater_than_zero` | 21 | Review LLM output against hardware/RTOS requirements |
 | `window_max_greater_than_zero` | 21 | Review LLM output against hardware/RTOS requirements |

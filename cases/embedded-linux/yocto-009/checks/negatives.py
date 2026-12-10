@@ -32,9 +32,9 @@ def _drop_bbfile_pattern(code: str) -> str:
     )
 
 
-def _drop_caret_anchor(code: str) -> str:
+def _pattern_matches_everything(code: str) -> str:
     return code.replace(
-        '"^${LAYERDIR}/"', '"${LAYERDIR}/"'
+        '"^${LAYERDIR}/"', '".*"'
     )
 
 
@@ -112,9 +112,11 @@ NEGATIVES = [
         "factor_id": "F6.1",
     },
     {
-        "name": "drop_caret_anchor",
-        "description": "BBFILE_PATTERN_ without the caret — matches all .bb files, not just this layer's.",
-        "mutation": _drop_caret_anchor,
+        # Dropping only the caret is accepted: BitBake applies the pattern
+        # with re.match(), which anchors it at the start anyway.
+        "name": "pattern_matches_everything",
+        "description": "BBFILE_PATTERN_ not pinned to ${LAYERDIR} — claims every .bb file for this layer.",
+        "mutation": _pattern_matches_everything,
         "must_fail": ["bbfile_pattern_anchored"],
         "factor_id": "F6.2",
     },

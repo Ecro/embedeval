@@ -1,6 +1,39 @@
 """Static analysis checks for Zephyr logging Kconfig fragment."""
 
+import re
+
 from embedeval.models import CheckDetail
+
+
+def _assignments(generated_code: str) -> dict[str, str]:
+    """Symbol -> value, counting `# CONFIG_X is not set` as n (as Kconfig does)."""
+    config: dict[str, str] = {}
+    for line in generated_code.strip().splitlines():
+        line = line.strip()
+        not_set = re.match(r"#\s*(CONFIG_\w+)\s+is not set", line)
+        if not_set:
+            config[not_set.group(1)] = "n"
+        elif line and not line.startswith("#") and "=" in line:
+            key, val = line.split("=", 1)
+            config[key.strip()] = val.strip()
+    return config
+
+
+def _uart_backend_on(config: dict[str, str]) -> bool:
+    """LOG_BACKEND_UART is set, or left at its Zephyr 4.1 default.
+
+    It is `default y if !SHELL_BACKEND_SERIAL` and depends on UART_CONSOLE
+    (on by default), and the prompt only asks for the feature, so with LOG=y
+    leaving it unset still enables it — unless the fragment turns it, the
+    console, or the serial driver off, or brings in the serial shell backend.
+    """
+    if config.get("CONFIG_LOG_BACKEND_UART") == "y":
+        return True
+    if "CONFIG_LOG_BACKEND_UART" in config or config.get("CONFIG_LOG") != "y":
+        return False
+    if any(config.get(k) == "n" for k in ("CONFIG_UART_CONSOLE", "CONFIG_CONSOLE", "CONFIG_SERIAL")):
+        return False
+    return not any(config.get(k) == "y" for k in ("CONFIG_SHELL", "CONFIG_SHELL_BACKEND_SERIAL"))
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
@@ -39,12 +72,12 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     )
 
     # Check 3: CONFIG_LOG_BACKEND_UART=y present
-    has_uart_backend = any("CONFIG_LOG_BACKEND_UART=y" in line for line in lines)
+    has_uart_backend = _uart_backend_on(_assignments(generated_code))
     details.append(
         CheckDetail(
             check_name="log_backend_uart_enabled",
             passed=has_uart_backend,
-            expected="CONFIG_LOG_BACKEND_UART=y",
+            expected="CONFIG_LOG_BACKEND_UART=y (or left at its default y with LOG=y)",
             actual="present" if has_uart_backend else "missing",
             check_type="exact_match",
         )

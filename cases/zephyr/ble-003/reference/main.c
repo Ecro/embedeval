@@ -52,7 +52,7 @@ static void disconnected(struct bt_conn *conn, uint8_t reason)
 	current_conn = NULL;
 }
 
-BT_CONN_CB_DEFINE(conn_callbacks) = {
+static struct bt_conn_cb conn_callbacks = {
 	.connected    = connected,
 	.disconnected = disconnected,
 };
@@ -64,6 +64,12 @@ int main(void)
 	err = bt_enable(NULL);
 	if (err) {
 		printk("Bluetooth init failed: %d\n", err);
+		return err;
+	}
+
+	err = bt_conn_cb_register(&conn_callbacks);
+	if (err) {
+		printk("Connection callback registration failed: %d\n", err);
 		return err;
 	}
 

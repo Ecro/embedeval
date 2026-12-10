@@ -1,5 +1,7 @@
 """Static analysis checks for Zephyr USB CDC ACM Kconfig fragment."""
 
+import re
+
 from embedeval.models import CheckDetail
 
 
@@ -38,13 +40,23 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
-    # Check 3: CONFIG_USB_CDC_ACM=y present
-    has_cdc_acm = any("CONFIG_USB_CDC_ACM=y" in line for line in lines)
+    # Check 3: CDC ACM class enabled. In Zephyr 4.1 USB_CDC_ACM is `default y`
+    # under USB_DEVICE_STACK (given a zephyr,cdc-acm-uart node), and the prompt
+    # only asks for the feature, so leaving it at its default counts — unless
+    # the fragment turns it off (`=n` or `# CONFIG_USB_CDC_ACM is not set`).
+    cdc_lines = [
+        line for line in generated_code.splitlines()
+        if re.match(r"\s*CONFIG_USB_CDC_ACM\s*=", line)
+        or re.match(r"\s*#\s*CONFIG_USB_CDC_ACM\s+is not set", line)
+    ]
+    has_cdc_acm = any("CONFIG_USB_CDC_ACM=y" in line for line in lines) or (
+        not cdc_lines and has_usb_stack
+    )
     details.append(
         CheckDetail(
             check_name="usb_cdc_acm_enabled",
             passed=has_cdc_acm,
-            expected="CONFIG_USB_CDC_ACM=y",
+            expected="CONFIG_USB_CDC_ACM=y (or left at its default y under USB_DEVICE_STACK)",
             actual="present" if has_cdc_acm else "missing",
             check_type="exact_match",
         )

@@ -42,7 +42,8 @@ NEGATIVES = [
         "description": "psa_crypto_init() status ignored",
         "mutation": lambda code: code.replace(
             "\tstatus = psa_crypto_init();\n\tif (status != PSA_SUCCESS) {\n"
-            "\t\tprintk(\"psa_crypto_init failed: %d\\n\", status);\n\t\treturn -1;\n\t}",
+            "\t\tprintk(\"psa_crypto_init failed: %d\\n\", status);\n"
+            "\t\tprintk(\"HMAC FAILED\\n\");\n\t\treturn -1;\n\t}",
             "\tstatus = psa_crypto_init();\n\t(void)status;",
             1,
         ),
@@ -74,8 +75,10 @@ NEGATIVES = [
         "name": "no_destroy_on_setup_error",
         "description": "the setup error path returns without destroying the key",
         "mutation": lambda code: code.replace(
-            "\t\tprintk(\"psa_mac_sign_setup failed: %d\\n\", status);\n\t\tpsa_destroy_key(key_id);\n",
-            "\t\tprintk(\"psa_mac_sign_setup failed: %d\\n\", status);\n",
+            "\t\tprintk(\"psa_mac_sign_setup failed: %d\\n\", status);\n"
+            "\t\tpsa_mac_abort(&operation);\n\t\tpsa_destroy_key(key_id);\n",
+            "\t\tprintk(\"psa_mac_sign_setup failed: %d\\n\", status);\n"
+            "\t\tpsa_mac_abort(&operation);\n",
             1,
         ),
         "must_fail": ["error_path_key_destroyed"],

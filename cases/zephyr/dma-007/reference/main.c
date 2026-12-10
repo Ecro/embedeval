@@ -15,14 +15,18 @@ static uint8_t dst_lo[BUF_SIZE];
 static K_SEM_DEFINE(sem_hi, 0, 1);
 static K_SEM_DEFINE(sem_lo, 0, 1);
 
+/* Completion status reported by each channel's callback */
+static int status_hi;
+static int status_lo;
+
 static void cb_hi(const struct device *dev, void *user_data,
 		  uint32_t channel, int status)
 {
 	ARG_UNUSED(dev);
 	ARG_UNUSED(user_data);
 	ARG_UNUSED(channel);
-	ARG_UNUSED(status);
-	printk("High priority channel done\n");
+	status_hi = status;
+	printk("High priority channel done (status %d)\n", status);
 	k_sem_give(&sem_hi);
 }
 
@@ -32,8 +36,8 @@ static void cb_lo(const struct device *dev, void *user_data,
 	ARG_UNUSED(dev);
 	ARG_UNUSED(user_data);
 	ARG_UNUSED(channel);
-	ARG_UNUSED(status);
-	printk("Low priority channel done\n");
+	status_lo = status;
+	printk("Low priority channel done (status %d)\n", status);
 	k_sem_give(&sem_lo);
 }
 
@@ -55,8 +59,8 @@ int main(void)
 	memset(dst_lo, 0, sizeof(dst_lo));
 
 	struct dma_block_config blk_hi = {
-		.source_address = (uint32_t)src_hi,
-		.dest_address   = (uint32_t)dst_hi,
+		.source_address = (uintptr_t)src_hi,
+		.dest_address   = (uintptr_t)dst_hi,
 		.block_size     = BUF_SIZE,
 	};
 	struct dma_config cfg_hi = {
@@ -72,8 +76,8 @@ int main(void)
 	};
 
 	struct dma_block_config blk_lo = {
-		.source_address = (uint32_t)src_lo,
-		.dest_address   = (uint32_t)dst_lo,
+		.source_address = (uintptr_t)src_lo,
+		.dest_address   = (uintptr_t)dst_lo,
 		.block_size     = BUF_SIZE,
 	};
 	struct dma_config cfg_lo = {
@@ -100,11 +104,38 @@ int main(void)
 		return ret;
 	}
 
-	dma_start(dma_dev, CH_HIGH);
-	dma_start(dma_dev, CH_LOW);
+	ret = dma_start(dma_dev, CH_HIGH);
+	if (ret < 0) {
+		printk("DMA start CH_HIGH failed: %d\n", ret);
+		return ret;
+	}
 
-	k_sem_take(&sem_hi, K_SECONDS(1));
-	k_sem_take(&sem_lo, K_SECONDS(1));
+	ret = dma_start(dma_dev, CH_LOW);
+	if (ret < 0) {
+		printk("DMA start CH_LOW failed: %d\n", ret);
+		dma_stop(dma_dev, CH_HIGH);
+		return ret;
+	}
+
+	ret = k_sem_take(&sem_hi, K_SECONDS(1));
+	if (ret < 0) {
+		printk("High priority channel timed out\n");
+		dma_stop(dma_dev, CH_HIGH);
+		dma_stop(dma_dev, CH_LOW);
+		return ret;
+	}
+
+	ret = k_sem_take(&sem_lo, K_SECONDS(1));
+	if (ret < 0) {
+		printk("Low priority channel timed out\n");
+		dma_stop(dma_dev, CH_LOW);
+		return ret;
+	}
+
+	if (status_hi < 0 || status_lo < 0) {
+		printk("DMA transfer error: high %d, low %d\n", status_hi, status_lo);
+		return -EIO;
+	}
 
 	if (memcmp(src_hi, dst_hi, BUF_SIZE) == 0 &&
 	    memcmp(src_lo, dst_lo, BUF_SIZE) == 0) {

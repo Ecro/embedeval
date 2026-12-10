@@ -5,6 +5,39 @@ import re
 from embedeval.models import CheckDetail
 from embedeval.check_utils import scoped_contains
 
+_ASSIGN_OPS = r"(?:\?\?=|\?=|\+=|=\+|\.=|=\.|:=|=)"
+
+
+def _depends_values(code: str) -> list[str]:
+    """Values assigned to DEPENDS (incl. :append/:prepend), continuations folded."""
+    text = re.sub(r"\\\n", " ", code)
+    return re.findall(
+        rf'^\s*DEPENDS(?::append|:prepend|:remove)?\s*{_ASSIGN_OPS}\s*"([^"]*)"',
+        text,
+        re.MULTILINE,
+    )
+
+
+def _libs_after_sources(code: str) -> bool:
+    """In each ${CC} line of do_compile, -lssl/-lcrypto follow the C sources.
+
+    Poky's TARGET_LDFLAGS carry -Wl,--as-needed, so a library named before the
+    object that needs it is dropped and the link fails with undefined
+    references. Lines without -l flags (Makefile, pkg-config) are not judged.
+    """
+    text = re.sub(r"\\\n", " ", code)
+    m = re.search(r"^\s*do_compile\s*\(\s*\)\s*\{(.*?)^\}", text, re.MULTILINE | re.DOTALL)
+    if not m:
+        return True
+    for line in m.group(1).splitlines():
+        if "${CC}" not in line:
+            continue
+        libs = [x.start() for x in re.finditer(r"(?<!\S)-l(?:ssl|crypto)\b", line)]
+        srcs = [x.end() for x in re.finditer(r"\S+\.c\b", line)]
+        if libs and srcs and min(libs) < max(srcs):
+            return False
+    return True
+
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
     """Validate dependency BitBake recipe behavioral properties."""
@@ -33,6 +66,35 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
             passed=has_depends and has_rdepends,
             expected="Both DEPENDS (build-time) and RDEPENDS (runtime) defined",
             actual=f"DEPENDS={has_depends}, RDEPENDS={has_rdepends}",
+            check_type="constraint",
+        )
+    )
+
+    # Check 2b: DEPENDS names recipes. libssl/libcrypto are packages split out
+    # of the openssl recipe (PACKAGES =+ "libcrypto libssl ..."); nothing
+    # PROVIDES them, so bitbake stops with "Nothing PROVIDES 'libssl'".
+    bad = sorted({
+        tok for val in _depends_values(generated_code) for tok in val.split()
+        if re.fullmatch(r"lib(?:ssl|crypto)\d*", tok)
+    })
+    details.append(
+        CheckDetail(
+            check_name="depends_names_recipes_not_packages",
+            passed=not bad,
+            expected="DEPENDS lists recipes (openssl), not the packages it produces (libssl/libcrypto)",
+            actual="ok" if not bad else f"package name(s) in DEPENDS: {bad} (Nothing PROVIDES)",
+            check_type="constraint",
+        )
+    )
+
+    # Check 2c: link order — libraries after the sources (--as-needed)
+    order_ok = _libs_after_sources(generated_code)
+    details.append(
+        CheckDetail(
+            check_name="libs_linked_after_sources",
+            passed=order_ok,
+            expected="-lssl -lcrypto after the source file in the ${CC} line (LDFLAGS has --as-needed)",
+            actual="ok" if order_ok else "libraries precede the source; --as-needed drops them (undefined references)",
             check_type="constraint",
         )
     )

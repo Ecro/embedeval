@@ -78,27 +78,6 @@ def _drop_skb_queue_purge(code: str) -> str:
     )
 
 
-def _swap_cancel_and_purge(code: str) -> str:
-    """Purge then cancel — worker races on purged queue during shutdown.
-
-    Extracts the work_struct and sk_buff_head identifiers from their
-    declarations so the swap doesn't depend on the reference's exact
-    variable naming."""
-    work = re.search(r"\bstruct\s+work_struct\s+(\w+)\s*;", code)
-    head = re.search(r"\bstruct\s+sk_buff_head\s+(\w+)\s*;", code)
-    if not (work and head):
-        return code
-    wn = re.escape(work.group(1))
-    hn = re.escape(head.group(1))
-    return re.sub(
-        rf"(cancel_work_sync\s*\(\s*&\s*{wn}\s*\)\s*;)\s*"
-        rf"(skb_queue_purge\s*\(\s*&\s*{hn}\s*\)\s*;)",
-        r"\2\n\t\1",
-        code,
-        count=1,
-    )
-
-
 def _drop_export_symbol(code: str) -> str:
     """Drop EXPORT_SYMBOL — producer unreachable from other modules."""
     return re.sub(r"\nEXPORT_SYMBOL\s*\([^;]*\);\s*", "\n", code, count=1)
@@ -186,11 +165,10 @@ NEGATIVES = [
         "factor_id": "E3.3",
     },
     {
-        "name": "purge_before_cancel",
-        "description": "Exit drains queue before cancelling work — worker races purged list.",
-        "mutation": _swap_cancel_and_purge,
+        "name": "drop_cancel_work_sync",
+        "description": "Exit never cancels the worker — it can still run after the module text is gone.",
+        "mutation": lambda code: re.sub(r"\n\s*cancel_work_sync\s*\([^;]*\);", "", code, count=1),
         "must_fail": ["exit_cancels_work_then_purges_queue"],
-        "factor_id": "E1.2",
     },
     {
         "name": "drop_export_symbol",

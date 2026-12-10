@@ -44,6 +44,12 @@ def _half_start_limit_burst_only(code: str) -> str:
     return re.sub(r"^StartLimitIntervalSec=.*\n", "", code, count=1, flags=re.MULTILINE)
 
 
+def _interval_sec_in_service(code: str) -> str:
+    """StartLimitIntervalSec moved under [Service], where systemd ignores it."""
+    code = re.sub(r"^StartLimitIntervalSec=.*\n", "", code, count=1, flags=re.MULTILINE)
+    return code.replace("RestartSec=5\n", "RestartSec=5\nStartLimitIntervalSec=60\n", 1)
+
+
 def _drop_install_section(code: str) -> str:
     return re.sub(r"\n\[Install\][\s\S]*$", "\n", code, count=1)
 
@@ -145,6 +151,16 @@ NEGATIVES = [
         "description": "ExecStart uses relative path. systemd rejects non-absolute ExecStart.",
         "mutation": _exec_start_relative_path,
         "must_fail": ["exec_start_absolute_path"],
+        "factor_id": "F6.2",
+    },
+    {
+        "name": "start_limit_interval_sec_in_service",
+        "description": "StartLimitIntervalSec under [Service] — systemd 250 ignores the key there (unknown key), so the 60 s window falls back to the 10 s default.",
+        "mutation": _interval_sec_in_service,
+        "must_fail": [
+            "start_limit_burst_and_interval_paired",
+            "start_limit_not_half_declared",
+        ],
         "factor_id": "F6.2",
     },
 ]

@@ -1,10 +1,12 @@
 #include <zephyr/kernel.h>
-#include <zephyr/dfu/dfu_target.h>
+#include <zephyr/dfu/flash_img.h>
+#include <zephyr/dfu/mcuboot.h>
 
 #define CHUNK_SIZE        256
 #define TOTAL_IMAGE_SIZE  65536
 
 static uint8_t chunk[CHUNK_SIZE];
+static struct flash_img_context ctx;
 
 static void report_progress(size_t received, size_t total)
 {
@@ -24,17 +26,19 @@ static int ota_download(void)
 	size_t bytes_received = 0;
 	size_t num_chunks = TOTAL_IMAGE_SIZE / CHUNK_SIZE;
 
-	ret = dfu_target_init(DFU_TARGET_IMAGE_TYPE_MCUBOOT, 0, TOTAL_IMAGE_SIZE, NULL);
+	ret = flash_img_init(&ctx);
 	if (ret < 0) {
-		printk("dfu_target_init failed: %d\n", ret);
+		printk("flash_img_init failed: %d\n", ret);
 		return ret;
 	}
 
 	for (size_t i = 0; i < num_chunks; i++) {
-		ret = dfu_target_write(chunk, CHUNK_SIZE);
+		bool last = (i == num_chunks - 1);
+
+		ret = flash_img_buffered_write(&ctx, chunk, CHUNK_SIZE, last);
 		if (ret < 0) {
-			printk("dfu_target_write failed at chunk %zu: %d\n", i + 1, ret);
-			dfu_target_done(false);
+			printk("flash_img_buffered_write failed at chunk %zu: %d\n", i + 1, ret);
+			(void)boot_erase_img_bank(flash_img_get_upload_slot());
 			return ret;
 		}
 
@@ -42,9 +46,9 @@ static int ota_download(void)
 		report_progress(bytes_received, TOTAL_IMAGE_SIZE);
 	}
 
-	ret = dfu_target_done(true);
+	ret = boot_request_upgrade(BOOT_UPGRADE_TEST);
 	if (ret < 0) {
-		printk("dfu_target_done failed: %d\n", ret);
+		printk("boot_request_upgrade failed: %d\n", ret);
 		return ret;
 	}
 

@@ -51,18 +51,22 @@ static ssize_t mydev_read(struct file *file, char __user *buf,
 {
 	int ret;
 	unsigned long flags;
-	int len;
+	size_t len;
+	char tmp[BUF_SIZE];
 
 	ret = wait_event_interruptible(data_wq, data_ready != 0);
 	if (ret)
 		return ret;
 
+	/* Snapshot the data under the lock: the IRQ handler may rewrite
+	 * data_buf as soon as the lock is dropped. */
 	spin_lock_irqsave(&data_lock, flags);
-	len        = min((int)count, data_len);
+	len        = min_t(size_t, count, data_len);
+	memcpy(tmp, data_buf, len);
 	data_ready = 0;
 	spin_unlock_irqrestore(&data_lock, flags);
 
-	if (copy_to_user(buf, data_buf, len))
+	if (copy_to_user(buf, tmp, len))
 		return -EFAULT;
 
 	return len;
@@ -95,7 +99,7 @@ static int __init irqchardev_init(void)
 
 	if (irq_num > 0) {
 		ret = request_irq(irq_num, mydev_irq_handler,
-				  IRQF_SHARED, DEVICE_NAME, &data_wq);
+				  IRQF_SHARED, "mydev", &data_wq);
 		if (ret < 0) {
 			cdev_del(&my_cdev);
 			unregister_chrdev_region(dev_num, 1);

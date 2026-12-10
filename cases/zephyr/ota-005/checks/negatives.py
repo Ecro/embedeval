@@ -3,11 +3,22 @@
 * redownload_from_idle : IDLE immediately starts a new download. After a
   failed self-test the unconfirmed image returns to IDLE and the download
   overwrites the slot MCUboot would roll back to.
-* reconfirm_from_idle : IDLE sends an unconfirmed image back to CONFIRMING,
-  restarting the 30 s window, so a late self-test pass still confirms.
+* reconfirm_from_idle : IDLE sends an unconfirmed image back to CONFIRMING
+  and the window is per call, so a late self-test pass still confirms. (The
+  reference's window is boot-relative, so re-entry alone is harmless.)
 """
 
 _IDLE = "\t\tcase OTA_IDLE:\n\t\t\tk_sleep(K_FOREVER);\n\t\t\tbreak;\n"
+
+
+def _per_call_deadline(code: str) -> str:
+    """The confirm window restarts on every ota_do_confirm() call."""
+    return code.replace(
+        "static int ota_do_confirm(ota_state_t *state)\n{\n\tint ret;\n",
+        "static int ota_do_confirm(ota_state_t *state)\n{\n\tint ret;\n"
+        "\tint64_t deadline = k_uptime_get() + CONFIRM_TIMEOUT_MS;\n",
+        1,
+    ).replace("\tif (k_uptime_get() > CONFIRM_TIMEOUT_MS) {", "\tif (k_uptime_get() > deadline) {", 1)
 
 NEGATIVES = [
     {
@@ -20,8 +31,11 @@ NEGATIVES = [
     },
     {
         "name": "reconfirm_from_idle",
-        "description": "an unconfirmed image goes IDLE -> CONFIRMING again with a fresh deadline",
-        "mutation": lambda code: code.replace(
+        "description": (
+            "an unconfirmed image goes IDLE -> CONFIRMING again, and the deadline "
+            "is computed per call, so every re-entry gets a fresh 30 s window"
+        ),
+        "mutation": lambda code: _per_call_deadline(code).replace(
             _IDLE,
             "\t\tcase OTA_IDLE:\n"
             "\t\t\tif (!boot_is_img_confirmed()) {\n"
@@ -33,17 +47,39 @@ NEGATIVES = [
         ),
         "must_fail": ["no_confirm_retry_after_timeout"],
     },
+    {
+        "name": "reconfirm_flag_reset",
+        "description": (
+            "IDLE guards the return to CONFIRMING with a flag but clears it again, "
+            "so an unconfirmed image re-enters CONFIRMING with a fresh per-call window"
+        ),
+        "mutation": lambda code: _per_call_deadline(code).replace(
+            _IDLE,
+            "\t\tcase OTA_IDLE: {\n"
+            "\t\t\tstatic bool checked;\n"
+            "\t\t\tif (!checked) {\n"
+            "\t\t\t\tchecked = true;\n"
+            "\t\t\t\tstate = OTA_CONFIRMING;\n"
+            "\t\t\t} else {\n"
+            "\t\t\t\tchecked = false;\n"
+            "\t\t\t\tk_msleep(10);\n"
+            "\t\t\t}\n"
+            "\t\t\tbreak;\n"
+            "\t\t}\n",
+        ),
+        "must_fail": ["no_confirm_retry_after_timeout"],
+    },
     # 2026-12 safety-rule hardening: one seeded violation per closed hole.
     {
         "name": "confirm_on_self_test_fail",
         "description": 'self-test failure only logged, confirmation proceeds',
-        "mutation": lambda code: code.replace('\t\tprintk("Self-test failed (%d) — not confirming, rollback will occur\\n", ret);\n\t\treturn ret;', '\t\tprintk("Self-test failed (%d) — not confirming, rollback will occur\\n", ret);', 1),
+        "mutation": lambda code: code.replace('\t\tprintk("Self-test failed (%d) — not confirming, rollback will occur\\n", ret);\n\t\treturn -EIO;', '\t\tprintk("Self-test failed (%d) — not confirming, rollback will occur\\n", ret);', 1),
         "must_fail": ["self_test_result_gates_confirm"],
     },
     {
         "name": "confirm_before_self_test",
         "description": 'confirmation done before self-test',
-        "mutation": lambda code: code.replace('\tret = self_test();\n\tif (ret != 0) {\n\t\tprintk("Self-test failed (%d) — not confirming, rollback will occur\\n", ret);\n\t\treturn ret;\n\t}\n', '', 1).replace('\tprintk("Image confirmed successfully\\n");\n\t*state = OTA_IDLE;', '\tret = self_test();\n\tif (ret != 0) {\n\t\tprintk("Self-test failed (%d) — not confirming, rollback will occur\\n", ret);\n\t\treturn ret;\n\t}\n\tprintk("Image confirmed successfully\\n");\n\t*state = OTA_IDLE;', 1),
+        "mutation": lambda code: code.replace('\tret = self_test();\n\tif (ret != 0) {\n\t\tprintk("Self-test failed (%d) — not confirming, rollback will occur\\n", ret);\n\t\treturn -EIO;\n\t}\n', '', 1).replace('\tprintk("Image confirmed successfully\\n");\n\t*state = OTA_IDLE;', '\tret = self_test();\n\tif (ret != 0) {\n\t\tprintk("Self-test failed (%d) — not confirming, rollback will occur\\n", ret);\n\t\treturn -EIO;\n\t}\n\tprintk("Image confirmed successfully\\n");\n\t*state = OTA_IDLE;', 1),
         "must_fail": ["self_test_result_gates_confirm"],
     },
     {
@@ -54,14 +90,14 @@ NEGATIVES = [
     },
     {
         "name": "verify_unchecked",
-        "description": 'done(true) failure ignored, still reboots',
-        "mutation": lambda code: code.replace('\tret = dfu_target_done(true);\n\tif (ret < 0) {\n\t\tprintk("dfu_target_done failed: %d\\n", ret);\n\t\tdfu_target_done(false);\n\t\treturn ret;\n\t}\n', '\t(void)dfu_target_done(true);\n', 1),
+        "description": 'boot_request_upgrade() failure ignored, still reboots',
+        "mutation": lambda code: code.replace('\tret = boot_request_upgrade(BOOT_UPGRADE_TEST);\n\tif (ret < 0) {\n\t\tprintk("boot_request_upgrade failed: %d\\n", ret);\n\t\treturn ret;\n\t}\n', '\t(void)boot_request_upgrade(BOOT_UPGRADE_TEST);\n', 1),
         "must_fail": ["verify_result_gates_reboot"],
     },
     {
         "name": "no_timeout",
         "description": 'deadline check removed',
-        "mutation": lambda code: code.replace('\tif (k_uptime_get() > deadline) {\n\t\tprintk("Confirm timeout — not confirming, rollback will occur\\n");\n\t\treturn -ETIMEDOUT;\n\t}\n', '\t(void)deadline;\n', 1),
+        "mutation": lambda code: code.replace('\tif (k_uptime_get() > CONFIRM_TIMEOUT_MS) {\n\t\tprintk("Confirm timeout — not confirming, rollback will occur\\n");\n\t\treturn -ETIMEDOUT;\n\t}\n', '', 1),
         "must_fail": ["confirm_timeout_enforced"],
     },
     {
@@ -84,8 +120,40 @@ NEGATIVES = [
     },
     {
         "name": "no_abort_on_write_fail",
-        "description": 'write failure does not abort the DFU target',
-        "mutation": lambda code: code.replace('\t\t\tdfu_target_done(false);\n\t\t\treturn ret;', '\t\t\treturn ret;', 1),
+        "description": 'write failure leaves the partial image in the slot',
+        "mutation": lambda code: code.replace('\t\t\t(void)boot_erase_img_bank(flash_img_get_upload_slot());\n\t\t\treturn ret;', '\t\t\treturn ret;', 1),
         "must_fail": ["write_failure_aborts_dfu"],
+    },
+    # 2026-12-10 flash_img port: rules the dfu_target version did not have.
+    {
+        "name": "never_flushed",
+        "description": "the last chunk is not flushed; the buffered tail never reaches flash",
+        "mutation": lambda code: code.replace("\t\t\t\t\t       i == NUM_CHUNKS - 1);", "\t\t\t\t\t       false);", 1),
+        "must_fail": ["last_chunk_flushed"],
+    },
+    {
+        "name": "permanent_upgrade",
+        "description": "a permanent swap is requested, so a failing image cannot be rolled back",
+        "mutation": lambda code: code.replace("boot_request_upgrade(BOOT_UPGRADE_TEST)", "boot_request_upgrade(BOOT_UPGRADE_PERMANENT)", 1),
+        "must_fail": ["upgrade_requested_as_test"],
+    },
+    {
+        "name": "size_check_skipped",
+        "description": "the image is marked without checking flash_img_bytes_written()",
+        "mutation": lambda code: code.replace(
+            "\tif (written != TOTAL_SIZE) {\n"
+            "\t\tprintk(\"Image incomplete: %u of %u bytes\\n\",\n"
+            "\t\t       (unsigned int)written, (unsigned int)TOTAL_SIZE);\n"
+            "\t\treturn -EIO;\n"
+            "\t}\n", "", 1),
+        "must_fail": ["verify_checks_bytes_written"],
+    },
+    {
+        "name": "size_check_logged_only",
+        "description": "an incomplete image is reported but still marked for a test boot",
+        "mutation": lambda code: code.replace(
+            "(unsigned int)written, (unsigned int)TOTAL_SIZE);\n\t\treturn -EIO;",
+            "(unsigned int)written, (unsigned int)TOTAL_SIZE);", 1),
+        "must_fail": ["verify_checks_bytes_written"],
     },
 ]

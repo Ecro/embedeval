@@ -1,6 +1,6 @@
 #include <zephyr/kernel.h>
 #include <zephyr/dfu/mcuboot.h>
-#include <zephyr/dfu/dfu_target.h>
+#include <zephyr/dfu/flash_img.h>
 #include <psa/crypto.h>
 #include <string.h>
 #include <errno.h>
@@ -8,6 +8,7 @@
 #define IMAGE_SIZE  4096
 
 static uint8_t image_buf[IMAGE_SIZE];
+static struct flash_img_context ctx;
 
 /* SHA-256 of the simulated image: image_buf[i] = i & 0xFF, 4096 bytes */
 static const uint8_t expected_hash[32] = {
@@ -35,7 +36,7 @@ static int compute_hash(const uint8_t *data, size_t len, uint8_t *out_hash)
 static int verify_hash(const uint8_t *computed, const uint8_t *expected)
 {
 	if (memcmp(computed, expected, 32) != 0) {
-		printk("Hash mismatch — aborting OTA\n");
+		printk("Hash mismatch - aborting OTA\n");
 		return -EBADMSG;
 	}
 	return 0;
@@ -48,7 +49,7 @@ int main(void)
 
 	printk("OTA hash verification demo\n");
 
-	/* Step 1: Simulate download — populate image_buf */
+	/* Step 1: Simulate download: populate image_buf */
 	for (size_t i = 0; i < IMAGE_SIZE; i++) {
 		image_buf[i] = (uint8_t)(i & 0xFF);
 	}
@@ -63,29 +64,29 @@ int main(void)
 	/* Step 3: Verify hash against known-good value */
 	ret = verify_hash(computed_hash, expected_hash);
 	if (ret < 0) {
-		printk("Hash verification failed — not writing to flash\n");
+		printk("Hash verification failed - not writing to flash\n");
 		return ret;
 	}
 
-	printk("Hash verified OK — proceeding with flash write\n");
+	printk("Hash verified OK - proceeding with flash write\n");
 
-	/* Step 4: Only now write to flash */
-	ret = dfu_target_init(DFU_TARGET_IMAGE_TYPE_MCUBOOT, 0, IMAGE_SIZE, NULL);
+	/* Step 4: Only now write to the secondary slot */
+	ret = flash_img_init(&ctx);
 	if (ret < 0) {
-		printk("dfu_target_init failed: %d\n", ret);
+		printk("flash_img_init failed: %d\n", ret);
 		return ret;
 	}
 
-	ret = dfu_target_write(image_buf, IMAGE_SIZE);
+	ret = flash_img_buffered_write(&ctx, image_buf, IMAGE_SIZE, true);
 	if (ret < 0) {
-		printk("dfu_target_write failed: %d\n", ret);
-		dfu_target_done(false);
+		printk("flash_img_buffered_write failed: %d\n", ret);
 		return ret;
 	}
 
-	ret = dfu_target_done(true);
+	/* Step 5: only a verified, fully written image is offered to MCUboot */
+	ret = boot_request_upgrade(BOOT_UPGRADE_TEST);
 	if (ret < 0) {
-		printk("dfu_target_done failed: %d\n", ret);
+		printk("boot_request_upgrade failed: %d\n", ret);
 		return ret;
 	}
 

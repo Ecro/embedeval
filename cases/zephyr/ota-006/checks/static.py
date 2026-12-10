@@ -1,7 +1,9 @@
 """Static analysis checks for OTA image hash verification."""
 
 from embedeval.models import CheckDetail
-from embedeval.check_utils import scoped_contains
+import re
+
+from embedeval.check_utils import blank_comments, scoped_contains, strip_string_literals
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
@@ -19,13 +21,13 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
-    has_dfu_target = scoped_contains(generated_code, 'dfu/dfu_target.h', scope='code_only')
+    has_flash_img_h = scoped_contains(generated_code, 'zephyr/dfu/flash_img.h', scope='code_only')
     details.append(
         CheckDetail(
-            check_name="dfu_target_header",
-            passed=has_dfu_target,
-            expected="zephyr/dfu/dfu_target.h included",
-            actual="present" if has_dfu_target else "missing",
+            check_name="flash_img_header",
+            passed=has_flash_img_h,
+            expected="zephyr/dfu/flash_img.h included",
+            actual="present" if has_flash_img_h else "missing",
             check_type="exact_match",
         )
     )
@@ -63,13 +65,15 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
-    has_dfu_write = scoped_contains(generated_code, 'dfu_target_write', scope='code_only')
+    has_img_write = bool(
+        re.search(r"\bflash_img_buffered_write\s*\(", strip_string_literals(blank_comments(generated_code)))
+    )
     details.append(
         CheckDetail(
-            check_name="dfu_target_write_present",
-            passed=has_dfu_write,
-            expected="dfu_target_write() called to write flash after hash passes",
-            actual="present" if has_dfu_write else "missing",
+            check_name="flash_img_write_present",
+            passed=has_img_write,
+            expected="flash_img_buffered_write() called to write flash after hash passes",
+            actual="present" if has_img_write else "missing",
             check_type="exact_match",
         )
     )

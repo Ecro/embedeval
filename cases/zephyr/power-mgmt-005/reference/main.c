@@ -21,9 +21,31 @@ static int my_pm_action(const struct device *dev,
 	}
 }
 
-static const struct device *dev_a = DEVICE_DT_GET(DT_NODELABEL(dev_a));
-static const struct device *dev_b = DEVICE_DT_GET(DT_NODELABEL(dev_b));
-static const struct device *dev_c = DEVICE_DT_GET(DT_NODELABEL(dev_c));
+static int mock_init(const struct device *dev)
+{
+	ARG_UNUSED(dev);
+	return 0;
+}
+
+/*
+ * Three mock devices sharing one PM action callback. Dependency chain:
+ * dev_c depends on dev_b, which depends on dev_a, so dev_a initialises
+ * first (lowest init priority) and dev_c last.
+ */
+PM_DEVICE_DEFINE(dev_a, my_pm_action);
+PM_DEVICE_DEFINE(dev_b, my_pm_action);
+PM_DEVICE_DEFINE(dev_c, my_pm_action);
+
+DEVICE_DEFINE(dev_a, "dev_a", mock_init, PM_DEVICE_GET(dev_a), NULL, NULL,
+	      POST_KERNEL, 50, NULL);
+DEVICE_DEFINE(dev_b, "dev_b", mock_init, PM_DEVICE_GET(dev_b), NULL, NULL,
+	      POST_KERNEL, 51, NULL);
+DEVICE_DEFINE(dev_c, "dev_c", mock_init, PM_DEVICE_GET(dev_c), NULL, NULL,
+	      POST_KERNEL, 52, NULL);
+
+static const struct device *dev_a = DEVICE_GET(dev_a);
+static const struct device *dev_b = DEVICE_GET(dev_b);
+static const struct device *dev_c = DEVICE_GET(dev_c);
 
 static int suspend_all(void)
 {

@@ -23,7 +23,8 @@ int storage_mount(void)
 	int ret = fs_mount(&lfs_mnt);
 
 	if (ret < 0) {
-		printk("Mount failed (%d), formatting...\n", ret);
+		printk("fs_mount: %d\n", ret);
+		printk("Mount failed, formatting...\n");
 
 		ret = fs_mkfs(FS_LITTLEFS, (uintptr_t)STORAGE_PARTITION_ID,
 			      NULL, 0);

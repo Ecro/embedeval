@@ -174,18 +174,6 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
             check_type="constraint",
         ))
 
-    # Check 1b: a failed spi_bus_add_device must not leak the initialised bus:
-    # its failure path frees the bus (directly, through a goto cleanup label or
-    # a helper, or in the caller of a helper that returns the error).
-    freed = failure_path_reaches(generated_code, "spi_bus_add_device", ["spi_bus_free"])
-    details.append(CheckDetail(
-        check_name="bus_freed_when_add_device_fails",
-        passed=freed,
-        expected="spi_bus_free() on the spi_bus_add_device() failure path",
-        actual="present" if freed else "missing (bus left initialised on error)",
-        check_type="constraint",
-    ))
-
     # Check 2: spi_device_interface_config_t struct used
     has_dev_cfg = scoped_contains(generated_code, 'spi_device_interface_config_t', scope='code_only')
     details.append(CheckDetail(

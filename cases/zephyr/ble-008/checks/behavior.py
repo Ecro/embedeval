@@ -24,6 +24,22 @@ _BLE_HALLUCINATED_APIS = [
 ]
 
 
+def _result_checked(code: str, api: str) -> bool:
+    """``api``'s return value is tested by an ``if`` (directly or via a variable)."""
+    c = strip_string_literals(strip_comments(code))
+    if re.search(rf"if\s*\(\s*\(?\s*!?\s*(?:\w+\s*=\s*)?{api}\s*\(", c):
+        return True
+    for m in re.finditer(rf"\b(\w+)\s*=\s*{api}\s*\(", c):
+        var = m.group(1)
+        rest = c[m.end():]
+        reassigned = re.search(rf"\b{var}\s*=[^=]", rest)
+        if reassigned:
+            rest = rest[: reassigned.start()]
+        if re.search(rf"\bif\s*\([^)]*\b{var}\b", rest):
+            return True
+    return False
+
+
 def _callback_name(code: str, field: str) -> str:
     """Function assigned to ``.field`` in the conn-callback struct (or ``field``)."""
     match = re.search(
@@ -168,11 +184,12 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
-    # Check 8: bt_enable error checked
-    enable_idx = find_in_code(generated_code, "bt_enable")
-    post_enable = generated_code[enable_idx:enable_idx + 100] if enable_idx != -1 else ""
-    has_enable_check = enable_idx != -1 and (
-        "if (err" in post_enable or "if (ret" in post_enable
+    # Check 8: a bt_enable() failure is detected. The prompt only says to call
+    # bt_enable(NULL) then bt_le_scan_start(); if bt_enable() fails,
+    # bt_le_scan_start() returns -EAGAIN (BT_DEV_READY unset), so checking
+    # either result surfaces it. Both unchecked = scanning silently never starts.
+    has_enable_check = _result_checked(generated_code, "bt_enable") or _result_checked(
+        generated_code, "bt_le_scan_start"
     )
     details.append(
         CheckDetail(

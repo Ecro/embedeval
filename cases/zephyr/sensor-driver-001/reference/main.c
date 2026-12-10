@@ -28,7 +28,11 @@ int main(void)
 			continue;
 		}
 
-		printk("Temperature: %d.%06d C\n", temp.val1, temp.val2);
+		/*
+		 * val1/val2 both carry the sign of a negative reading, so print
+		 * the converted value rather than "val1.val2".
+		 */
+		printk("Temperature: %.2f C\n", sensor_value_to_double(&temp));
 		k_sleep(K_SECONDS(2));
 	}
 

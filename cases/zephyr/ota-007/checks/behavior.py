@@ -327,7 +327,10 @@ def _compare_polarity_ok(code: str, call: str = "memcmp") -> bool:
     return True
 
 
-_DONE_TRUE = re.compile(r"\bdfu_target_done\s*\(\s*(?!false\b|0\s*\))")
+_UPGRADE = re.compile(r"\bboot_request_upgrade(?:_multi)?\s*\(")
+_IMG_WRITE = re.compile(r"\bflash_img_buffered_write\s*\(")
+# Aborting = erasing the partly written upload slot.
+_ABORT = re.compile(r"\bboot_erase_img_bank\s*\(|\bflash_area_(?:erase|flatten)\s*\(")
 _NARROW = r"(?:u?int(?:8|16)_t|u(?:8|16)|s(?:8|16)|(?:unsigned\s+|signed\s+)?(?:char|short)(?:\s+int)?)"
 
 
@@ -349,26 +352,69 @@ def _counter_wide(code: str) -> bool:
     return True
 
 
-def _done_true_after_write(code: str) -> bool:
-    """dfu_target_done(true) is reached after the dfu_target_write() loop."""
+def _upgrade_after_write(code: str) -> bool:
+    """boot_request_upgrade() is reached after the image write loop."""
     text = _clean(code)
     bodies = dict(function_bodies(text))
-    w = re.compile(r"\bdfu_target_write\s*\(")
-    w_f = _reaching(bodies, w)
-    d_f = _reaching(bodies, _DONE_TRUE)
+    w_f = _reaching(bodies, _IMG_WRITE)
+    d_f = _reaching(bodies, _UPGRADE)
     for name, body in bodies.items():
-        ws = _sites(body, w, w_f, name)
-        ds = _sites(body, _DONE_TRUE, d_f, name)
-        if ws and any(q > ws[0] for q in ds):
+        ws = _sites(body, _IMG_WRITE, w_f, name)
+        ds = _sites(body, _UPGRADE, d_f, name)
+        if ws and ds and min(ds) > max(ws):
             return True
     return False
 
 
-def _init_size_nonzero(code: str) -> bool:
-    for args in _call_args(_clean(code), re.compile(r"\bdfu_target_init\s*\(")):
-        if len(args) >= 3 and _num(code, args[2]) == 0:
-            return False
-    return True
+def _write_failure_aborts(code: str) -> bool:
+    """Every checked flash_img_buffered_write() failure erases the upload slot."""
+    text = _clean(code)
+    bodies = dict(function_bodies(text))
+    abort_f = _reaching(bodies, _ABORT) - _reaching(bodies, _UPGRADE) - _reaching(bodies, _IMG_WRITE)
+    aborts = lambda s: bool(_ABORT.search(s)) or any(  # noqa: E731
+        re.search(rf"\b{f}\s*\(", s) for f in abort_f
+    )
+    found = False
+    for name, body in bodies.items():
+        p_sites = [m.start() for m in _IMG_WRITE.finditer(body)]
+        if not p_sites:
+            continue
+        guard = _result_guard(body, p_sites)
+        for kind, cs, ce, ts, te, end in _controls(body):
+            if kind != "if" or not guard(body, cs, ce):
+                continue
+            cond = body[cs:ce + 1]
+            if re.search(r"==\s*0|>=\s*0", cond):
+                continue  # success branch
+            found = True
+            if aborts(body[ts:te + 1]):
+                continue
+            for label in re.findall(r"\bgoto\s+(\w+)\s*;", body[ts:te + 1]):
+                lab = re.search(rf"^\s*{label}\s*:", body, re.MULTILINE)
+                if lab and aborts(body[lab.end():]):
+                    break
+            else:
+                callers = [b for n, b in bodies.items() if n != name and re.search(rf"\b{name}\s*\(", b)]
+                if any(aborts(b) for b in callers):
+                    continue
+                return False
+    return found
+
+
+def _call_args_s(code: str, pattern: "re.Pattern[str]") -> list[list[str]]:
+    return [[a.strip().strip("()").strip() for a in args] for args in _call_args(_clean(code), pattern)]
+
+
+def _flushed(code: str) -> bool:
+    """Some image write passes a flush argument that is not constant false."""
+    return any(len(a) == 4 and a[3] not in ("false", "0") for a in _call_args_s(code, _IMG_WRITE))
+
+
+def _upgrade_is_test(code: str) -> bool:
+    calls = _call_args_s(code, _UPGRADE)
+    return bool(calls) and all(
+        a and a[-1] not in ("BOOT_UPGRADE_PERMANENT", "1", "true") for a in calls
+    )
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
@@ -444,46 +490,42 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
-    # Check 5: dfu_target_done called after all chunks written
-    done_pos = find_in_code(generated_code, "dfu_target_done")
+    # Check 5: the image is marked for a test boot only after the write loop
+    _add_upgrade_ok = _upgrade_after_write(generated_code)
     details.append(
         CheckDetail(
-            check_name="dfu_done_after_loop",
-            passed=done_pos != -1 and loop_pos != -1 and done_pos > loop_pos,
-            expected="dfu_target_done() called after download loop completes",
-            actual="correct" if (done_pos != -1 and loop_pos != -1 and done_pos > loop_pos)
-                   else "missing or called before loop ends",
+            check_name="upgrade_after_loop",
+            passed=_add_upgrade_ok,
+            expected="boot_request_upgrade() called after the download loop completes",
+            actual="correct" if _add_upgrade_ok else "missing or called before the loop ends",
             check_type="constraint",
         )
     )
 
-    # Check 6: dfu_target_done(false) on write error — rollback path
-    # (LLM failure: only happy path — no abort if a chunk write fails mid-loop)
-    has_done_false = scoped_contains(generated_code, 'dfu_target_done(false)', scope='code_only')
+    # Check 6: a failed chunk write erases the partly written slot
+    # (LLM failure: only happy path — partial image left behind)
+    aborts = _write_failure_aborts(generated_code)
     details.append(
         CheckDetail(
             check_name="abort_on_write_error",
-            passed=has_done_false,
-            expected="dfu_target_done(false) called on write error path (abort DFU)",
-            actual="present" if has_done_false else "missing (no rollback if chunk write fails!)",
+            passed=aborts,
+            expected="boot_erase_img_bank(flash_img_get_upload_slot()) on a write error",
+            actual="present" if aborts else "missing (partial image left in the slot)",
             check_type="constraint",
         )
     )
 
-    # Check 7: dfu_target_write return value checked inside loop
-    # (LLM failure: writing chunks but not checking if each write succeeded)
-    write_err_inside_loop = (
-        scoped_contains(generated_code, 'dfu_target_write', scope='code_only')
-        and (scoped_contains(generated_code, '< 0', scope='code_only') or scoped_contains(generated_code, '!= 0', scope='code_only'))
-        and loop_pos != -1
-        and find_in_code(generated_code, "dfu_target_write") > loop_pos
+    # Check 7: every flash_img_buffered_write() result is checked and a
+    # failure leaves the loop
+    write_checked = bool(_IMG_WRITE.search(_clean(generated_code))) and _call_result_checked(
+        generated_code, _IMG_WRITE
     )
     details.append(
         CheckDetail(
             check_name="write_error_checked_in_loop",
-            passed=write_err_inside_loop,
-            expected="dfu_target_write() return value checked inside the download loop",
-            actual="present" if write_err_inside_loop else "missing (write errors in loop ignored!)",
+            passed=write_checked,
+            expected="flash_img_buffered_write() result checked inside the loop; failure returns",
+            actual="present" if write_checked else "missing (write errors in loop ignored!)",
             check_type="constraint",
         )
     )
@@ -519,16 +561,25 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         "received-bytes counter is 8/16-bit and wraps on a 64 KiB image",
     )
     _add(
-        "done_true_after_download",
-        _done_true_after_write(generated_code),
-        "dfu_target_done(true) finalises the image after the write loop",
-        "download never finalised with dfu_target_done(true)",
+        "last_chunk_flushed",
+        _flushed(generated_code),
+        "flash_img_buffered_write(..., true) flushes the last chunk",
+        "flush is never set: the buffered tail of the image is never written",
     )
     _add(
-        "init_size_nonzero",
-        _init_size_nonzero(generated_code),
-        "dfu_target_init() is given the known, non-zero image size",
-        "dfu_target_init() called with size 0",
+        "upgrade_requested_as_test",
+        _upgrade_is_test(generated_code),
+        "boot_request_upgrade(BOOT_UPGRADE_TEST)",
+        "permanent upgrade requested (no rollback possible) or upgrade missing",
+    )
+    _add(
+        "init_and_upgrade_results_checked",
+        all(
+            bool(p.search(_clean(generated_code))) and _call_result_checked(generated_code, p)
+            for p in (re.compile(r"\bflash_img_init\w*\s*\("), _UPGRADE)
+        ),
+        "flash_img_init() and boot_request_upgrade() results checked; failure returns",
+        "an init or upgrade-request failure is ignored",
     )
 
     # Check: No cross-platform API contamination

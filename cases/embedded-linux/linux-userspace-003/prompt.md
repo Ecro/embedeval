@@ -15,8 +15,9 @@ Scenario:
   (systemd will mark the unit failed rather than thrash).
 
 Requirements:
-1. ``[Unit]`` section with Description and After=network.target
-   ordering.
+1. ``[Unit]`` section with Description, After=network.target
+   ordering, and StartLimitBurst and StartLimitIntervalSec matching
+   the give-up-after-3-in-60s rule.
 2. ``[Service]`` section containing:
    - The service type that enables the notification protocol (without
      this, the readiness signal and watchdog pings are ignored).
@@ -28,8 +29,6 @@ Requirements:
      bug (watchdog kills the daemon but the policy wouldn't restart
      it, leaving the device dead until manual intervention).
    - RestartSec matching the 5-second cool-down.
-   - StartLimitBurst and StartLimitIntervalSec matching the
-     give-up-after-3-in-60s rule.
 3. ``[Install]`` section with WantedBy=multi-user.target.
 
 Output ONLY the complete .service unit file contents.

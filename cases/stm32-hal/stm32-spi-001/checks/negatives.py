@@ -1,5 +1,8 @@
 """Seeded bugs the L0/L3 checks must catch (tests/test_negatives.py)."""
 
+import re
+
+
 _FINAL_DEASSERT = (
     "    status = HAL_SPI_Receive(&hspi1, &rx_data, 1, HAL_MAX_DELAY);\n"
     "    SPI_CS_Deassert();\n"
@@ -98,5 +101,17 @@ NEGATIVES = [
             1,
         ),
         "must_fail": ["cs_idle_high_before_first_assert"],
+    },
+    {
+        "name": "nss_hard_input",
+        "description": "NSS input mode: the master mode-faults when the unmuxed NSS input reads low.",
+        "mutation": lambda code: code.replace("SPI_NSS_SOFT;", "SPI_NSS_HARD_INPUT;", 1),
+        "must_fail": ["software_nss_used"],
+    },
+    {
+        "name": "nss_left_unset",
+        "description": "Init.NSS never set: the zero value is SPI_NSS_HARD_INPUT.",
+        "mutation": lambda code: re.sub(r"\n[^\n]*\.Init\.NSS\s*=[^\n]*", "", code, count=1),
+        "must_fail": ["software_nss_used"],
     },
 ]

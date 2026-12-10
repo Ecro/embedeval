@@ -44,10 +44,10 @@ NEGATIVES = [
         "factor_id": "F5.2",
     },
     {
-        "name": "rename_remove_proc_entry",
-        "description": "Use fictitious remove_proc instead of remove_proc_entry — /proc entry leaks across module unload.",
+        "name": "rename_proc_remove",
+        "description": "Use fictitious proc_unregister instead of proc_remove — /proc entry leaks across module unload.",
         "mutation": lambda code: code.replace(
-            'remove_proc_entry', 'remove_proc'
+            'proc_remove(', 'proc_unregister('
         ),
         "must_fail": ["proc_removed_on_exit"],
         "factor_id": "F4.1",
@@ -70,7 +70,7 @@ NEGATIVES = [
         "name": "drop_proc_create_null_check_block",
         "description": "Remove the if(!entry){...} block after proc_create — NULL return silently ignored; init returns 0 on failure.",
         "mutation": lambda code: code.replace(
-            '\tif (!entry) {\n\t\tpr_err("Failed to create /proc/%s\\n", PROC_NAME);\n\t\treturn -ENOMEM;\n\t}\n\n',
+            '\tif (!proc_entry) {\n\t\tpr_err("Failed to create /proc/%s\\n", PROC_NAME);\n\t\treturn -ENOMEM;\n\t}\n\n',
             '',
         ),
         "must_fail": [

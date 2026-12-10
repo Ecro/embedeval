@@ -204,7 +204,7 @@ NEGATIVES = [
     {
         "name": "offset_trailing_garbage_accepted",
         "description": "strtoul end pointer not checked; \"3abc\" accepted",
-        "mutation": lambda code: code.replace("\tif (errno || *end != '\\0') {", "\tif (errno) {", 1),
+        "mutation": lambda code: code.replace(" || *end != '\\0' ||", " ||", 1),
         "must_fail": ["offset_rejects_trailing_garbage"],
     },
     {
@@ -212,7 +212,7 @@ NEGATIVES = [
         "description": "value parsed with atoi; any input accepted",
         "mutation": lambda code: code.replace(
             "\tif (strcmp(argv[3], \"0\") == 0)\n\t\tvalue = 0;\n\telse if (strcmp(argv[3], \"1\") == 0)\n\t\tvalue = 1;\n"
-            "\telse {\n\t\tfprintf(stderr, \"value must be 0 or 1\\n\");\n\t\treturn 1;\n\t}",
+            "\telse {\n\t\tfprintf(stderr, \"value must be 0 or 1\\n\");\n\t\tusage(argv[0]);\n\t\treturn 1;\n\t}",
             "\tvalue = atoi(argv[3]);",
             1,
         ),
