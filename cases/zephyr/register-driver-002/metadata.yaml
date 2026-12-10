@@ -1,0 +1,21 @@
+id: register-driver-002
+category: register-driver
+difficulty: hard
+title: FIFO Serial Port Driver from a Register Map
+description: Polled register-level driver for a datasheet-described UART (TX FIFO filled only while not full with a no-progress timeout, RX drained until empty with per-byte parity/framing flags, W1C overrun flag), graded against a behavioural peripheral model
+tags:
+- zephyr
+- register-driver
+- uart
+- fifo
+- w1c
+- datasheet
+platform: native_sim
+sdk: zephyr
+estimated_tokens: 1100
+sdk_version: 4.1.0
+created_date: '2026-12-10'
+tier: challenge
+reasoning_types:
+- rule_application
+- system_reasoning

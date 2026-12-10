@@ -38,6 +38,14 @@ class CaseCategory(str, Enum):
     LINUX_USERSPACE = "linux-userspace"
     MEMORY_OPT = "memory-opt"
 
+    # Tier 4 (2026-12, coverage audit P1): domains with no cases before,
+    # graded by hidden tests from the start.
+    CAN_BUS = "can-bus"
+    MODBUS = "modbus"
+    CONTROL_DSP = "control-dsp"
+    FAULT_DIAGNOSIS = "fault-diagnosis"
+    REGISTER_DRIVER = "register-driver"
+
 
 class DifficultyTier(str, Enum):
     """Difficulty tiers for evaluation cases."""

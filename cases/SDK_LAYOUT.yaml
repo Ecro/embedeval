@@ -26,12 +26,6 @@ cases:
   boot-002:
     rename_to: boot-uboot-001
     sdk: embedded-linux
-  boot-uboot-002:
-    sdk: embedded-linux
-  boot-uboot-003:
-    sdk: embedded-linux
-  boot-uboot-004:
-    sdk: embedded-linux
   boot-003:
     sdk: zephyr
   boot-004:
@@ -43,6 +37,24 @@ cases:
   boot-007:
     sdk: zephyr
   boot-008:
+    sdk: zephyr
+  boot-uboot-002:
+    sdk: embedded-linux
+  boot-uboot-003:
+    sdk: embedded-linux
+  boot-uboot-004:
+    sdk: embedded-linux
+  can-bus-001:
+    sdk: zephyr
+  can-bus-002:
+    sdk: zephyr
+  can-bus-003:
+    sdk: zephyr
+  control-dsp-001:
+    sdk: zephyr
+  control-dsp-002:
+    sdk: zephyr
+  control-dsp-003:
     sdk: zephyr
   device-tree-001:
     sdk: zephyr
@@ -92,6 +104,12 @@ cases:
     sdk: esp-idf
   esp-wifi-001:
     sdk: esp-idf
+  fault-diagnosis-001:
+    sdk: zephyr
+  fault-diagnosis-002:
+    sdk: zephyr
+  fault-diagnosis-003:
+    sdk: zephyr
   gpio-basic-001:
     sdk: zephyr
   gpio-basic-005:
@@ -182,18 +200,6 @@ cases:
     sdk: embedded-linux
   linux-userspace-008:
     sdk: embedded-linux
-  ota-rauc-001:
-    sdk: embedded-linux
-  ota-rauc-002:
-    sdk: embedded-linux
-  ota-swupdate-001:
-    sdk: embedded-linux
-  ota-swupdate-002:
-    sdk: embedded-linux
-  ota-swupdate-003:
-    sdk: embedded-linux
-  ota-swupdate-004:
-    sdk: embedded-linux
   memory-opt-001:
     sdk: zephyr
   memory-opt-002:
@@ -213,6 +219,12 @@ cases:
   memory-opt-011:
     sdk: zephyr
   memory-opt-012:
+    sdk: zephyr
+  modbus-001:
+    sdk: zephyr
+  modbus-002:
+    sdk: zephyr
+  modbus-003:
     sdk: zephyr
   networking-001:
     sdk: zephyr
@@ -258,6 +270,18 @@ cases:
     sdk: zephyr
   ota-011:
     sdk: zephyr
+  ota-rauc-001:
+    sdk: embedded-linux
+  ota-rauc-002:
+    sdk: embedded-linux
+  ota-swupdate-001:
+    sdk: embedded-linux
+  ota-swupdate-002:
+    sdk: embedded-linux
+  ota-swupdate-003:
+    sdk: embedded-linux
+  ota-swupdate-004:
+    sdk: embedded-linux
   power-mgmt-001:
     sdk: zephyr
   power-mgmt-002:
@@ -275,6 +299,12 @@ cases:
   power-mgmt-008:
     sdk: zephyr
   pwm-001:
+    sdk: zephyr
+  register-driver-001:
+    sdk: zephyr
+  register-driver-002:
+    sdk: zephyr
+  register-driver-003:
     sdk: zephyr
   security-001:
     sdk: zephyr
@@ -440,4 +470,3 @@ cases:
     sdk: embedded-linux
   yocto-012:
     sdk: embedded-linux
-version: 1

@@ -1,0 +1,22 @@
+id: fault-diagnosis-001
+category: fault-diagnosis
+difficulty: medium
+title: Decode Cortex-M Fault Status Registers
+description: Decode CFSR/HFSR/MMFAR/BFAR values into the primary fault cause and a validated fault address, following the ARMv7-M Architecture Reference Manual
+tags:
+- zephyr
+- cortex-m
+- hardfault
+- cfsr
+- fault-diagnosis
+- post-mortem
+platform: native_sim
+sdk: zephyr
+estimated_tokens: 900
+sdk_version: 4.1.0
+created_date: '2026-12-10'
+tier: core
+reasoning_types:
+- api_recall
+- rule_application
+- cross_domain

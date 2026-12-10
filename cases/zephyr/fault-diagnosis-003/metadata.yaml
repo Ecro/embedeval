@@ -1,0 +1,22 @@
+id: fault-diagnosis-003
+category: fault-diagnosis
+difficulty: hard
+title: Crash Record That Survives a Warm Reset
+description: Keep a checksummed crash record (reason, PC, consecutive-crash counter) in no-init RAM; report it once on the next boot, reject corrupted or uninitialised records, and count crashes until the application declares itself healthy
+tags:
+- zephyr
+- noinit
+- crash-log
+- reset
+- checksum
+- fault-diagnosis
+platform: native_sim
+sdk: zephyr
+estimated_tokens: 900
+sdk_version: 4.1.0
+created_date: '2026-12-10'
+tier: challenge
+reasoning_types:
+- system_reasoning
+- rule_application
+- api_recall

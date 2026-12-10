@@ -1,0 +1,23 @@
+id: control-dsp-003
+category: control-dsp
+difficulty: hard
+title: Integer EMA Low-Pass that Converges Exactly
+description: Integer-only exponential moving average with a power-of-two smoothing factor for a 16-bit ADC stream that must settle exactly on a constant input (no truncation dead band), handle negative and full-scale values without overflow, and follow a stated initialisation rule
+tags:
+- zephyr
+- dsp
+- low-pass
+- ema
+- fixed-point
+- adc
+- integer-arithmetic
+platform: native_sim
+sdk: zephyr
+estimated_tokens: 500
+sdk_version: 4.1.0
+created_date: '2026-12-10'
+tier: challenge
+reasoning_types:
+- cross_domain
+- rule_application
+- system_reasoning

@@ -1,6 +1,6 @@
 # Per-case solve rates
 
-Models: claude-code://claude-sonnet-5-5. Cases: 267. Saturated (every sample passed): 243. Never passed: 4.
+Models: claude-code://claude-sonnet-5-5. Cases: 287. Saturated (every sample passed): 262. Never passed: 4.
 
 The difficulty labels are the authored ones from `metadata.yaml`; solve rate is reported beside them, not written into them.
 
@@ -9,10 +9,10 @@ The difficulty labels are the authored ones from `metadata.yaml`; solve rate is 
 | Authored | Cases | Mean solve rate | Saturated |
 |----------|-------|-----------------|-----------|
 | easy | 29 | 100.0% | 29 |
-| medium | 110 | 95.2% | 101 |
-| hard | 128 | 94.0% | 113 |
+| medium | 118 | 95.5% | 109 |
+| hard | 140 | 94.3% | 124 |
 
-Saturated cases by verification level: compile_only 106, executed 30, executed_output 6, executed_tests 41, l1_skipped 5, static 55.
+Saturated cases by verification level: compile_only 106, executed 30, executed_output 6, executed_tests 60, l1_skipped 5, static 55.
 
 ## Cases that still discriminate
 
@@ -30,6 +30,7 @@ Saturated cases by verification level: compile_only 106, executed 30, executed_o
 | storage-012 | 33% | hard | storage | executed |
 | timer-009 | 33% | medium | timer | executed_tests |
 | boot-006 | 67% | hard | boot | compile_only |
+| can-bus-002 | 67% | hard | can-bus | executed_tests |
 | dma-012 | 67% | hard | dma | executed_tests |
 | isr-concurrency-002 | 67% | medium | isr-concurrency | executed |
 | networking-004 | 67% | medium | networking | compile_only |

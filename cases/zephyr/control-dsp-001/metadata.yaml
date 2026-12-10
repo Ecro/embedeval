@@ -1,0 +1,22 @@
+id: control-dsp-001
+category: control-dsp
+difficulty: medium
+title: Discrete PID Controller with Anti-Windup and Derivative on Measurement
+description: Fixed-sample-time PID controller with output limits, integrator anti-windup and no derivative kick on setpoint steps, graded in closed loop against simulated plants
+tags:
+- zephyr
+- control
+- pid
+- anti-windup
+- derivative-kick
+- saturation
+platform: native_sim
+sdk: zephyr
+estimated_tokens: 700
+sdk_version: 4.1.0
+created_date: '2026-12-10'
+tier: core
+reasoning_types:
+- cross_domain
+- rule_application
+- system_reasoning

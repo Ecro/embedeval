@@ -1,0 +1,23 @@
+id: fault-diagnosis-002
+category: fault-diagnosis
+difficulty: hard
+title: Unwind a Cortex-M Exception Stack Frame
+description: From EXC_RETURN and the captured MSP/PSP, locate the exception frame in a RAM image, detect basic vs extended (FP) frames, extract the stacked registers and reconstruct the pre-exception SP including the alignment padding
+tags:
+- zephyr
+- cortex-m
+- hardfault
+- exc-return
+- stack-frame
+- fault-diagnosis
+- post-mortem
+platform: native_sim
+sdk: zephyr
+estimated_tokens: 1000
+sdk_version: 4.1.0
+created_date: '2026-12-10'
+tier: challenge
+reasoning_types:
+- api_recall
+- rule_application
+- system_reasoning

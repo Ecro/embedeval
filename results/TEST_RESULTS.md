@@ -1,6 +1,6 @@
 # EmbedEval Test Results
 
-*Last updated: 2026-12-10 07:15 UTC*
+*Last updated: 2026-12-10 08:32 UTC*
 
 ## Summary
 
@@ -10,7 +10,7 @@
 |-------|-------|--------|--------|--------|--------|
 | claude-code://claude-opus-5 | 267 | 187 | 80 | 70.0% | 251 |
 | claude-code://claude-sonnet-5 | 263 | 177 | 86 | 67.3% | 250 |
-| claude-code://claude-sonnet-5-5 | 267 | 253 | 14 | 94.8% | - |
+| claude-code://claude-sonnet-5-5 | 287 | 273 | 14 | 95.1% | - |
 | claude-code://haiku | 233 | 133 | 100 | 57.1% | 233 |
 | claude-code://sonnet | 239 | 163 | 76 | 68.2% | 233 |
 | mock | 8 | 0 | 8 | 0.0% | 8 |
@@ -810,6 +810,8 @@
 | ble | 10 | 10 | 100% | - |
 | boot | 9 | 7 | 78% | kconfig_fragment_valid, hidden_encrypt_rsa_not_assigned |
 | boot-uboot | 4 | 4 | 100% | - |
+| can-bus | 4 | 4 | 100% | - |
+| control-dsp | 4 | 4 | 100% | - |
 | device-tree | 10 | 9 | 90% | devicetree_overlay_valid |
 | dma | 12 | 11 | 92% | dma_source_address_valid |
 | esp-adc | 1 | 1 | 100% | - |
@@ -822,12 +824,14 @@
 | esp-spi | 1 | 1 | 100% | - |
 | esp-timer | 1 | 1 | 100% | - |
 | esp-wifi | 1 | 1 | 100% | - |
+| fault-diagnosis | 4 | 4 | 100% | - |
 | gpio-basic | 4 | 4 | 100% | - |
 | isr-concurrency | 12 | 11 | 92% | single_producer_context |
 | kconfig | 10 | 6 | 60% | kconfig_fragment_valid, kconfig_fragment_valid, kconfig_fragment_valid, kconfig_fragment_valid |
 | linux-driver | 18 | 18 | 100% | - |
 | linux-userspace | 8 | 8 | 100% | - |
 | memory-opt | 12 | 12 | 100% | - |
+| modbus | 4 | 4 | 100% | - |
 | networking | 10 | 9 | 90% | recv_buffer_distinct_from_tmp_buf |
 | networking-kernel | 5 | 5 | 100% | - |
 | ota | 11 | 11 | 100% | - |
@@ -835,6 +839,7 @@
 | ota-swupdate | 4 | 4 | 100% | - |
 | power-mgmt | 10 | 9 | 90% | west_build_docker |
 | pwm | 1 | 1 | 100% | - |
+| register-driver | 4 | 4 | 100% | - |
 | security | 10 | 9 | 90% | hidden_tests |
 | sensor-driver | 10 | 9 | 90% | west_build_docker |
 | spi-i2c | 10 | 10 | 100% | - |

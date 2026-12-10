@@ -2,7 +2,7 @@
 
 *Auto-generated from benchmark results. Use this to decide when LLM-generated code needs human review.*
 
-**Last updated:** 2026-12-10 07:15 UTC
+**Last updated:** 2026-12-10 08:32 UTC
 
 ## Models Tested
 
@@ -66,9 +66,10 @@
 
 | Pattern | Failures | What to Check |
 |---------|----------|---------------|
-| `west_build_docker` | 409 | Review LLM output against hardware/RTOS requirements |
-| `kconfig_fragment_valid` | 89 | Review LLM output against hardware/RTOS requirements |
+| `west_build_docker` | 420 | Review LLM output against hardware/RTOS requirements |
+| `kconfig_fragment_valid` | 102 | Review LLM output against hardware/RTOS requirements |
 | `output_validation` | 42 | Review LLM output against hardware/RTOS requirements |
+| `devicetree_overlay_valid` | 21 | Review LLM output against hardware/RTOS requirements |
 | `window_min_greater_than_zero` | 21 | Review LLM output against hardware/RTOS requirements |
 | `window_max_greater_than_zero` | 21 | Review LLM output against hardware/RTOS requirements |
 | `window_min_less_than_max` | 21 | Review LLM output against hardware/RTOS requirements |
@@ -85,7 +86,6 @@
 | `k_sleep_present` | 21 | Review LLM output against hardware/RTOS requirements |
 | `multiple_block_descriptors` | 21 | Review LLM output against hardware/RTOS requirements |
 | `input_cb_sends_netlink_unicast` | 21 | Review LLM output against hardware/RTOS requirements |
-| `timer_period_less_than_wdt_timeout` | 21 | Review LLM output against hardware/RTOS requirements |
 
 ## Practical Recommendations
 

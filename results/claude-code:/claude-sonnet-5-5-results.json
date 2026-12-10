@@ -4,26 +4,26 @@
   "models": [
     {
       "model": "claude-code://claude-sonnet-5-5",
-      "pass_at_1": 0.947565543071161,
-      "pass_at_1_quality": 0.9850187265917603,
+      "pass_at_1": 0.9512195121951219,
+      "pass_at_1_quality": 0.9860627177700348,
       "pass_at_1_comparable": null,
-      "pass_at_3": 0.947565543071161,
-      "pass_at_5": 0.947565543071161,
-      "avg_score": 0.947565543071161,
-      "total_cases": 267,
-      "passed_cases": 253,
-      "passed_cases_quality": 263,
+      "pass_at_3": 0.9512195121951219,
+      "pass_at_5": 0.9512195121951219,
+      "avg_score": 0.9512195121951219,
+      "total_cases": 287,
+      "passed_cases": 273,
+      "passed_cases_quality": 283,
       "comparable_cases": null,
       "layer_pass_rates": {
-        "compile_gate": 0.9661654135338346,
-        "runtime_execution": 0.9961089494163424,
-        "static_analysis": 0.9962546816479401,
-        "static_heuristic": 0.98828125,
-        "test_quality_proof": 0.8379446640316206
+        "compile_gate": 0.9685314685314685,
+        "runtime_execution": 0.9963898916967509,
+        "static_analysis": 0.9965156794425087,
+        "static_heuristic": 0.9891304347826086,
+        "test_quality_proof": 0.8498168498168498
       },
       "pass_at_1_ci": [
-        0.9139220598232188,
-        0.9685125440190269
+        0.9197956324799126,
+        0.9707234679513874
       ],
       "n_samples": 1,
       "per_check_stats": [
@@ -4134,6 +4134,14 @@
         {
           "check_name": "counter_variable",
           "category": "timer",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "crash_rec_in_noinit_ram",
+          "category": "fault-diagnosis",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -8619,8 +8627,32 @@
         },
         {
           "check_name": "hidden_tests",
+          "category": "can-bus",
+          "total_runs": 4,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "hidden_tests",
+          "category": "control-dsp",
+          "total_runs": 4,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "hidden_tests",
           "category": "dma",
           "total_runs": 5,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "hidden_tests",
+          "category": "fault-diagnosis",
+          "total_runs": 4,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -8645,6 +8677,22 @@
           "check_name": "hidden_tests",
           "category": "memory-opt",
           "total_runs": 2,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "hidden_tests",
+          "category": "modbus",
+          "total_runs": 4,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "hidden_tests",
+          "category": "register-driver",
+          "total_runs": 4,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -9975,6 +10023,14 @@
           "check_name": "install_uses_d_prefix",
           "category": "yocto",
           "total_runs": 4,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "integer_arithmetic_only",
+          "category": "control-dsp",
+          "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -13716,8 +13772,32 @@
         },
         {
           "check_name": "no_fatal_error",
+          "category": "can-bus",
+          "total_runs": 4,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "no_fatal_error",
+          "category": "control-dsp",
+          "total_runs": 4,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "no_fatal_error",
           "category": "dma",
           "total_runs": 7,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "no_fatal_error",
+          "category": "fault-diagnosis",
+          "total_runs": 4,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -13748,6 +13828,14 @@
         },
         {
           "check_name": "no_fatal_error",
+          "category": "modbus",
+          "total_runs": 4,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "no_fatal_error",
           "category": "networking",
           "total_runs": 1,
           "fail_count": 0,
@@ -13758,6 +13846,14 @@
           "check_name": "no_fatal_error",
           "category": "ota",
           "total_runs": 2,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "no_fatal_error",
+          "category": "register-driver",
+          "total_runs": 4,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -19078,8 +19174,32 @@
         },
         {
           "check_name": "runtime_started",
+          "category": "can-bus",
+          "total_runs": 4,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "runtime_started",
+          "category": "control-dsp",
+          "total_runs": 4,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "runtime_started",
           "category": "dma",
           "total_runs": 7,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "runtime_started",
+          "category": "fault-diagnosis",
+          "total_runs": 4,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -19110,6 +19230,14 @@
         },
         {
           "check_name": "runtime_started",
+          "category": "modbus",
+          "total_runs": 4,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "runtime_started",
           "category": "networking",
           "total_runs": 1,
           "fail_count": 0,
@@ -19120,6 +19248,14 @@
           "check_name": "runtime_started",
           "category": "ota",
           "total_runs": 2,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "runtime_started",
+          "category": "register-driver",
+          "total_runs": 4,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -25232,8 +25368,32 @@
         },
         {
           "check_name": "west_build_docker",
+          "category": "can-bus",
+          "total_runs": 4,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "west_build_docker",
+          "category": "control-dsp",
+          "total_runs": 4,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "west_build_docker",
           "category": "dma",
           "total_runs": 12,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "west_build_docker",
+          "category": "fault-diagnosis",
+          "total_runs": 4,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -25258,6 +25418,14 @@
           "check_name": "west_build_docker",
           "category": "memory-opt",
           "total_runs": 9,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "west_build_docker",
+          "category": "modbus",
+          "total_runs": 4,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -25292,6 +25460,14 @@
           "check_name": "west_build_docker",
           "category": "pwm",
           "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "west_build_docker",
+          "category": "register-driver",
+          "total_runs": 4,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -26131,6 +26307,18 @@
       "passed_cases": 11
     },
     {
+      "category": "can-bus",
+      "pass_at_1": 1.0,
+      "total_cases": 4,
+      "passed_cases": 4
+    },
+    {
+      "category": "control-dsp",
+      "pass_at_1": 1.0,
+      "total_cases": 4,
+      "passed_cases": 4
+    },
+    {
       "category": "device-tree",
       "pass_at_1": 0.9,
       "total_cases": 10,
@@ -26141,6 +26329,12 @@
       "pass_at_1": 0.9230769230769231,
       "total_cases": 13,
       "passed_cases": 12
+    },
+    {
+      "category": "fault-diagnosis",
+      "pass_at_1": 1.0,
+      "total_cases": 4,
+      "passed_cases": 4
     },
     {
       "category": "gpio-basic",
@@ -26179,6 +26373,12 @@
       "passed_cases": 12
     },
     {
+      "category": "modbus",
+      "pass_at_1": 1.0,
+      "total_cases": 4,
+      "passed_cases": 4
+    },
+    {
       "category": "networking",
       "pass_at_1": 0.9411764705882353,
       "total_cases": 17,
@@ -26201,6 +26401,12 @@
       "pass_at_1": 1.0,
       "total_cases": 1,
       "passed_cases": 1
+    },
+    {
+      "category": "register-driver",
+      "pass_at_1": 1.0,
+      "total_cases": 4,
+      "passed_cases": 4
     },
     {
       "category": "security",
@@ -26266,49 +26472,49 @@
     },
     {
       "tier": "core",
-      "pass_at_1": 0.9703703703703703,
-      "total_cases": 135,
-      "passed_cases": 131
+      "pass_at_1": 0.972027972027972,
+      "total_cases": 143,
+      "passed_cases": 139
     },
     {
       "tier": "challenge",
-      "pass_at_1": 0.921875,
-      "total_cases": 128,
-      "passed_cases": 118
+      "pass_at_1": 0.9285714285714286,
+      "total_cases": 140,
+      "passed_cases": 130
     }
   ],
   "reasoning_scores": [
     {
       "reasoning_type": "api_recall",
-      "pass_at_1": 0.9416666666666667,
-      "total_cases": 240,
-      "passed_cases": 226
+      "pass_at_1": 0.9435483870967742,
+      "total_cases": 248,
+      "passed_cases": 234
     },
     {
       "reasoning_type": "rule_application",
-      "pass_at_1": 0.9397590361445783,
-      "total_cases": 166,
-      "passed_cases": 156
+      "pass_at_1": 0.946236559139785,
+      "total_cases": 186,
+      "passed_cases": 176
     },
     {
       "reasoning_type": "cross_domain",
-      "pass_at_1": 0.9642857142857143,
-      "total_cases": 56,
-      "passed_cases": 54
+      "pass_at_1": 0.9705882352941176,
+      "total_cases": 68,
+      "passed_cases": 66
     },
     {
       "reasoning_type": "system_reasoning",
-      "pass_at_1": 0.9565217391304348,
-      "total_cases": 138,
-      "passed_cases": 132
+      "pass_at_1": 0.961038961038961,
+      "total_cases": 154,
+      "passed_cases": 148
     }
   ],
   "sdk_scores": [
     {
       "sdk": "zephyr",
-      "pass_at_1": 0.9270833333333334,
-      "total_cases": 192,
-      "passed_cases": 178
+      "pass_at_1": 0.9339622641509434,
+      "total_cases": 212,
+      "passed_cases": 198
     },
     {
       "sdk": "embedded-linux",
@@ -26368,15 +26574,15 @@
     },
     {
       "level": "executed_tests",
-      "pass_at_1": 0.9782608695652174,
-      "total_cases": 46,
-      "passed_cases": 45
+      "pass_at_1": 0.9848484848484849,
+      "total_cases": 66,
+      "passed_cases": 65
     },
     {
       "level": "executed_slice",
-      "pass_at_1": 0.9767441860465116,
-      "total_cases": 86,
-      "passed_cases": 84
+      "pass_at_1": 0.9811320754716981,
+      "total_cases": 106,
+      "passed_cases": 104
     },
     {
       "level": "static_slice",
@@ -26386,10 +26592,10 @@
     }
   ],
   "overall": {
-    "total_cases": 267,
+    "total_cases": 287,
     "total_models": 1,
     "best_model": "claude-code://claude-sonnet-5-5",
-    "best_pass_at_1": 0.947565543071161,
+    "best_pass_at_1": 0.9512195121951219,
     "common_cases": null,
     "case_set_warning": null
   },

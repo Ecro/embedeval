@@ -1,0 +1,21 @@
+id: register-driver-001
+category: register-driver
+difficulty: medium
+title: Timer/Counter Driver from a Register Map
+description: Register-level driver for a datasheet-described timer (prescaler/mode fields written only while stopped, owned bits preserved, ACTIVE poll with timeout, W1C overflow flag), graded against a behavioural peripheral model
+tags:
+- zephyr
+- register-driver
+- timer
+- read-modify-write
+- w1c
+- datasheet
+platform: native_sim
+sdk: zephyr
+estimated_tokens: 900
+sdk_version: 4.1.0
+created_date: '2026-12-10'
+tier: core
+reasoning_types:
+- rule_application
+- system_reasoning

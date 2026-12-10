@@ -1,0 +1,22 @@
+id: control-dsp-002
+category: control-dsp
+difficulty: medium
+title: Fixed-Point Q15 FIR Filter
+description: Q15 FIR filter with a circular delay line, wide accumulator, round-half-up and saturation to Q15, checked sample by sample against an exact integer model
+tags:
+- zephyr
+- dsp
+- fir
+- fixed-point
+- q15
+- saturation
+- rounding
+platform: native_sim
+sdk: zephyr
+estimated_tokens: 600
+sdk_version: 4.1.0
+created_date: '2026-12-10'
+tier: core
+reasoning_types:
+- cross_domain
+- rule_application

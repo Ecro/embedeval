@@ -1,0 +1,21 @@
+id: modbus-001
+category: modbus
+difficulty: medium
+title: Modbus RTU CRC-16 and Frame Validation
+description: Implement the Modbus RTU CRC-16, a received-frame check (length, CRC, address/broadcast) and a frame builder per the Modbus serial line spec
+tags:
+- zephyr
+- modbus
+- modbus-rtu
+- crc16
+- serial-protocol
+- framing
+platform: native_sim
+sdk: zephyr
+estimated_tokens: 700
+sdk_version: 4.1.0
+created_date: '2026-12-10'
+tier: core
+reasoning_types:
+- rule_application
+- cross_domain

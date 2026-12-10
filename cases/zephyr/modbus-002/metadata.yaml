@@ -1,0 +1,22 @@
+id: modbus-002
+category: modbus
+difficulty: hard
+title: Modbus RTU Server Request Handler
+description: Implement a Modbus RTU server handler for FC 01/03/04/05/06/16 over a stated register map, with full response frames, exception responses in spec order, and broadcast handling
+tags:
+- zephyr
+- modbus
+- modbus-rtu
+- server
+- exception-response
+- broadcast
+platform: native_sim
+sdk: zephyr
+estimated_tokens: 1800
+sdk_version: 4.1.0
+created_date: '2026-12-10'
+tier: challenge
+reasoning_types:
+- rule_application
+- system_reasoning
+- cross_domain

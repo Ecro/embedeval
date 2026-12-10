@@ -1,0 +1,21 @@
+id: can-bus-001
+category: can-bus
+difficulty: medium
+title: CAN RX Filtering and Thread Dispatch
+description: Accept a non-mask-aligned range of standard CAN IDs, reject extended and remote frames, and process them in a thread fed by a message queue from the RX callback
+tags:
+- zephyr
+- can
+- rx-filter
+- msgq
+- isr-deferral
+platform: native_sim
+sdk: zephyr
+estimated_tokens: 900
+sdk_version: 4.1.0
+created_date: '2026-12-10'
+tier: core
+reasoning_types:
+- api_recall
+- rule_application
+- system_reasoning

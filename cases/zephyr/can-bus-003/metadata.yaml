@@ -1,0 +1,23 @@
+id: can-bus-003
+category: can-bus
+difficulty: hard
+title: ISO-TP (ISO 15765-2) Transmitter by Hand
+description: Segment a payload into Single/First/Consecutive Frames and honour the receiver's Flow Control (block size, STmin incl. microsecond and reserved values, Wait, Overflow, N_Bs timeout) over classic CAN
+tags:
+- zephyr
+- can
+- iso-tp
+- iso-15765-2
+- flow-control
+- segmentation
+- timeouts
+platform: native_sim
+sdk: zephyr
+estimated_tokens: 1800
+sdk_version: 4.1.0
+created_date: '2026-12-10'
+tier: challenge
+reasoning_types:
+- rule_application
+- system_reasoning
+- api_recall
