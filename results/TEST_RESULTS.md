@@ -1,6 +1,6 @@
 # EmbedEval Test Results
 
-*Last updated: 2026-12-10 08:32 UTC*
+*Last updated: 2026-12-10 10:22 UTC*
 
 ## Summary
 
@@ -10,7 +10,7 @@
 |-------|-------|--------|--------|--------|--------|
 | claude-code://claude-opus-5 | 267 | 187 | 80 | 70.0% | 251 |
 | claude-code://claude-sonnet-5 | 263 | 177 | 86 | 67.3% | 250 |
-| claude-code://claude-sonnet-5-5 | 287 | 273 | 14 | 95.1% | - |
+| claude-code://claude-sonnet-5-5 | 309 | 295 | 14 | 95.5% | - |
 | claude-code://haiku | 233 | 133 | 100 | 57.1% | 233 |
 | claude-code://sonnet | 239 | 163 | 76 | 68.2% | 233 |
 | mock | 8 | 0 | 8 | 0.0% | 8 |
@@ -811,9 +811,9 @@
 | boot | 9 | 7 | 78% | kconfig_fragment_valid, hidden_encrypt_rsa_not_assigned |
 | boot-uboot | 4 | 4 | 100% | - |
 | can-bus | 4 | 4 | 100% | - |
-| control-dsp | 4 | 4 | 100% | - |
+| control-dsp | 7 | 7 | 100% | - |
 | device-tree | 10 | 9 | 90% | devicetree_overlay_valid |
-| dma | 12 | 11 | 92% | dma_source_address_valid |
+| dma | 13 | 12 | 92% | dma_source_address_valid |
 | esp-adc | 1 | 1 | 100% | - |
 | esp-ble | 1 | 1 | 100% | - |
 | esp-gpio | 1 | 1 | 100% | - |
@@ -826,22 +826,22 @@
 | esp-wifi | 1 | 1 | 100% | - |
 | fault-diagnosis | 4 | 4 | 100% | - |
 | gpio-basic | 4 | 4 | 100% | - |
-| isr-concurrency | 12 | 11 | 92% | single_producer_context |
+| isr-concurrency | 14 | 13 | 93% | single_producer_context |
 | kconfig | 10 | 6 | 60% | kconfig_fragment_valid, kconfig_fragment_valid, kconfig_fragment_valid, kconfig_fragment_valid |
 | linux-driver | 18 | 18 | 100% | - |
 | linux-userspace | 8 | 8 | 100% | - |
-| memory-opt | 12 | 12 | 100% | - |
+| memory-opt | 13 | 13 | 100% | - |
 | modbus | 4 | 4 | 100% | - |
-| networking | 10 | 9 | 90% | recv_buffer_distinct_from_tmp_buf |
+| networking | 12 | 11 | 92% | recv_buffer_distinct_from_tmp_buf |
 | networking-kernel | 5 | 5 | 100% | - |
 | ota | 11 | 11 | 100% | - |
 | ota-rauc | 2 | 2 | 100% | - |
 | ota-swupdate | 4 | 4 | 100% | - |
-| power-mgmt | 10 | 9 | 90% | west_build_docker |
+| power-mgmt | 11 | 10 | 91% | west_build_docker |
 | pwm | 1 | 1 | 100% | - |
-| register-driver | 4 | 4 | 100% | - |
+| register-driver | 5 | 5 | 100% | - |
 | security | 10 | 9 | 90% | hidden_tests |
-| sensor-driver | 10 | 9 | 90% | west_build_docker |
+| sensor-driver | 12 | 11 | 92% | west_build_docker |
 | spi-i2c | 10 | 10 | 100% | - |
 | stm32-adc | 1 | 1 | 100% | - |
 | stm32-dma | 1 | 1 | 100% | - |
@@ -852,11 +852,11 @@
 | stm32-spi | 1 | 1 | 100% | - |
 | stm32-timer | 1 | 1 | 100% | - |
 | stm32-uart | 1 | 1 | 100% | - |
-| storage | 12 | 12 | 100% | - |
-| threading | 14 | 14 | 100% | - |
-| timer | 10 | 10 | 100% | - |
-| uart | 3 | 3 | 100% | - |
-| watchdog | 10 | 9 | 90% | west_build_docker |
+| storage | 13 | 13 | 100% | - |
+| threading | 15 | 15 | 100% | - |
+| timer | 13 | 13 | 100% | - |
+| uart | 5 | 5 | 100% | - |
+| watchdog | 12 | 11 | 92% | west_build_docker |
 | yocto | 14 | 14 | 100% | - |
 
 ### Failed Cases (14)

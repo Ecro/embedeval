@@ -16,6 +16,8 @@ from embedeval.models import (
     ReasoningScore,
     Sdk,
     SdkScore,
+    TaskFormat,
+    TaskFormatScore,
     TierScore,
     VerificationLevel,
     VerificationScore,
@@ -61,6 +63,7 @@ def score(results: list[EvalResult]) -> BenchmarkReport:
     reasoning_scores = _calculate_reasoning_scores(results)
     sdk_scores = _calculate_sdk_scores(results)
     verification_scores = _calculate_verification_scores(results)
+    task_format_scores = _calculate_task_format_scores(results)
     overall = _calculate_overall(model_scores)
 
     return BenchmarkReport(
@@ -72,6 +75,7 @@ def score(results: list[EvalResult]) -> BenchmarkReport:
         reasoning_scores=reasoning_scores,
         sdk_scores=sdk_scores,
         verification_scores=verification_scores,
+        task_format_scores=task_format_scores,
         overall=overall,
     )
 
@@ -461,6 +465,38 @@ def _calculate_verification_scores(
                 pass_at_1=passed_count / len(outcomes),
                 total_cases=len(outcomes),
                 passed_cases=passed_count,
+            )
+        )
+    return scores
+
+
+def _calculate_task_format_scores(results: list[EvalResult]) -> list[TaskFormatScore]:
+    """Pass rate per task format; a case passes when any attempt passed.
+
+    Results recorded before task formats existed (None) are left out.
+    """
+    by_case: dict[tuple[str, str], list[EvalResult]] = defaultdict(list)
+    for r in results:
+        if r.task_format is not None:
+            by_case[(r.model, r.case_id)].append(r)
+
+    buckets: dict[str, list[bool]] = defaultdict(list)
+    for case_results in by_case.values():
+        fmt = case_results[0].task_format
+        assert fmt is not None
+        buckets[fmt.value].append(any(r.passed for r in case_results))
+
+    scores: list[TaskFormatScore] = []
+    for fmt in TaskFormat:
+        outcomes = buckets.get(fmt.value)
+        if not outcomes:
+            continue
+        scores.append(
+            TaskFormatScore(
+                task_format=fmt.value,
+                pass_at_1=sum(outcomes) / len(outcomes),
+                total_cases=len(outcomes),
+                passed_cases=sum(outcomes),
             )
         )
     return scores

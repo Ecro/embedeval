@@ -1,0 +1,23 @@
+id: power-mgmt-045
+category: power-mgmt
+difficulty: hard
+title: Accelerometer Driver on a Project Device Model with Runtime PM
+description: Add an SPI accelerometer driver to a project whose device model initialises devices in dependency order and power-manages them by usage counts; the driver must declare its deps, power its hardware in init, restore the chip's configuration after the sensor rail was cut, put the chip in power-down when suspended and keep every count balanced on error paths
+tags:
+- zephyr
+- power-management
+- runtime-pm
+- device-model
+- spi
+- accelerometer
+- extend
+platform: native_sim
+sdk: zephyr
+estimated_tokens: 1400
+sdk_version: 4.1.0
+created_date: '2026-12-10'
+tier: challenge
+reasoning_types:
+- rule_application
+- system_reasoning
+task_format: extend

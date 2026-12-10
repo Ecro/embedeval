@@ -1,0 +1,23 @@
+id: threading-044
+category: threading
+difficulty: hard
+title: Alarm Journal on an Existing Event Bus and Shared Flash Log
+description: Add a module to a given project (event bus whose handlers may run in ISR context and must not block or keep the payload pointer; flash record log with a shared lock and blocking appends) that persists every alarm event in order, survives ISR bursts while the log is busy, retries failed writes and counts drops; the provided modules record every convention breach
+tags:
+- zephyr
+- threading
+- extend
+- event-bus
+- deferred-work
+- locking
+- ownership
+platform: native_sim
+sdk: zephyr
+estimated_tokens: 1300
+sdk_version: 4.1.0
+created_date: '2026-12-10'
+tier: challenge
+reasoning_types:
+- rule_application
+- system_reasoning
+task_format: extend

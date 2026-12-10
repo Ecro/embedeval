@@ -1,0 +1,23 @@
+id: networking-036
+category: networking
+difficulty: hard
+title: Parameter-Area Command Handler Exposed to an Untrusted Network
+description: Request handler for read/write/copy commands whose offsets, counts and lengths come from network clients that may be buggy or hostile; must never touch memory outside the area, the request or the response buffer, and must reject every malformed request without side effects
+tags:
+- zephyr
+- networking
+- protocol
+- bounds-checking
+- integer-overflow
+- untrusted-input
+- memmove
+platform: native_sim
+sdk: zephyr
+estimated_tokens: 1200
+sdk_version: 4.1.0
+created_date: '2026-12-10'
+tier: challenge
+reasoning_types:
+- rule_application
+- system_reasoning
+task_format: implicit

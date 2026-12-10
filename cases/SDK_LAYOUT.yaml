@@ -56,6 +56,10 @@ cases:
     sdk: zephyr
   control-dsp-003:
     sdk: zephyr
+  control-dsp-026:
+    sdk: zephyr
+  control-dsp-043:
+    sdk: zephyr
   device-tree-001:
     sdk: zephyr
   device-tree-002:
@@ -93,6 +97,8 @@ cases:
   dma-011:
     sdk: zephyr
   dma-012:
+    sdk: zephyr
+  dma-024:
     sdk: zephyr
   esp-gpio-001:
     sdk: esp-idf
@@ -135,6 +141,10 @@ cases:
   isr-concurrency-011:
     sdk: zephyr
   isr-concurrency-012:
+    sdk: zephyr
+  isr-concurrency-021:
+    sdk: zephyr
+  isr-concurrency-035:
     sdk: zephyr
   kconfig-001:
     sdk: zephyr
@@ -220,6 +230,8 @@ cases:
     sdk: zephyr
   memory-opt-012:
     sdk: zephyr
+  memory-opt-041:
+    sdk: zephyr
   modbus-001:
     sdk: zephyr
   modbus-002:
@@ -241,6 +253,8 @@ cases:
   networking-007:
     sdk: zephyr
   networking-008:
+    sdk: zephyr
+  networking-036:
     sdk: zephyr
   networking-kernel-001:
     sdk: embedded-linux
@@ -298,6 +312,8 @@ cases:
     sdk: zephyr
   power-mgmt-008:
     sdk: zephyr
+  power-mgmt-045:
+    sdk: zephyr
   pwm-001:
     sdk: zephyr
   register-driver-001:
@@ -305,6 +321,8 @@ cases:
   register-driver-002:
     sdk: zephyr
   register-driver-003:
+    sdk: zephyr
+  register-driver-025:
     sdk: zephyr
   security-001:
     sdk: zephyr
@@ -337,6 +355,10 @@ cases:
   sensor-driver-007:
     sdk: zephyr
   sensor-driver-008:
+    sdk: zephyr
+  sensor-driver-033:
+    sdk: zephyr
+  sensor-driver-042:
     sdk: zephyr
   spi-i2c-001:
     sdk: zephyr
@@ -384,6 +406,8 @@ cases:
     sdk: zephyr
   storage-013:
     sdk: zephyr
+  storage-031:
+    sdk: zephyr
   threading-001:
     sdk: zephyr
   threading-002:
@@ -408,6 +432,8 @@ cases:
     sdk: zephyr
   threading-014:
     sdk: zephyr
+  threading-044:
+    sdk: zephyr
   timer-001:
     sdk: zephyr
   timer-002:
@@ -424,9 +450,17 @@ cases:
     sdk: zephyr
   timer-008:
     sdk: zephyr
+  timer-022:
+    sdk: zephyr
+  timer-034:
+    sdk: zephyr
   uart-001:
     sdk: zephyr
   uart-002:
+    sdk: zephyr
+  uart-023:
+    sdk: zephyr
+  uart-032:
     sdk: zephyr
   watchdog-001:
     sdk: zephyr

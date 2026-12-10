@@ -27,6 +27,7 @@ from embedeval.models import (
     EvalResult,
     KconfigCheckSpec,
     LayerResult,
+    TaskFormat,
     TokenUsage,
     VerificationLevel,
 )
@@ -222,6 +223,7 @@ def evaluate(
         token_usage=effective_token_usage,
         cost_usd=cost_usd,
         verification_level=_verification_level_or_none(case_dir),
+        task_format=_task_format_or_none(case_dir),
     )
 
 
@@ -234,6 +236,12 @@ def _verification_level_or_none(case_dir: Path) -> VerificationLevel | None:
     except Exception:  # noqa: BLE001 — metadata problems surface elsewhere
         logger.warning("Could not classify verification level for %s", case_dir)
         return None
+
+
+def _task_format_or_none(case_dir: Path) -> TaskFormat | None:
+    """The case's task format for the result record (None without metadata)."""
+    meta = _load_case_meta(case_dir)
+    return meta.task_format if meta is not None else None
 
 
 def _run_layer(
@@ -446,8 +454,9 @@ def _remove_build_dir(build_dir: Path, image: str | None = None) -> None:
 def _prepare_build_dir(case_dir: Path, generated_code: str) -> Path:
     """Prepare a temporary build directory with case files + generated code.
 
-    Copies CMakeLists.txt, prj.conf, and any overlay files from the case
-    directory, then writes generated_code to src/main.c. Returns the tmpdir path.
+    Copies CMakeLists.txt, prj.conf and overlay files from the case directory
+    and the .c/.h files of its context/ into src/, then writes generated_code
+    to src/main.c. Returns the tmpdir path.
     The caller is responsible for cleanup (use as context manager or explicit delete).
     """
     tmpdir = Path(tempfile.mkdtemp(prefix="embedeval_build_"))
@@ -468,9 +477,19 @@ def _prepare_build_dir(case_dir: Path, generated_code: str) -> Path:
         shutil.copytree(boards_dir, tmpdir / "boards")
         _alias_native_sim_overlay(tmpdir / "boards", _get_build_board(case_dir))
 
-    # Write generated code
+    # The project's other files (shown to the model as context): an
+    # ``extend`` case's headers and modules build next to the answer. A
+    # ``context/main.c`` (the file a ``fix`` case asks to repair) is replaced
+    # by the answer below.
     src_dir = tmpdir / "src"
     src_dir.mkdir(parents=True, exist_ok=True)
+    context_dir = case_dir / "context"
+    if context_dir.is_dir():
+        for f in context_dir.iterdir():
+            if f.is_file() and f.suffix in (".c", ".h"):
+                shutil.copy2(f, src_dir / f.name)
+
+    # Write generated code
     (src_dir / "main.c").write_text(generated_code, encoding="utf-8")
 
     if has_hidden_tests(case_dir) and (tmpdir / "CMakeLists.txt").is_file():

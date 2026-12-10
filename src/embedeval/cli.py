@@ -151,6 +151,7 @@ def _build_comprehensive_results(
                 tier=meta.tier,
                 reasoning_types=meta.reasoning_types,
                 verification_level=(case_levels or {}).get(case_id),
+                task_format=meta.task_format,
             )
         )
 

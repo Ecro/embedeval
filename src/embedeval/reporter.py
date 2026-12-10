@@ -214,6 +214,7 @@ def generate_leaderboard(
     lines.extend(_model_comparison_table(reports))
     lines.append("")
     lines.extend(_verification_breakdown(reports))
+    lines.extend(_task_format_breakdown(reports))
     lines.append("")
     lines.extend(_tier_breakdown(reports))
     lines.append("")
@@ -411,6 +412,49 @@ def _verification_breakdown(reports: list[BenchmarkReport]) -> list[str]:
                 f"{vs.pass_at_1:.1%} ({vs.passed_cases}/{vs.total_cases})"
                 if vs
                 else "—"
+            )
+        lines.append(f"| {model} | " + " | ".join(cells) + " |")
+    return lines
+
+
+TASK_FORMAT_LABELS: dict[str, str] = {
+    "generate": "Generate (requirements listed)",
+    "implicit": "Implicit (conditions only)",
+    "fix": "Fix (bug report)",
+    "extend": "Extend (existing project)",
+}
+
+
+def _task_format_breakdown(reports: list[BenchmarkReport]) -> list[str]:
+    """pass@1 per task format: listed requirements vs the stage-8 formats."""
+    if not any(r.task_format_scores for r in reports):
+        return []
+    present = {s.task_format for r in reports for s in r.task_format_scores}
+    columns = [(k, v) for k, v in TASK_FORMAT_LABELS.items() if k in present]
+    header = "| Model | " + " | ".join(label for _, label in columns) + " |"
+    sep = "|-------|" + "|".join("-" * (len(label) + 2) for _, label in columns) + "|"
+    lines = [
+        "",
+        "## Task Format Breakdown",
+        "",
+        "pass@1 by what the case asks for: write a file from a listed",
+        "requirement set, meet unstated safeguards from stated operating",
+        "conditions, repair a file from a bug report, or add a module to a",
+        "project whose other files and conventions are given.",
+        "",
+        header,
+        sep,
+    ]
+    for report in reports:
+        if not report.task_format_scores:
+            continue
+        model = report.models[0].model if report.models else "unknown"
+        by_fmt = {s.task_format: s for s in report.task_format_scores}
+        cells = []
+        for key, _ in columns:
+            s = by_fmt.get(key)
+            cells.append(
+                f"{s.pass_at_1:.1%} ({s.passed_cases}/{s.total_cases})" if s else "—"
             )
         lines.append(f"| {model} | " + " | ".join(cells) + " |")
     return lines

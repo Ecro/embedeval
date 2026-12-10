@@ -1,0 +1,23 @@
+id: register-driver-025
+category: register-driver
+difficulty: hard
+title: 'Fix: Link Controller Loses TX Completions and Mangles RX Bursts'
+description: Bug-report repair of a register-level serial-link driver with two independent defects - W1C status bits acknowledged by read-modify-write (clearing flags raised in the meantime), and RXF acknowledged before RXDATA is read although clearing RXF advances the receive FIFO
+tags:
+- zephyr
+- register-driver
+- w1c
+- read-modify-write
+- interrupt
+- fifo
+- bug-fix
+platform: native_sim
+sdk: zephyr
+estimated_tokens: 1500
+sdk_version: 4.1.0
+created_date: '2026-12-10'
+tier: challenge
+reasoning_types:
+- rule_application
+- system_reasoning
+task_format: fix

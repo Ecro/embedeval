@@ -55,6 +55,15 @@ class DifficultyTier(str, Enum):
     HARD = "hard"
 
 
+class TaskFormat(str, Enum):
+    """What the model is asked to do with the case (stage 8 of the audit)."""
+
+    GENERATE = "generate"  # write the file from a requirement list
+    IMPLICIT = "implicit"  # operating conditions given, safeguards not listed
+    FIX = "fix"  # repair the given file (context/main.c) from a bug report
+    EXTEND = "extend"  # add a module to a project whose other files are given
+
+
 class Visibility(str, Enum):
     """Visibility of evaluation cases."""
 
@@ -212,6 +221,7 @@ class CaseMetadata(BaseModel):
     created_date: str | None = None  # ISO date, e.g. "2026-03-24"
     tier: CaseTier = CaseTier.CORE
     reasoning_types: list[ReasoningType] = Field(default_factory=list)
+    task_format: TaskFormat = TaskFormat.GENERATE
     build_board: str | None = Field(
         default=None,
         description="Board target for west build (default: native_sim)",
@@ -291,6 +301,10 @@ class EvalResult(BaseModel):
             "How much of the grading executed for this case when it was scored "
             "(None for results produced before levels were recorded)"
         ),
+    )
+    task_format: TaskFormat | None = Field(
+        default=None,
+        description="The case's task format (None for results before stage 8)",
     )
 
 
@@ -415,6 +429,15 @@ class OverallScore(BaseModel):
     )
 
 
+class TaskFormatScore(BaseModel):
+    """Pass rate for one task format (generate, implicit, fix, extend)."""
+
+    task_format: str
+    pass_at_1: float = Field(ge=0.0, le=1.0)
+    total_cases: int = Field(ge=0)
+    passed_cases: int = Field(ge=0)
+
+
 class BenchmarkReport(BaseModel):
     """Complete benchmark report with all scores."""
 
@@ -426,6 +449,7 @@ class BenchmarkReport(BaseModel):
     reasoning_scores: list[ReasoningScore] = Field(default_factory=list)
     sdk_scores: list[SdkScore] = Field(default_factory=list)
     verification_scores: list[VerificationScore] = Field(default_factory=list)
+    task_format_scores: list[TaskFormatScore] = Field(default_factory=list)
     overall: OverallScore
     scenario: str = "generation"
     temperature: float = Field(default=0.0, ge=0.0)

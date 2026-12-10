@@ -1,6 +1,6 @@
 # Per-case solve rates
 
-Models: claude-code://claude-sonnet-5-5. Cases: 287. Saturated (every sample passed): 262. Never passed: 4.
+Models: claude-code://claude-sonnet-5-5. Cases: 309. Saturated (every sample passed): 284. Never passed: 4.
 
 The difficulty labels are the authored ones from `metadata.yaml`; solve rate is reported beside them, not written into them.
 
@@ -9,10 +9,10 @@ The difficulty labels are the authored ones from `metadata.yaml`; solve rate is 
 | Authored | Cases | Mean solve rate | Saturated |
 |----------|-------|-----------------|-----------|
 | easy | 29 | 100.0% | 29 |
-| medium | 118 | 95.5% | 109 |
-| hard | 140 | 94.3% | 124 |
+| medium | 120 | 95.6% | 111 |
+| hard | 160 | 95.0% | 144 |
 
-Saturated cases by verification level: compile_only 106, executed 30, executed_output 6, executed_tests 60, l1_skipped 5, static 55.
+Saturated cases by verification level: compile_only 106, executed 30, executed_output 6, executed_tests 82, l1_skipped 5, static 55.
 
 ## Cases that still discriminate
 

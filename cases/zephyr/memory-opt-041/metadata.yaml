@@ -1,0 +1,23 @@
+id: memory-opt-041
+category: memory-opt
+difficulty: hard
+title: Frame Relay on a Reference-Counted Buffer Pool (extend)
+description: Add a port-to-port frame relay to a project whose netbuf pool and link layer are given; the relay must follow their ownership rules (buffers lent to ISR callbacks, ownership taken over by link_send only on success) and calling-context rules, graded through the pool's own misuse and leak accounting
+tags:
+- zephyr
+- memory-opt
+- buffer-pool
+- reference-counting
+- ownership
+- isr
+- extend
+platform: native_sim
+sdk: zephyr
+estimated_tokens: 1400
+sdk_version: 4.1.0
+created_date: '2026-12-10'
+tier: challenge
+reasoning_types:
+- rule_application
+- system_reasoning
+task_format: extend

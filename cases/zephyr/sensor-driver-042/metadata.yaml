@@ -1,0 +1,25 @@
+id: sensor-driver-042
+category: sensor-driver
+difficulty: hard
+title: Interrupt-Driven Sensor Driver on a Shared, Locked I2C Bus (extend)
+description: Add a data-ready temperature sensor driver to a project whose shared-bus layer, data log and board wiring are given; the driver must defer bus work out of the DRDY interrupt, hold the bus only for the transaction (never across the blocking log write), release it on error paths, read both halves in one transaction and report in the project's units, graded through the bus layer's own misuse accounting
+tags:
+- zephyr
+- sensor-driver
+- i2c
+- shared-bus
+- locking
+- isr
+- units
+- extend
+platform: native_sim
+sdk: zephyr
+estimated_tokens: 1500
+sdk_version: 4.1.0
+created_date: '2026-12-10'
+tier: challenge
+reasoning_types:
+- rule_application
+- system_reasoning
+- cross_domain
+task_format: extend

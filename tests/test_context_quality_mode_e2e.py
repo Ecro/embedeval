@@ -9,7 +9,7 @@ Why mock + 2 cases:
   - Mock is context-independent, so Lift/Gap will be ~0 — we are NOT
     validating that packs actually help, only that the plumbing flows
     (hash → tracker → compare → JSON) works end-to-end.
-  - uart category has only 2 TCs, which keeps the test under a second.
+  - uart category has only 4 TCs, which keeps the test under a second.
   - No build dependency: EMBEDEVAL_ENABLE_BUILD is not set, so L1/L2
     skip cleanly on CI.
 """
@@ -29,7 +29,7 @@ from embedeval.test_tracker import TRACKER_FILENAME, load_tracker
 cli = CliRunner()
 
 CASES_DIR = Path(__file__).parent.parent / "cases"
-UART_CASE_COUNT = 2  # uart-001, uart-002 — keep assertion with test intent
+UART_CASE_COUNT = 4  # uart-001, uart-002, uart-023, uart-032
 
 
 @pytest.fixture()
