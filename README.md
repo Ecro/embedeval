@@ -4,7 +4,7 @@
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.12%2B-blue)]()
 [![Cases](https://img.shields.io/badge/cases-267-orange)]()
-[![Tests](https://img.shields.io/badge/tests-3332-green)]()
+[![Tests](https://img.shields.io/badge/tests-3374-green)]()
 
 **LLM Embedded Domain Knowledge Probe** — Do LLMs actually understand embedded firmware, or do they just pattern-match?
 
@@ -67,7 +67,7 @@ Aggregate pass@1 over the full public + private held-out case set. **Scores are 
 
 **Before that — 94.9%, after the passing answers were audited too.** Stage 5 read every failure and took the score to 96.9%, but a check that is too lenient fails nothing, so the false-pass audit (stage 5′) went the other way. For every explicit requirement in every prompt, an agent wrote one realistic violation into the reference (2,628 in all), and each one went through the whole grader. 1,367 of the 2,566 that still apply (53%) passed. A blind-calibrated review of the 776 passing Sonnet 5.5 answers found 25 that break their prompt (it caught 95% of seeded bugs and flagged none of 60 clean answers). The audit also turned up 59 case defects (references that broke their own prompt, prompts naming symbols that do not exist), now fixed; 15 prompts changed, so those cases were regenerated. Holes on rules that matter (error handling, ordering, concurrency, security, state machines) were then closed in two rounds, with hidden tests where the case runs and otherwise a regex plus a seeded negative; every clean answer from the review was run through each new check so none could fail correct code. The grader now catches 68.5% of the seeded violations, up from 46.7% ([grader sensitivity](docs/GRADER-SENSITIVITY.md)). That figure is measured on the same violations the hardening targeted, so it overstates how well the grader catches bugs it has not seen. Value and print-text holes were left open by design (534 of the 809 that remain). Re-scoring moved 96.9% → 94.9%; the final round of checks changed no result except one fixed false fail (ota-009). Of the 41 failed runs left, the largest groups are Kconfig settings Zephyr silently drops and a nonexistent STM32 clock macro, as before, plus the new requirement checks catching real violations (ota-003/005, dma-010, storage-012, networking-009).
 
-- **Graded by regex vs. actually run.** Sonnet 5.5 scores 100% on the 80 cases graded by regex alone (no build files, or `l1_skip`), 91.3% on the 104 it only compiles or configures, and 95.2% on the 83 it compiles *and* runs on `native_sim` or QEMU (95.7% on the 46 judged by hidden tests). A slice where nearly every sample passes cannot tell models apart; the regex-only slice is close to that, and it is also where the grader catches the fewest seeded violations.
+- **Graded by regex vs. actually run.** Sonnet 5.5 scores 100% on the 60 cases graded by regex alone (no build files, or `l1_skip`), 92.6% on the 121 it only compiles or configures, and 95.3% on the 86 it compiles *and* runs on `native_sim` or QEMU (95.7% on the 46 judged by hidden tests). Since 2026-12-10 the 20 ESP-IDF and STM32 HAL cases build for real (3 ESP-IDF cases also run in QEMU); before, they counted as regex-only. A slice where nearly every sample passes cannot tell models apart; the regex-only slice is close to that, and it is also where the grader catches the fewest seeded violations.
 - **Private vs public.** All 48 private references build. The private slice reads 91.7% against 95.9% for the public one (it read 64.6% when 12 of its references could not be passed by any model).
 
 Raw and re-scored aggregates are in [`docs/BENCHMARK-n3-sonnet55.md`](docs/BENCHMARK-n3-sonnet55.md) and [`docs/BENCHMARK-n3-sonnet55-rescored.md`](docs/BENCHMARK-n3-sonnet55-rescored.md).
@@ -347,7 +347,7 @@ cases/isr-concurrency-003/
 
 ```
 embedeval/
-├── src/embedeval/           # Core library (25 modules)
+├── src/embedeval/           # Core library (27 modules)
 │   ├── cli.py               # Typer CLI entry point
 │   ├── runner.py            # Case discovery, filtering, benchmark orchestration
 │   ├── llm_client.py        # LiteLLM + claude-code:// + mock providers
@@ -377,9 +377,8 @@ embedeval/
 │   ├── sync_docs.py              # Auto-sync README/METHODOLOGY counts (mandatory at wrapup)
 │   └── ...                       # Other analysis and verification scripts
 ├── external_benchmarks.yaml # HumanEval/SWE-bench reference scores
-├── Dockerfile               # Zephyr SDK build environment
-├── Dockerfile.esp           # ESP-IDF build environment
-├── Dockerfile.stm32         # STM32 HAL build environment
+├── Dockerfile               # Zephyr SDK build image (embedeval-zephyr)
+├── docker/stm32/            # STM32F407 HAL + FreeRTOS build image (embedeval-stm32)
 └── .github/workflows/       # CI + benchmark dispatch + case validation
 ```
 
@@ -416,8 +415,8 @@ Documented in [LLM-EMBEDDED-CONSIDERATIONS.md](docs/LLM-EMBEDDED-CONSIDERATIONS.
 
 ## Known Limitations
 
-- **Platform bias** — 81% Zephyr, with ESP-IDF and STM32 at 5 cases each
-- **ESP-IDF / STM32 L1 is usually skipped** — their compile gates only run when `IDF_PATH` / `STM32_HAL_PATH` are set in the evaluator's environment, which the Docker-mode Zephyr run does not do (the 2026-09-08 Opus 5 run records `esp_idf_available` / `stm32_available` auto-passes). ESP-IDF cases also ship no `idf.py` project skeleton, and STM32 L1 is compile-only (`gcc -c`, no link). Read their scores as L0 + L3 results.
+- **Platform bias** — 72% Zephyr; ESP-IDF and STM32 HAL (incl. FreeRTOS) have 10 cases each
+- **ESP-IDF / STM32 build since 2026-12-10, runtime only partly.** In Docker mode ESP-IDF answers build with `idf.py` in Espressif's image (`espressif/idf:v5.4.1`) and, for the 3 cases whose reference runs in Espressif's QEMU, run there (a panic fails L2); STM32 answers compile and link for an STM32F407VG in `embedeval-stm32` (`docker build -t embedeval-stm32:latest docker/stm32`) but are not run. Before that, both auto-passed L1 and L2, and older results for these cases are L0 + L3 results. On the held-out violation set the real builds caught no violation the regex checks had missed (ESP-IDF 34.6%, STM32 45.5% before and after): what these cases lack is behavioural checks, not a compiler.
 - **L3 precision** — Static heuristic checks are regex-based; true semantic verification needs L1/L2
 - **Single-file scope** — Cases test single-file code generation, not multi-file project scaffolding
 - **Difficulty calibration** — Assigned labels may not match empirical difficulty (IRT calibration module in `src/embedeval/difficulty.py`)

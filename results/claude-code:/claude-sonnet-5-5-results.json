@@ -284,14 +284,6 @@
           "failing_tc_ids": []
         },
         {
-          "check_name": "adc_unit_cleanup",
-          "category": "sensor-driver",
-          "total_runs": 1,
-          "fail_count": 0,
-          "pass_rate": 1.0,
-          "failing_tc_ids": []
-        },
-        {
           "check_name": "addr_to_str_called",
           "category": "ble",
           "total_runs": 1,
@@ -6576,78 +6568,6 @@
           "failing_tc_ids": []
         },
         {
-          "check_name": "esp_idf_available",
-          "category": "ble",
-          "total_runs": 1,
-          "fail_count": 0,
-          "pass_rate": 1.0,
-          "failing_tc_ids": []
-        },
-        {
-          "check_name": "esp_idf_available",
-          "category": "gpio-basic",
-          "total_runs": 1,
-          "fail_count": 0,
-          "pass_rate": 1.0,
-          "failing_tc_ids": []
-        },
-        {
-          "check_name": "esp_idf_available",
-          "category": "networking",
-          "total_runs": 1,
-          "fail_count": 0,
-          "pass_rate": 1.0,
-          "failing_tc_ids": []
-        },
-        {
-          "check_name": "esp_idf_available",
-          "category": "ota",
-          "total_runs": 1,
-          "fail_count": 0,
-          "pass_rate": 1.0,
-          "failing_tc_ids": []
-        },
-        {
-          "check_name": "esp_idf_available",
-          "category": "power-mgmt",
-          "total_runs": 1,
-          "fail_count": 0,
-          "pass_rate": 1.0,
-          "failing_tc_ids": []
-        },
-        {
-          "check_name": "esp_idf_available",
-          "category": "sensor-driver",
-          "total_runs": 1,
-          "fail_count": 0,
-          "pass_rate": 1.0,
-          "failing_tc_ids": []
-        },
-        {
-          "check_name": "esp_idf_available",
-          "category": "spi-i2c",
-          "total_runs": 2,
-          "fail_count": 0,
-          "pass_rate": 1.0,
-          "failing_tc_ids": []
-        },
-        {
-          "check_name": "esp_idf_available",
-          "category": "storage",
-          "total_runs": 1,
-          "fail_count": 0,
-          "pass_rate": 1.0,
-          "failing_tc_ids": []
-        },
-        {
-          "check_name": "esp_idf_available",
-          "category": "timer",
-          "total_runs": 1,
-          "fail_count": 0,
-          "pass_rate": 1.0,
-          "failing_tc_ids": []
-        },
-        {
           "check_name": "esp_netif_init_called",
           "category": "networking",
           "total_runs": 1,
@@ -9166,6 +9086,78 @@
         {
           "check_name": "i2c_transfer_used",
           "category": "spi-i2c",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "idf_build",
+          "category": "ble",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "idf_build",
+          "category": "gpio-basic",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "idf_build",
+          "category": "networking",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "idf_build",
+          "category": "ota",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "idf_build",
+          "category": "power-mgmt",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "idf_build",
+          "category": "sensor-driver",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "idf_build",
+          "category": "spi-i2c",
+          "total_runs": 2,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "idf_build",
+          "category": "storage",
+          "total_runs": 1,
+          "fail_count": 0,
+          "pass_rate": 1.0,
+          "failing_tc_ids": []
+        },
+        {
+          "check_name": "idf_build",
+          "category": "timer",
           "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
@@ -13733,7 +13725,7 @@
         {
           "check_name": "no_fatal_error",
           "category": "gpio-basic",
-          "total_runs": 3,
+          "total_runs": 4,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -13789,7 +13781,7 @@
         {
           "check_name": "no_fatal_error",
           "category": "storage",
-          "total_runs": 11,
+          "total_runs": 12,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -13805,7 +13797,7 @@
         {
           "check_name": "no_fatal_error",
           "category": "timer",
-          "total_runs": 9,
+          "total_runs": 10,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -18975,7 +18967,7 @@
         {
           "check_name": "runtime_skip",
           "category": "gpio-basic",
-          "total_runs": 3,
+          "total_runs": 2,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -19039,7 +19031,7 @@
         {
           "check_name": "runtime_skip",
           "category": "storage",
-          "total_runs": 2,
+          "total_runs": 1,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -19055,7 +19047,7 @@
         {
           "check_name": "runtime_skip",
           "category": "timer",
-          "total_runs": 3,
+          "total_runs": 2,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -19095,7 +19087,7 @@
         {
           "check_name": "runtime_started",
           "category": "gpio-basic",
-          "total_runs": 3,
+          "total_runs": 4,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -19151,7 +19143,7 @@
         {
           "check_name": "runtime_started",
           "category": "storage",
-          "total_runs": 11,
+          "total_runs": 12,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -19167,7 +19159,7 @@
         {
           "check_name": "runtime_started",
           "category": "timer",
-          "total_runs": 9,
+          "total_runs": 10,
           "fail_count": 0,
           "pass_rate": 1.0,
           "failing_tc_ids": []
@@ -22007,7 +21999,7 @@
           "failing_tc_ids": []
         },
         {
-          "check_name": "stm32_available",
+          "check_name": "stm32_build",
           "category": "dma",
           "total_runs": 1,
           "fail_count": 0,
@@ -22015,7 +22007,7 @@
           "failing_tc_ids": []
         },
         {
-          "check_name": "stm32_available",
+          "check_name": "stm32_build",
           "category": "gpio-basic",
           "total_runs": 1,
           "fail_count": 0,
@@ -22023,7 +22015,7 @@
           "failing_tc_ids": []
         },
         {
-          "check_name": "stm32_available",
+          "check_name": "stm32_build",
           "category": "isr-concurrency",
           "total_runs": 1,
           "fail_count": 0,
@@ -22031,7 +22023,7 @@
           "failing_tc_ids": []
         },
         {
-          "check_name": "stm32_available",
+          "check_name": "stm32_build",
           "category": "networking",
           "total_runs": 1,
           "fail_count": 0,
@@ -22039,7 +22031,7 @@
           "failing_tc_ids": []
         },
         {
-          "check_name": "stm32_available",
+          "check_name": "stm32_build",
           "category": "power-mgmt",
           "total_runs": 1,
           "fail_count": 0,
@@ -22047,7 +22039,7 @@
           "failing_tc_ids": []
         },
         {
-          "check_name": "stm32_available",
+          "check_name": "stm32_build",
           "category": "sensor-driver",
           "total_runs": 1,
           "fail_count": 0,
@@ -22055,7 +22047,7 @@
           "failing_tc_ids": []
         },
         {
-          "check_name": "stm32_available",
+          "check_name": "stm32_build",
           "category": "spi-i2c",
           "total_runs": 2,
           "fail_count": 0,
@@ -22063,7 +22055,7 @@
           "failing_tc_ids": []
         },
         {
-          "check_name": "stm32_available",
+          "check_name": "stm32_build",
           "category": "threading",
           "total_runs": 1,
           "fail_count": 0,
@@ -22071,7 +22063,7 @@
           "failing_tc_ids": []
         },
         {
-          "check_name": "stm32_available",
+          "check_name": "stm32_build",
           "category": "timer",
           "total_runs": 1,
           "fail_count": 0,
@@ -26347,8 +26339,8 @@
     {
       "level": "static",
       "pass_at_1": 1.0,
-      "total_cases": 75,
-      "passed_cases": 75
+      "total_cases": 55,
+      "passed_cases": 55
     },
     {
       "level": "l1_skipped",
@@ -26358,15 +26350,15 @@
     },
     {
       "level": "compile_only",
-      "pass_at_1": 0.8846153846153846,
-      "total_cases": 104,
-      "passed_cases": 92
+      "pass_at_1": 0.9008264462809917,
+      "total_cases": 121,
+      "passed_cases": 109
     },
     {
       "level": "executed",
-      "pass_at_1": 0.967741935483871,
-      "total_cases": 31,
-      "passed_cases": 30
+      "pass_at_1": 0.9705882352941176,
+      "total_cases": 34,
+      "passed_cases": 33
     },
     {
       "level": "executed_output",
@@ -26382,15 +26374,15 @@
     },
     {
       "level": "executed_slice",
-      "pass_at_1": 0.9759036144578314,
-      "total_cases": 83,
-      "passed_cases": 81
+      "pass_at_1": 0.9767441860465116,
+      "total_cases": 86,
+      "passed_cases": 84
     },
     {
       "level": "static_slice",
       "pass_at_1": 1.0,
-      "total_cases": 80,
-      "passed_cases": 80
+      "total_cases": 60,
+      "passed_cases": 60
     }
   ],
   "overall": {

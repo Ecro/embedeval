@@ -4,9 +4,9 @@
 
 | Run | pass@1 | passed | total |
 |-----|--------|--------|-------|
-| n1-rescored-8 | 95.9% | 256 | 267 |
-| n2-rescored-8 | 94.8% | 253 | 267 |
-| n3-rescored-8 | 94.8% | 253 | 267 |
+| n1-rescored-9 | 95.9% | 256 | 267 |
+| n2-rescored-9 | 94.8% | 253 | 267 |
+| n3-rescored-9 | 94.8% | 253 | 267 |
 
 ## Aggregate
 

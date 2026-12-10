@@ -7,5 +7,5 @@ Requirements:
 4. Set different priorities (producer lower, consumer higher)
 5. Start the FreeRTOS scheduler
 
-Use STM32 HAL + FreeRTOS (CMSIS-RTOS v2 or native API).
+Use STM32 HAL + the native FreeRTOS API (xTaskCreate, xQueueSend, ...); no CMSIS-RTOS wrapper is available.
 Output ONLY the complete C source file.

@@ -1,0 +1,63 @@
+#!/bin/bash
+# Compile and link /work/main.c for STM32F407VG.
+#
+#   stm32-build             build /work/main.c -> /work/build/app.elf
+#   stm32-build --prebuild  (image build only) compile the HAL, LL and
+#                           FreeRTOS kernel once into static libraries
+#
+# Flags match GCC 14's defaults for errors that GCC 13 only warns about
+# (implicit declarations, int/pointer conversions): calling a function that
+# does not exist must fail the build, not link-fail or silently "pass".
+set -eo pipefail
+S=/opt/stm32
+ARCH="-mcpu=cortex-m4 -mthumb -mfpu=fpv4-sp-d16 -mfloat-abi=hard"
+DEFS="-DSTM32F407xx -DUSE_HAL_DRIVER -DUSE_FULL_LL_DRIVER"
+INC="-I$S/env -I$S/hal/Inc -I$S/device/Include -I$S/core/Include \
+     -I$S/freertos/include -I$S/freertos/portable/GCC/ARM_CM4F"
+CFLAGS="$ARCH $DEFS $INC -O1 -g -ffunction-sections -fdata-sections -Wall \
+        -Werror=implicit-function-declaration -Werror=implicit-int \
+        -Werror=incompatible-pointer-types -Werror=int-conversion"
+LIB=$S/lib
+
+if [ "$1" = "--prebuild" ]; then
+    mkdir -p $LIB/hal $LIB/rtos
+    for f in $S/hal/Src/*.c; do
+        case "$f" in *_template.c) continue ;; esac
+        arm-none-eabi-gcc $CFLAGS -w -c "$f" -o $LIB/hal/$(basename "${f%.c}").o
+    done
+    arm-none-eabi-gcc $CFLAGS -c $S/env/system_stm32f4xx.c -o $LIB/system.o
+    arm-none-eabi-gcc $ARCH -c $S/env/startup_stm32f407xx.s -o $LIB/startup.o
+    arm-none-eabi-ar rcs $LIB/libhal.a $LIB/hal/*.o
+    for f in tasks queue list timers event_groups stream_buffer croutine; do
+        arm-none-eabi-gcc $CFLAGS -c $S/freertos/$f.c -o $LIB/rtos/$f.o
+    done
+    arm-none-eabi-gcc $CFLAGS -c $S/freertos/portable/GCC/ARM_CM4F/port.c -o $LIB/rtos/port.o
+    arm-none-eabi-gcc $CFLAGS -c $S/freertos/portable/MemMang/heap_4.c -o $LIB/rtos/heap_4.o
+    arm-none-eabi-ar rcs $LIB/libfreertos.a $LIB/rtos/*.o
+    arm-none-eabi-gcc $CFLAGS -c $S/env/systick.c -o $LIB/systick.o
+    arm-none-eabi-gcc $CFLAGS -DEMBEDEVAL_FREERTOS -c $S/env/systick.c -o $LIB/systick_rtos.o
+    exit 0
+fi
+
+cd /work
+mkdir -p build
+arm-none-eabi-gcc $CFLAGS -c main.c -o build/main.o
+
+RTOS=0
+if grep -Eq '#\s*include\s*[<"](FreeRTOS|task|queue|semphr|timers|event_groups)\.h[>"]' main.c; then
+    RTOS=1
+fi
+OBJS="build/main.o $LIB/startup.o $LIB/system.o"
+# SysTick drives HAL_GetTick()/HAL_Delay() (and the FreeRTOS tick). CubeMX
+# puts it in stm32f4xx_it.c, which a single-file answer does not have; the
+# environment supplies it unless the answer defines its own.
+if ! arm-none-eabi-nm build/main.o | grep -Eq ' T SysTick_Handler$'; then
+    if [ $RTOS = 1 ]; then OBJS="$OBJS $LIB/systick_rtos.o"; else OBJS="$OBJS $LIB/systick.o"; fi
+fi
+LIBS="$LIB/libhal.a"
+[ $RTOS = 1 ] && LIBS="$LIB/libfreertos.a $LIBS"
+
+arm-none-eabi-gcc $ARCH -T $S/env/STM32F407VGTx_FLASH.ld \
+    -Wl,--gc-sections -Wl,-Map=build/app.map --specs=nano.specs --specs=nosys.specs \
+    $OBJS -Wl,--start-group $LIBS -lc -lm -Wl,--end-group -o build/app.elf
+arm-none-eabi-size build/app.elf

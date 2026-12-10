@@ -2,7 +2,7 @@
 
 *Auto-generated from benchmark results. Use this to decide when LLM-generated code needs human review.*
 
-**Last updated:** 2026-12-10 04:14 UTC
+**Last updated:** 2026-12-10 07:15 UTC
 
 ## Models Tested
 
@@ -66,8 +66,8 @@
 
 | Pattern | Failures | What to Check |
 |---------|----------|---------------|
-| `west_build_docker` | 399 | Review LLM output against hardware/RTOS requirements |
-| `kconfig_fragment_valid` | 76 | Review LLM output against hardware/RTOS requirements |
+| `west_build_docker` | 409 | Review LLM output against hardware/RTOS requirements |
+| `kconfig_fragment_valid` | 89 | Review LLM output against hardware/RTOS requirements |
 | `output_validation` | 42 | Review LLM output against hardware/RTOS requirements |
 | `window_min_greater_than_zero` | 21 | Review LLM output against hardware/RTOS requirements |
 | `window_max_greater_than_zero` | 21 | Review LLM output against hardware/RTOS requirements |

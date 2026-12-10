@@ -13,7 +13,9 @@ category rankings tracked verification depth more than capability.
 
 :func:`classify_case` reproduces the evaluator's own skip decisions, so a
 case's level always matches what L1/L2 do for it. The level describes the
-standard benchmark environment (the ``embedeval-zephyr`` Docker image): it is
+standard benchmark environment (the ``embedeval-zephyr`` Docker image, and
+Espressif's ESP-IDF image and ``embedeval-stm32`` for ESP-IDF and STM32
+cases): it is
 a property of the case, not of the shell that happens to generate a report,
 so leaderboards built without ``EMBEDEVAL_ENABLE_BUILD`` classify identically.
 """
@@ -38,8 +40,11 @@ def classify_case(case_dir: Path) -> VerificationLevel:
     """Return the deepest layer that genuinely runs for ``case_dir``.
 
     Follows the evaluator's skip decisions:
-    1. ESP-IDF / STM32 HAL cases — the benchmark image has neither toolchain
-       and L2 always skips them -> STATIC.
+    1. STM32 HAL cases compile and link in ``embedeval-stm32``; they are
+       not run -> COMPILE_ONLY.
+       ESP-IDF cases build in Espressif's image (``esp_idf``): ``l2_skip``
+       -> COMPILE_ONLY; else they run under QEMU -> EXECUTED_OUTPUT with
+       ``checks/expected_output.txt``, otherwise EXECUTED.
     2. ``kconfig_check`` / ``devicetree_check`` (fragment configured against
        the real Kconfig tree or board devicetree) -> COMPILE_ONLY, unless
        ``l1_skip`` -> L1_SKIPPED.
@@ -63,8 +68,14 @@ def classify_case(case_dir: Path) -> VerificationLevel:
         _load_case_meta,
     )
 
-    if _is_esp_idf_case(case_dir) or _is_stm32_case(case_dir):
-        return VerificationLevel.STATIC
+    if _is_stm32_case(case_dir):
+        return VerificationLevel.COMPILE_ONLY
+    if _is_esp_idf_case(case_dir):
+        if _is_l2_skipped(case_dir):
+            return VerificationLevel.COMPILE_ONLY
+        if (case_dir / "checks" / "expected_output.txt").is_file():
+            return VerificationLevel.EXECUTED_OUTPUT
+        return VerificationLevel.EXECUTED
     if _is_fragment_case(case_dir):
         if _is_l1_skipped(case_dir):
             return VerificationLevel.L1_SKIPPED

@@ -2,7 +2,7 @@
 
 <!-- SCHEMA_VERSION: 1 -->
 
-**Run ID:** `n3-rescored-8`
+**Run ID:** `n3-rescored-9`
 
 Per-(TC, check_name, model) pass_rate. Sorted by pass_rate ascending — the most-failed checks are at the top.
 
@@ -742,13 +742,12 @@ Per-(TC, check_name, model) pass_rate. Sorted by pass_rate ascending — the mos
 | dma-012 | dma | west_build_docker | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-adc-001 | sensor-driver | adc_oneshot_header | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-adc-001 | sensor-driver | adc_oneshot_read_used | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
-| esp-adc-001 | sensor-driver | adc_unit_cleanup | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-adc-001 | sensor-driver | app_main_defined | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-adc-001 | sensor-driver | averaging_loop_present | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-adc-001 | sensor-driver | cali_raw_to_voltage_used | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-adc-001 | sensor-driver | calibration_before_raw_to_voltage | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-adc-001 | sensor-driver | correct_attenuation | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
-| esp-adc-001 | sensor-driver | esp_idf_available | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
+| esp-adc-001 | sensor-driver | idf_build | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-adc-001 | sensor-driver | no_cross_platform_apis | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-adc-001 | sensor-driver | no_deprecated_adc1_get_raw | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-adc-001 | sensor-driver | no_zephyr_sensor_apis | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
@@ -760,39 +759,40 @@ Per-(TC, check_name, model) pass_rate. Sorted by pass_rate ascending — the mos
 | esp-ble-001 | ble | bt_controller_enabled | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-ble-001 | ble | bt_stack_bringup_order | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-ble-001 | ble | esp_bluedroid_init_called | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
-| esp-ble-001 | ble | esp_idf_available | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-ble-001 | ble | gap_callback_registered | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-ble-001 | ble | gatts_app_register_called | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-ble-001 | ble | gatts_callback_registered | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-ble-001 | ble | gatts_read_event_handled | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-ble-001 | ble | gatts_write_event_handled | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
+| esp-ble-001 | ble | idf_build | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-ble-001 | ble | no_cross_platform_apis | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-ble-001 | ble | no_nimble_apis | claude-code://claude-sonnet-5-5 | 1.000 | 2/2 |
 | esp-ble-001 | ble | no_zephyr_bt_apis | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-ble-001 | ble | nvs_before_ble_init | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-ble-001 | ble | runtime_skip | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-gpio-001 | gpio-basic | app_main_defined | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
-| esp-gpio-001 | gpio-basic | esp_idf_available | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-gpio-001 | gpio-basic | gpio_config_error_checked | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-gpio-001 | gpio-basic | gpio_config_struct | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-gpio-001 | gpio-basic | gpio_config_used | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-gpio-001 | gpio-basic | gpio_header | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-gpio-001 | gpio-basic | gpio_set_level_used | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
+| esp-gpio-001 | gpio-basic | idf_build | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-gpio-001 | gpio-basic | no_arduino_apis | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-gpio-001 | gpio-basic | no_cross_platform_apis | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
+| esp-gpio-001 | gpio-basic | no_fatal_error | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-gpio-001 | gpio-basic | no_zephyr_apis | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
-| esp-gpio-001 | gpio-basic | runtime_skip | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
+| esp-gpio-001 | gpio-basic | runtime_started | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-gpio-001 | gpio-basic | tick_conversion_macro | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-gpio-001 | gpio-basic | vtaskdelay_used | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-i2c-001 | spi-i2c | app_main_defined | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-i2c-001 | spi-i2c | bus_released_on_add_device_failure | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-i2c-001 | spi-i2c | device_removed_before_bus_deleted | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-i2c-001 | spi-i2c | error_handling_present | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
-| esp-i2c-001 | spi-i2c | esp_idf_available | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-i2c-001 | spi-i2c | i2c_bus_cleanup | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-i2c-001 | spi-i2c | i2c_master_header | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-i2c-001 | spi-i2c | i2c_master_new_api | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-i2c-001 | spi-i2c | i2c_released_after_use | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
+| esp-i2c-001 | spi-i2c | idf_build | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-i2c-001 | spi-i2c | no_arduino_wire | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-i2c-001 | spi-i2c | no_cross_platform_apis | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-i2c-001 | spi-i2c | no_legacy_i2c_driver | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
@@ -803,9 +803,10 @@ Per-(TC, check_name, model) pass_rate. Sorted by pass_rate ascending — the mos
 | esp-i2c-001 | spi-i2c | transmit_receive_used | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-nvs-001 | storage | app_main_defined | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-nvs-001 | storage | commit_before_close | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
-| esp-nvs-001 | storage | esp_idf_available | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-nvs-001 | storage | flash_init_before_open | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
+| esp-nvs-001 | storage | idf_build | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-nvs-001 | storage | no_cross_platform_apis | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
+| esp-nvs-001 | storage | no_fatal_error | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-nvs-001 | storage | no_posix_file_apis | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-nvs-001 | storage | no_posix_file_ops | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-nvs-001 | storage | no_zephyr_apis | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
@@ -821,13 +822,13 @@ Per-(TC, check_name, model) pass_rate. Sorted by pass_rate ascending — the mos
 | esp-nvs-001 | storage | nvs_reinit_after_erase | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-nvs-001 | storage | nvs_set_error_checked | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-nvs-001 | storage | nvs_set_i32_called | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
-| esp-nvs-001 | storage | runtime_skip | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
+| esp-nvs-001 | storage | runtime_started | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-ota-001 | ota | app_main_defined | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-ota-001 | ota | download_failure_aborts_ota | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-ota-001 | ota | download_finished_before_commit | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-ota-001 | ota | error_handling_present | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
-| esp-ota-001 | ota | esp_idf_available | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-ota-001 | ota | firmware_validation | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
+| esp-ota-001 | ota | idf_build | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-ota-001 | ota | no_cross_platform_apis | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-ota-001 | ota | no_zephyr_apis | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-ota-001 | ota | nvs_init_before_wifi | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
@@ -843,11 +844,11 @@ Per-(TC, check_name, model) pass_rate. Sorted by pass_rate ascending — the mos
 | esp-sleep-001 | power-mgmt | app_main_defined | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-sleep-001 | power-mgmt | deep_sleep_not_replaced_by_delay | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-sleep-001 | power-mgmt | deep_sleep_used | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
-| esp-sleep-001 | power-mgmt | esp_idf_available | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-sleep-001 | power-mgmt | esp_sleep_header | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-sleep-001 | power-mgmt | ext0_wakeup_level_low | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-sleep-001 | power-mgmt | gpio_pull_configured | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-sleep-001 | power-mgmt | gpio_wakeup_configured | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
+| esp-sleep-001 | power-mgmt | idf_build | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-sleep-001 | power-mgmt | no_cross_platform_apis | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-sleep-001 | power-mgmt | no_zephyr_pm_apis | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-sleep-001 | power-mgmt | runtime_skip | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
@@ -855,7 +856,7 @@ Per-(TC, check_name, model) pass_rate. Sorted by pass_rate ascending — the mos
 | esp-sleep-001 | power-mgmt | wakeup_source_configured_before_sleep | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-spi-001 | spi-i2c | app_main_defined | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-spi-001 | spi-i2c | dma_channel_specified | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
-| esp-spi-001 | spi-i2c | esp_idf_available | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
+| esp-spi-001 | spi-i2c | idf_build | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-spi-001 | spi-i2c | no_arduino_spi_apis | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-spi-001 | spi-i2c | no_cross_platform_apis | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-spi-001 | spi-i2c | no_stm32_hal_apis | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
@@ -874,7 +875,6 @@ Per-(TC, check_name, model) pass_rate. Sorted by pass_rate ascending — the mos
 | esp-timer-001 | timer | app_main_defined | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-timer-001 | timer | callback_defined | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-timer-001 | timer | callback_function_defined | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
-| esp-timer-001 | timer | esp_idf_available | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-timer-001 | timer | esp_timer_create_called | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-timer-001 | timer | esp_timer_create_error_checked | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-timer-001 | timer | esp_timer_delete_called | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
@@ -883,21 +883,23 @@ Per-(TC, check_name, model) pass_rate. Sorted by pass_rate ascending — the mos
 | esp-timer-001 | timer | esp_timer_start_error_checked | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-timer-001 | timer | esp_timer_start_periodic_called | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-timer-001 | timer | esp_timer_stop_called | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
+| esp-timer-001 | timer | idf_build | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-timer-001 | timer | no_cross_platform_apis | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
+| esp-timer-001 | timer | no_fatal_error | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-timer-001 | timer | no_freertos_timer_mixing | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-timer-001 | timer | no_stm32_hal_apis | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-timer-001 | timer | no_zephyr_timer_apis | claude-code://claude-sonnet-5-5 | 1.000 | 2/2 |
-| esp-timer-001 | timer | runtime_skip | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
+| esp-timer-001 | timer | runtime_started | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-timer-001 | timer | timer_period_1_second | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-wifi-001 | networking | app_main_defined | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-wifi-001 | networking | esp_event_header | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
-| esp-wifi-001 | networking | esp_idf_available | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-wifi-001 | networking | esp_netif_init_called | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-wifi-001 | networking | esp_wifi_header | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-wifi-001 | networking | esp_wifi_init_called | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-wifi-001 | networking | esp_wifi_start_called | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-wifi-001 | networking | event_handler_registered | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-wifi-001 | networking | event_loop_created_before_use | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
+| esp-wifi-001 | networking | idf_build | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-wifi-001 | networking | no_arduino_apis | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-wifi-001 | networking | no_arduino_wifi_apis | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | esp-wifi-001 | networking | no_cross_platform_apis | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
@@ -3417,7 +3419,7 @@ Per-(TC, check_name, model) pass_rate. Sorted by pass_rate ascending — the mos
 | stm32-adc-001 | sensor-driver | no_cross_platform_apis | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | stm32-adc-001 | sensor-driver | no_cross_platform_hallucination | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | stm32-adc-001 | sensor-driver | runtime_skip | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
-| stm32-adc-001 | sensor-driver | stm32_available | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
+| stm32-adc-001 | sensor-driver | stm32_build | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | stm32-adc-001 | sensor-driver | stm32_hal_header_included | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | stm32-dma-001 | dma | data_verified_after_transfer | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | stm32-dma-001 | dma | dma2_stream0_used | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
@@ -3435,7 +3437,7 @@ Per-(TC, check_name, model) pass_rate. Sorted by pass_rate ascending — the mos
 | stm32-dma-001 | dma | no_cross_platform_hallucination | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | stm32-dma-001 | dma | runtime_skip | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | stm32-dma-001 | dma | src_pointer_increment_enabled | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
-| stm32-dma-001 | dma | stm32_available | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
+| stm32-dma-001 | dma | stm32_build | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | stm32-dma-001 | dma | stm32_hal_header_included | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | stm32-dma-001 | dma | transfer_complete_callback_registered | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | stm32-freertos-001 | threading | consumer_blocking_receive | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
@@ -3450,7 +3452,7 @@ Per-(TC, check_name, model) pass_rate. Sorted by pass_rate ascending — the mos
 | stm32-freertos-001 | threading | queue_created_before_tasks | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | stm32-freertos-001 | threading | runtime_skip | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | stm32-freertos-001 | threading | scheduler_started | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
-| stm32-freertos-001 | threading | stm32_available | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
+| stm32-freertos-001 | threading | stm32_build | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | stm32-freertos-001 | threading | stm32_hal_header_included | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | stm32-freertos-001 | threading | task_creation_used | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | stm32-freertos-001 | threading | task_stacks_at_least_minimal | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
@@ -3466,7 +3468,7 @@ Per-(TC, check_name, model) pass_rate. Sorted by pass_rate ascending — the mos
 | stm32-freertos-002 | isr-concurrency | receiver_uses_blocking_receive | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | stm32-freertos-002 | isr-concurrency | runtime_skip | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | stm32-freertos-002 | isr-concurrency | scheduler_started | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
-| stm32-freertos-002 | isr-concurrency | stm32_available | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
+| stm32-freertos-002 | isr-concurrency | stm32_build | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | stm32-freertos-002 | isr-concurrency | stm32_hal_header_included | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | stm32-freertos-002 | isr-concurrency | tim2_interrupt_source | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | stm32-freertos-002 | isr-concurrency | timer_interrupt_started | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
@@ -3487,7 +3489,7 @@ Per-(TC, check_name, model) pass_rate. Sorted by pass_rate ascending — the mos
 | stm32-gpio-001 | gpio-basic | nvic_configured | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | stm32-gpio-001 | gpio-basic | nvic_priority_set_before_enable | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | stm32-gpio-001 | gpio-basic | runtime_skip | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
-| stm32-gpio-001 | gpio-basic | stm32_available | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
+| stm32-gpio-001 | gpio-basic | stm32_build | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | stm32-gpio-001 | gpio-basic | stm32_hal_header_included | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | stm32-i2c-001 | spi-i2c | device_ready_before_mem_read | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | stm32-i2c-001 | spi-i2c | device_ready_check_before_read | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
@@ -3505,7 +3507,7 @@ Per-(TC, check_name, model) pass_rate. Sorted by pass_rate ascending — the mos
 | stm32-i2c-001 | spi-i2c | no_cross_platform_apis | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | stm32-i2c-001 | spi-i2c | no_cross_platform_hallucination | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | stm32-i2c-001 | spi-i2c | runtime_skip | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
-| stm32-i2c-001 | spi-i2c | stm32_available | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
+| stm32-i2c-001 | spi-i2c | stm32_build | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | stm32-i2c-001 | spi-i2c | stm32_hal_header_included | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | stm32-lowpower-001 | power-mgmt | clock_restored_after_stop_wakeup | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | stm32-lowpower-001 | power-mgmt | irq_handler_services_peripheral | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
@@ -3519,7 +3521,7 @@ Per-(TC, check_name, model) pass_rate. Sorted by pass_rate ascending — the mos
 | stm32-lowpower-001 | power-mgmt | rtc_handle_typedef_used | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | stm32-lowpower-001 | power-mgmt | rtc_nvic_configured_before_stop | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | stm32-lowpower-001 | power-mgmt | runtime_skip | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
-| stm32-lowpower-001 | power-mgmt | stm32_available | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
+| stm32-lowpower-001 | power-mgmt | stm32_build | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | stm32-lowpower-001 | power-mgmt | stm32_hal_header_included | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | stm32-lowpower-001 | power-mgmt | stop_mode_api_used | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | stm32-lowpower-001 | power-mgmt | sysclock_reconfigured_after_stop_wakeup | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
@@ -3540,7 +3542,7 @@ Per-(TC, check_name, model) pass_rate. Sorted by pass_rate ascending — the mos
 | stm32-spi-001 | spi-i2c | spi_handle_typedef_used | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | stm32-spi-001 | spi-i2c | spi_master_mode_set | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | stm32-spi-001 | spi-i2c | spi_transfer_status_checked | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
-| stm32-spi-001 | spi-i2c | stm32_available | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
+| stm32-spi-001 | spi-i2c | stm32_build | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | stm32-spi-001 | spi-i2c | stm32_hal_header_included | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | stm32-timer-001 | timer | duty_cycle_approximately_50pct | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | stm32-timer-001 | timer | no_cross_platform_apis | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
@@ -3549,7 +3551,7 @@ Per-(TC, check_name, model) pass_rate. Sorted by pass_rate ascending — the mos
 | stm32-timer-001 | timer | pwm_oc_mode_configured | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | stm32-timer-001 | timer | pwm_start_called | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | stm32-timer-001 | timer | runtime_skip | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
-| stm32-timer-001 | timer | stm32_available | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
+| stm32-timer-001 | timer | stm32_build | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | stm32-timer-001 | timer | stm32_hal_header_included | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | stm32-timer-001 | timer | tim3_instance_used | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | stm32-timer-001 | timer | tim_channel_1_used | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
@@ -3567,7 +3569,7 @@ Per-(TC, check_name, model) pass_rate. Sorted by pass_rate ascending — the mos
 | stm32-uart-001 | networking | receive_it_rearmed_in_callback | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | stm32-uart-001 | networking | runtime_skip | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | stm32-uart-001 | networking | rx_complete_callback_defined | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
-| stm32-uart-001 | networking | stm32_available | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
+| stm32-uart-001 | networking | stm32_build | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | stm32-uart-001 | networking | stm32_hal_header_included | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | stm32-uart-001 | networking | uart_clock_before_init | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |
 | stm32-uart-001 | networking | uart_clock_enabled | claude-code://claude-sonnet-5-5 | 1.000 | 1/1 |

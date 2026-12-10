@@ -11,6 +11,7 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any
 
+from embedeval import esp_idf, stm32
 from embedeval.devicetree_check import judge_devicetree, parse_devicetree_log
 from embedeval.kconfig_check import (
     MCUBOOT_APP_DIR,
@@ -124,7 +125,12 @@ def evaluate(
     # Shared build directory: created once, used by L1 (compile) and L2 (runtime),
     # cleaned up after all layers complete.
     build_dir: Path | None = None
-    if (
+    build_image: str | None = None
+    if _is_esp_idf_case(case_dir):
+        if _esp_idf_env_available():
+            build_dir = esp_idf.prepare_project(case_dir, generated_code)
+            build_image = esp_idf.image()
+    elif (
         _get_build_mode() != "skip"
         and (case_dir / "CMakeLists.txt").is_file()
         and not _is_l1_skipped(case_dir)
@@ -190,7 +196,7 @@ def evaluate(
 
     finally:
         if build_dir is not None:
-            _remove_build_dir(build_dir)
+            _remove_build_dir(build_dir, image=build_image)
 
     elapsed = time.monotonic() - start
     all_passed = failed_at_layer is None
@@ -244,26 +250,10 @@ def _run_layer(
     elif layer_num == 1:
         return _run_compile_gate(case_dir, generated_code, timeout, build_dir)
     elif layer_num == 2:
-        is_esp = _is_esp_idf_case(case_dir)
-        is_stm32 = _is_stm32_case(case_dir)
-        if is_esp or is_stm32:
-            platform = "ESP-IDF" if is_esp else "STM32"
-            return LayerResult(
-                layer=2,
-                name="runtime_execution",
-                passed=True,
-                details=[
-                    CheckDetail(
-                        check_name="runtime_skip",
-                        passed=True,
-                        expected="runtime execution",
-                        actual=f"skipped ({platform} QEMU not configured)",
-                        check_type="environment",
-                    )
-                ],
-                error=None,
-                duration_seconds=0.0,
-            )
+        if _is_esp_idf_case(case_dir):
+            return _run_runtime_esp_idf(case_dir, build_dir)
+        if _is_stm32_case(case_dir):
+            return _runtime_skipped("skipped (STM32 runtime not configured)")
         return _run_runtime(case_dir, generated_code, timeout, build_dir)
     elif layer_num == 3:
         return _run_behavioral(case_dir, generated_code)
@@ -306,7 +296,7 @@ def _run_compile_gate(
 ) -> LayerResult:
     """Layer 1: Compile gate — dispatches to ESP-IDF, STM32, or Zephyr path."""
     if _is_esp_idf_case(case_dir):
-        return _run_compile_esp_idf(case_dir, generated_code, timeout)
+        return _run_compile_esp_idf(case_dir, generated_code, timeout, build_dir)
 
     if _is_stm32_case(case_dir):
         return _run_compile_stm32(case_dir, generated_code, timeout)
@@ -412,7 +402,7 @@ def _alias_native_sim_overlay(boards_dir: Path, board: str) -> None:
         shutil.copy2(source, alias)
 
 
-def _remove_build_dir(build_dir: Path) -> None:
+def _remove_build_dir(build_dir: Path, image: str | None = None) -> None:
     """Delete a build directory, including files a Docker build left as root.
 
     `west build` inside the container writes ``build/`` as root, so a plain
@@ -421,6 +411,7 @@ def _remove_build_dir(build_dir: Path) -> None:
     tmpfs mid-rescore; from then on every build failed L1 with "No space
     left on device", which reads as a model compile error. Whatever rmtree
     cannot delete is removed from inside a container; residue is logged.
+    ``image`` is the image whose build wrote the tree (default: Zephyr's).
     """
     shutil.rmtree(build_dir, ignore_errors=True)
     if not build_dir.exists():
@@ -435,7 +426,7 @@ def _remove_build_dir(build_dir: Path) -> None:
                 "sh",
                 "-v",
                 f"{build_dir}:/workspace",
-                _get_docker_image(),
+                image or _get_docker_image(),
                 "-c",
                 "rm -rf /workspace/* /workspace/.[!.]* /workspace/..?*",
             ],
@@ -1436,8 +1427,15 @@ def _resolve_native_sim_board(board: str) -> str:
 
 
 def _esp_idf_env_available() -> bool:
-    """Check if ESP-IDF build environment is available."""
-    return os.environ.get("IDF_PATH") is not None and _get_build_mode() != "skip"
+    """Check if ESP-IDF builds can run.
+
+    Docker mode builds in Espressif's image (``esp_idf.image()``); local
+    mode needs an ESP-IDF checkout on the host (``IDF_PATH``).
+    """
+    mode = _get_build_mode()
+    if mode == "docker":
+        return True
+    return mode == "local" and os.environ.get("IDF_PATH") is not None
 
 
 def _is_esp_idf_case(case_dir: Path) -> bool:
@@ -1457,9 +1455,18 @@ def _is_esp_idf_case(case_dir: Path) -> bool:
 
 
 def _run_compile_esp_idf(
-    case_dir: Path, generated_code: str, timeout: float
+    case_dir: Path,
+    generated_code: str,
+    timeout: float,
+    build_dir: Path | None = None,
 ) -> LayerResult:
-    """Layer 1: ESP-IDF compilation via idf.py build."""
+    """Layer 1: ESP-IDF compilation via ``idf.py build``.
+
+    Docker mode builds in Espressif's image; local mode runs the host's
+    ``idf.py``. Either way the answer is built in a throwaway project
+    (``build_dir`` from :func:`esp_idf.prepare_project`), never in the case
+    directory — the previous version wrote ``main/main.c`` into the case.
+    """
     if not _esp_idf_env_available():
         logger.info("ESP-IDF not available, skipping compile gate (pass)")
         return LayerResult(
@@ -1470,7 +1477,7 @@ def _run_compile_esp_idf(
                 CheckDetail(
                     check_name="esp_idf_available",
                     passed=True,
-                    expected="IDF_PATH set",
+                    expected="ESP-IDF build environment",
                     actual="skipped (ESP-IDF not available)",
                     check_type="environment",
                 )
@@ -1479,18 +1486,24 @@ def _run_compile_esp_idf(
             duration_seconds=0.0,
         )
 
-    src_file = case_dir / "main" / "main.c"
-    src_file.parent.mkdir(parents=True, exist_ok=True)
-    src_file.write_text(generated_code, encoding="utf-8")
+    owns_project = build_dir is None
+    project = build_dir or esp_idf.prepare_project(case_dir, generated_code)
+    meta = _load_case_meta(case_dir)
+    target = esp_idf.target_for(meta.build_board if meta is not None else None)
+    if _get_build_mode() == "docker":
+        cmd = esp_idf.build_command(project, target, timeout)
+    else:
+        cmd = ["idf.py", f"-DIDF_TARGET={target}", "build"]
 
+    start = time.monotonic()
     try:
         result = subprocess.run(
-            ["idf.py", "build"],
+            cmd,
             capture_output=True,
             text=True,
             errors="replace",
-            timeout=timeout,
-            cwd=str(case_dir),
+            timeout=timeout + 30,
+            cwd=str(project),
         )
         passed = result.returncode == 0
         return LayerResult(
@@ -1506,8 +1519,10 @@ def _run_compile_esp_idf(
                     check_type="compile",
                 )
             ],
-            error=result.stderr if not passed else None,
-            duration_seconds=0.0,
+            error=None
+            if passed
+            else _extract_build_errors(result.stdout or "", result.stderr or ""),
+            duration_seconds=time.monotonic() - start,
         )
     except subprocess.TimeoutExpired:
         return LayerResult(
@@ -1518,6 +1533,131 @@ def _run_compile_esp_idf(
             error=f"ESP-IDF build timed out after {timeout}s",
             duration_seconds=timeout,
         )
+    finally:
+        if owns_project:
+            _remove_build_dir(project, image=esp_idf.image())
+
+
+def _runtime_skipped(reason: str) -> LayerResult:
+    """An L2 result for a case whose firmware is not run."""
+    return LayerResult(
+        layer=2,
+        name="runtime_execution",
+        passed=True,
+        details=[
+            CheckDetail(
+                check_name="runtime_skip",
+                passed=True,
+                expected="runtime execution",
+                actual=reason,
+                check_type="environment",
+            )
+        ],
+        error=None,
+        duration_seconds=0.0,
+    )
+
+
+def _run_runtime_esp_idf(case_dir: Path, build_dir: Path | None) -> LayerResult:
+    """Layer 2: run an ESP-IDF build under Espressif QEMU.
+
+    Runs only in Docker mode, after a successful L1 (``build_dir`` holds the
+    build), for cases without ``l2_skip``. Cases whose reference cannot run
+    its main path in the emulator (no Wi-Fi AP, no BT controller, no I2C/SPI
+    device, no ADC, deep sleep) carry ``l2_skip`` and are graded at compile
+    level. A panic fails the run; ``checks/expected_output.txt`` keywords
+    are matched against what the app printed after ``app_main()`` started.
+    """
+    if _is_l2_skipped(case_dir):
+        return _runtime_skipped("skipped (l2_skip: not runnable under QEMU)")
+    if (
+        _get_build_mode() != "docker"
+        or build_dir is None
+        or not (build_dir / "build").is_dir()
+    ):
+        return _runtime_skipped("skipped (no ESP-IDF build to run)")
+
+    cmd = esp_idf.qemu_command(build_dir)
+    start = time.monotonic()
+    try:
+        result = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            errors="replace",
+            timeout=esp_idf.QEMU_SECONDS + 60,
+        )
+        log = (result.stdout or "") + (result.stderr or "")
+        # 137: the in-container timeout stopped QEMU (normal end of the run).
+        started = result.returncode in (0, 124, 137) and "Calling app_main()" in log
+    except subprocess.TimeoutExpired as exc:
+        log = (
+            (exc.stdout or b"").decode(errors="replace")
+            if isinstance(exc.stdout, bytes)
+            else (exc.stdout or "")
+        )
+        started = "Calling app_main()" in log
+    elapsed = time.monotonic() - start
+
+    details = [
+        CheckDetail(
+            check_name="runtime_started",
+            passed=started,
+            expected="firmware boots and app_main() runs under QEMU",
+            actual=f"ran for {elapsed:.1f}s" if started else "app_main() never ran",
+            check_type="runtime",
+        )
+    ]
+    panic = esp_idf.find_panic(log)
+    details.append(
+        CheckDetail(
+            check_name="no_fatal_error",
+            passed=panic is None,
+            expected="no panic, abort or failed assert",
+            actual=panic or "none",
+            check_type="runtime",
+        )
+    )
+    passed = started and panic is None
+    expected_file = case_dir / "checks" / "expected_output.txt"
+    if expected_file.exists() and passed:
+        out = esp_idf.app_output(log)
+        keywords = [
+            kw.strip()
+            for kw in expected_file.read_text(encoding="utf-8").splitlines()
+            if kw.strip()
+        ]
+        missing = [kw for kw in keywords if kw not in out]
+        details.append(
+            CheckDetail(
+                check_name="output_validation",
+                passed=not missing,
+                expected=f"Keywords: {keywords}",
+                actual="all found" if not missing else f"Missing: {missing}",
+                check_type="runtime",
+            )
+        )
+        passed = not missing
+    return LayerResult(
+        layer=2,
+        name="runtime_execution",
+        passed=passed,
+        details=details,
+        error=None if passed else _esp_failure_excerpt(log, panic),
+        duration_seconds=elapsed,
+    )
+
+
+def _esp_failure_excerpt(log: str, panic: str | None) -> str:
+    """The part of a failed QEMU log worth reading.
+
+    After a panic the chip reboots and the bootloader output fills the tail,
+    so the excerpt starts just before the first panic line.
+    """
+    if panic is not None:
+        idx = log.find(panic)
+        return log[max(0, idx - 800) : idx + 2400]
+    return log[-4000:]
 
 
 def _is_stm32_case(case_dir: Path) -> bool:
@@ -1529,8 +1669,67 @@ def _is_stm32_case(case_dir: Path) -> bool:
 
 
 def _stm32_env_available() -> bool:
-    """Check if STM32 build environment is available."""
-    return os.environ.get("STM32_HAL_PATH") is not None and _get_build_mode() != "skip"
+    """Check if STM32 builds can run.
+
+    Docker mode builds in ``embedeval-stm32`` (``docker/stm32``); local mode
+    needs the HAL on the host (``STM32_HAL_PATH``) and only compiles.
+    """
+    mode = _get_build_mode()
+    if mode == "docker":
+        return True
+    return mode == "local" and os.environ.get("STM32_HAL_PATH") is not None
+
+
+def _run_compile_stm32_docker(generated_code: str, timeout: float) -> LayerResult:
+    """Compile and link an STM32F407 answer in ``embedeval-stm32``.
+
+    ``stm32-build`` links against the HAL/LL drivers, the CMSIS startup code
+    and, when the answer includes a FreeRTOS header, the FreeRTOS kernel, so
+    a call to a HAL function that does not exist fails here. Until 2026-12
+    STM32 cases never compiled in a benchmark run (``STM32_HAL_PATH`` was
+    never set) and L1 auto-passed. The container runs as the host user, so
+    the build tree is removable without Docker.
+    """
+    with tempfile.TemporaryDirectory(prefix="embedeval_stm32_") as tmpdir:
+        Path(tmpdir, "main.c").write_text(generated_code, encoding="utf-8")
+        cmd = stm32.build_command(Path(tmpdir), timeout)
+        start = time.monotonic()
+        try:
+            result = subprocess.run(
+                cmd,
+                capture_output=True,
+                text=True,
+                errors="replace",
+                timeout=timeout + 30,
+            )
+        except subprocess.TimeoutExpired:
+            return LayerResult(
+                layer=1,
+                name="compile_gate",
+                passed=False,
+                details=[],
+                error=f"STM32 build timed out after {timeout}s",
+                duration_seconds=timeout,
+            )
+        passed = result.returncode == 0
+        return LayerResult(
+            layer=1,
+            name="compile_gate",
+            passed=passed,
+            details=[
+                CheckDetail(
+                    check_name="stm32_build",
+                    passed=passed,
+                    expected="compiles and links (exit code 0)",
+                    actual=f"exit code {result.returncode}",
+                    check_type="compile",
+                )
+            ],
+            error=None
+            if passed
+            else _extract_build_errors(result.stdout or "", result.stderr or ""),
+            duration_seconds=time.monotonic() - start,
+        )
 
 
 def _run_compile_stm32(
@@ -1547,7 +1746,7 @@ def _run_compile_stm32(
                 CheckDetail(
                     check_name="stm32_available",
                     passed=True,
-                    expected="STM32_HAL_PATH set",
+                    expected="STM32 build environment",
                     actual="skipped (STM32 toolchain not available)",
                     check_type="environment",
                 )
@@ -1555,6 +1754,9 @@ def _run_compile_stm32(
             error=None,
             duration_seconds=0.0,
         )
+
+    if _get_build_mode() == "docker":
+        return _run_compile_stm32_docker(generated_code, timeout)
 
     hal_path = os.environ["STM32_HAL_PATH"]
 

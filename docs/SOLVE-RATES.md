@@ -12,7 +12,7 @@ The difficulty labels are the authored ones from `metadata.yaml`; solve rate is 
 | medium | 110 | 95.2% | 101 |
 | hard | 128 | 94.0% | 113 |
 
-Saturated cases by verification level: compile_only 89, executed 27, executed_output 6, executed_tests 41, l1_skipped 5, static 75.
+Saturated cases by verification level: compile_only 106, executed 30, executed_output 6, executed_tests 41, l1_skipped 5, static 55.
 
 ## Cases that still discriminate
 

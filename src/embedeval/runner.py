@@ -16,6 +16,7 @@ from embedeval.models import (
     CaseTier,
     CheckDetail,
     DifficultyTier,
+    EvalPlatform,
     EvalResult,
     LayerResult,
     Sdk,
@@ -236,10 +237,34 @@ def _inject_board_target(prompt: str, meta: CaseMetadata) -> str:
     Linux/ESP-IDF/STM32 HAL cases and Kconfig fragments judged on nRF or STM32
     boards, whose prompts it contradicted.
     """
+    line = _target_line(meta)
+    if line is None:
+        return prompt
+    return prompt.rstrip() + "\n\n" + line + "\n"
+
+
+def _target_line(meta: CaseMetadata) -> str | None:
+    """The target statement appended to a case's prompt, if any.
+
+    Zephyr: the board. ESP-IDF: the chip and the SDK release the answer is
+    built against. STM32: the chip, HAL and FreeRTOS releases and what the
+    build environment already provides (SysTick, FreeRTOSConfig.h). Prompts
+    that leave the version open get answers written for a newer API (Zephyr
+    4.2's ``mqtt_disconnect`` against the pinned 4.1 image, 2026-12-08).
+    """
+    if meta.sdk == "esp-idf":
+        from embedeval import esp_idf
+
+        chip = esp_idf.target_for(meta.build_board)
+        return f"Target: {chip.upper()}, ESP-IDF {esp_idf.ESP_IDF_VERSION}"
+    if meta.platform == EvalPlatform.STM32_HAL:
+        from embedeval import stm32
+
+        return stm32.target_line(freertos=meta.sdk == "freertos")
     board = _target_board(meta)
     if board is None:
-        return prompt
-    return prompt.rstrip() + "\n\nTarget board: " + board + "\n"
+        return None
+    return "Target board: " + board
 
 
 def _make_error_result(

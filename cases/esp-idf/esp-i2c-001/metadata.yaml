@@ -11,7 +11,7 @@ tags:
 platform: esp_idf
 sdk: esp-idf
 estimated_tokens: 400
-sdk_version: '5.3'
+sdk_version: '5.4'
 visibility: public
 created_date: '2026-03-24'
 tier: core
@@ -19,3 +19,5 @@ reasoning_types:
 - system_reasoning
 - rule_application
 - api_recall
+# L2 under ESP32 QEMU: no I2C device on the QEMU bus; the reference stops at the first NACK.
+l2_skip: true

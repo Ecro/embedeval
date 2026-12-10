@@ -463,14 +463,34 @@ class TestMetadataNewFields:
         )
         assert "Target board: qemu_x86" in _inject_board_target("P.", meta)
 
-    @pytest.mark.parametrize(
-        "sdk", ["embedded-linux", "esp-idf", "stm32-hal", "freertos"]
-    )
+    @pytest.mark.parametrize("sdk", ["embedded-linux", "stm32-hal", "freertos"])
     def test_inject_board_target_skips_non_zephyr(
         self, tmp_path: Path, sdk: str
     ) -> None:
         meta = self._meta(tmp_path, sdk=sdk, category="linux-driver")
         assert _inject_board_target("Write a driver.", meta) == "Write a driver."
+
+    def test_inject_esp_idf_names_chip_and_version(self, tmp_path: Path) -> None:
+        from embedeval import esp_idf
+
+        meta = self._meta(tmp_path, sdk="esp-idf", category="timer")
+        out = _inject_board_target("Write a timer app.", meta)
+        assert out.endswith(f"Target: ESP32, ESP-IDF {esp_idf.ESP_IDF_VERSION}\n")
+        assert "Target board" not in out
+
+    def test_inject_esp_idf_uses_build_board_chip(self, tmp_path: Path) -> None:
+        meta = self._meta(
+            tmp_path, sdk="esp-idf", category="timer", build_board="esp32c3"
+        )
+        assert "Target: ESP32C3, ESP-IDF" in _inject_board_target("P.", meta)
+
+    def test_esp_idf_version_matches_default_image(self) -> None:
+        # Prompts promise this release; the image must be the same minor.
+        from embedeval import esp_idf
+
+        assert esp_idf.DEFAULT_IMAGE.split(":v")[1].startswith(
+            esp_idf.ESP_IDF_VERSION.lstrip("v") + "."
+        )
 
     def test_defaults_when_fields_absent(self, tmp_path: Path) -> None:
         case_dir = _create_case(tmp_path, "kconfig-001")

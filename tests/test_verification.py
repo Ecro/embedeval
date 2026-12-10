@@ -105,13 +105,37 @@ class TestClassifyCase:
         case = _case(tmp_path, extra="l2_skip: true\n")
         assert classify_case(case) is VerificationLevel.COMPILE_ONLY
 
-    def test_esp_idf_is_static_even_with_cmake(self, tmp_path: Path) -> None:
-        case = _case(tmp_path, platform="esp_idf", sdk="esp-idf", expected_output=True)
-        assert classify_case(case) is VerificationLevel.STATIC
+    def test_esp_idf_runs_under_qemu(self, tmp_path: Path) -> None:
+        # ESP-IDF builds in Espressif's image and runs under its QEMU; the
+        # case needs no CMakeLists.txt (the evaluator writes the project).
+        case = _case(tmp_path, platform="esp_idf", sdk="esp-idf", cmake=False)
+        assert classify_case(case) is VerificationLevel.EXECUTED
 
-    def test_stm32_is_static(self, tmp_path: Path) -> None:
-        case = _case(tmp_path, platform="stm32_hal", sdk="stm32-hal")
-        assert classify_case(case) is VerificationLevel.STATIC
+    def test_esp_idf_with_expected_output(self, tmp_path: Path) -> None:
+        case = _case(tmp_path, platform="esp_idf", sdk="esp-idf", expected_output=True)
+        assert classify_case(case) is VerificationLevel.EXECUTED_OUTPUT
+
+    def test_esp_idf_l2_skip_compiles_only(self, tmp_path: Path) -> None:
+        case = _case(
+            tmp_path,
+            platform="esp_idf",
+            sdk="esp-idf",
+            cmake=False,
+            expected_output=True,
+            extra="l2_skip: true\n",
+        )
+        assert classify_case(case) is VerificationLevel.COMPILE_ONLY
+
+    def test_stm32_compiles_only(self, tmp_path: Path) -> None:
+        # Built and linked in embedeval-stm32; not run.
+        case = _case(tmp_path, platform="stm32_hal", sdk="stm32-hal", cmake=False)
+        assert classify_case(case) is VerificationLevel.COMPILE_ONLY
+
+    def test_stm32_expected_output_still_compile_only(self, tmp_path: Path) -> None:
+        case = _case(
+            tmp_path, platform="stm32_hal", sdk="freertos", expected_output=True
+        )
+        assert classify_case(case) is VerificationLevel.COMPILE_ONLY
 
     def test_host_board_remap_does_not_change_level(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch

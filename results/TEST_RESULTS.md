@@ -1,14 +1,14 @@
 # EmbedEval Test Results
 
-*Last updated: 2026-12-10 04:14 UTC*
+*Last updated: 2026-12-10 07:15 UTC*
 
 ## Summary
 
-> **974 case(s) need retesting** — run `/test <model> --retest-only`
+> **975 case(s) need retesting** — run `/test <model> --retest-only`
 
 | Model | Cases | Passed | Failed | pass@1 | Retest |
 |-------|-------|--------|--------|--------|--------|
-| claude-code://claude-opus-5 | 267 | 187 | 80 | 70.0% | 250 |
+| claude-code://claude-opus-5 | 267 | 187 | 80 | 70.0% | 251 |
 | claude-code://claude-sonnet-5 | 263 | 177 | 86 | 67.3% | 250 |
 | claude-code://claude-sonnet-5-5 | 267 | 253 | 14 | 94.8% | - |
 | claude-code://haiku | 233 | 133 | 100 | 57.1% | 233 |
@@ -17,7 +17,7 @@
 
 ## claude-code://claude-opus-5
 
-### Needs Retest (250)
+### Needs Retest (251)
 
 - **adc-001** (was PASS, tested 2026-09-09)
 - **adc-002** (was PASS, tested 2026-09-09)
@@ -65,6 +65,7 @@
 - **dma-012** (was PASS, tested 2026-09-09)
 - **esp-adc-001** (was PASS, tested 2026-09-09)
 - **esp-ble-001** (was PASS, tested 2026-09-09)
+- **esp-gpio-001** (was PASS, tested 2026-09-09)
 - **esp-i2c-001** (was FAIL, tested 2026-09-09)
 - **esp-nvs-001** (was PASS, tested 2026-09-09)
 - **esp-ota-001** (was PASS, tested 2026-09-09)
