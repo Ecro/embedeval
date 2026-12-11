@@ -7,6 +7,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from embedeval.llm_client import (
+    _PROSE_RETRY_SUFFIX,
     MOCK_C_CODE,
     _call_claude_code,
     _extract_code,
@@ -415,7 +416,7 @@ class TestProseRetry:
         second_prompt = mock_litellm.completion.call_args_list[1].kwargs["messages"][0][
             "content"
         ]
-        assert "code only" in second_prompt.lower() or "```c" in second_prompt
+        assert second_prompt.endswith(_PROSE_RETRY_SUFFIX)
 
     @patch("embedeval.llm_client.litellm")
     def test_no_retry_when_first_is_code(self, mock_litellm: MagicMock) -> None:

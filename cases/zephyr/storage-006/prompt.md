@@ -11,7 +11,7 @@ Requirements:
    d. Increment the write_count for the current sector
 5. Erase a sector with flash_erase() before writing to it (mandatory for flash)
 6. Check return values of flash_erase() and flash_write()
-7. Use DT_CHOSEN or FIXED_PARTITION macros to get the flash device
+7. Put the sectors inside the board's `storage_partition` fixed partition, never in code flash; use DT_CHOSEN or FIXED_PARTITION macros to get the flash device and the partition offset
 8. Call the wear_write function at least 3 times in main() with different data
 9. Print "WEAR WRITE OK sector=<N> count=<N>" for each successful write
 10. Print "WEAR WRITE FAILED" on any error

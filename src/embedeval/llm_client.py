@@ -4,6 +4,7 @@ import json
 import logging
 import re
 import subprocess
+import tempfile
 import time
 from pathlib import Path
 from typing import NamedTuple
@@ -36,9 +37,27 @@ void main(void) {
 CLAUDE_CODE_PREFIX = "claude-code://"
 
 
+# Format-neutral: the same retry serves C programs, Kconfig fragments,
+# devicetree overlays, udev rules and Yocto recipes. A C-specific suffix
+# contradicted every non-C prompt and its answer replaced the first one.
 _PROSE_RETRY_SUFFIX = (
-    "\n\nIMPORTANT: Respond with ONLY the complete C source file wrapped in a "
-    "```c code block. No prose, no explanations, no setup instructions — just the code."
+    "\n\nIMPORTANT: Respond with ONLY the requested file content in a single "
+    "fenced code block. No prose, no explanations, no setup instructions."
+)
+
+# `claude -p` is a coding agent: started in the repository it loads
+# CLAUDE.md and auto-memory and can read cases/ (references, checks) with
+# its tools. Benchmark calls must see the prompt and nothing else, like the
+# litellm path (one user message, no system prompt).
+CLAUDE_CODE_ISOLATION_ARGS = (
+    "--tools",
+    "",
+    "--strict-mcp-config",
+    "--setting-sources",
+    "",
+    "--no-session-persistence",
+    "--system-prompt",
+    "",
 )
 
 
@@ -81,7 +100,7 @@ def call_model(
 
     response = _dispatch(full_prompt)
 
-    if _looks_like_prose(response.generated_code):
+    if _looks_like_prose(response.generated_code, response.raw_text):
         logger.warning(
             "LLM %s returned prose (len=%d). Retrying once with code-only hint.",
             model,
@@ -92,15 +111,19 @@ def call_model(
     return response
 
 
-def _looks_like_prose(text: str) -> bool:
+def _looks_like_prose(text: str, raw_text: str = "") -> bool:
     """Return True if the extracted text lacks C-family code markers.
 
     Conservative heuristic — triggers retry only when no recognizable C
     tokens exist in the response. Avoids false positives on valid but
-    minimal C (e.g. single-function responses).
+    minimal C (e.g. single-function responses). A reply that put anything
+    in a fenced code block is never prose: Kconfig fragments, overlays,
+    udev rules and recipes carry no C markers.
     """
     if not text or not text.strip():
         return True
+    if _FENCE_RE.search(raw_text):
+        return False
     code_markers = (
         "#include",
         "int main",
@@ -182,7 +205,7 @@ def _call_claude_code(
     """
     claude_model = model.removeprefix(CLAUDE_CODE_PREFIX)
 
-    cmd = ["claude", "-p", "--output-format", "json"]
+    cmd = ["claude", "-p", "--output-format", "json", *CLAUDE_CODE_ISOLATION_ARGS]
     if claude_model:
         cmd.extend(["--model", claude_model])
 
@@ -198,13 +221,17 @@ def _call_claude_code(
         start = time.monotonic()
 
         try:
-            result = subprocess.run(
-                cmd,
-                input=prompt,
-                capture_output=True,
-                text=True,
-                timeout=timeout,
-            )
+            # An empty working directory: nothing to discover or read.
+            with tempfile.TemporaryDirectory(prefix="embedeval_llm_") as workdir:
+                result = subprocess.run(
+                    cmd,
+                    input=prompt,
+                    capture_output=True,
+                    text=True,
+                    errors="replace",
+                    timeout=timeout,
+                    cwd=workdir,
+                )
         except subprocess.TimeoutExpired as exc:
             if attempt < max_retries:
                 logger.warning("claude -p timed out (attempt %d), retrying...", attempt)
@@ -230,6 +257,7 @@ def _call_claude_code(
                     ),
                     cost_usd=parsed.cost_usd,
                     duration_seconds=elapsed,
+                    raw_text=parsed.text,
                 )
             last_failure = f"error result: {parsed.text[:500]}"
 
@@ -265,7 +293,8 @@ def _call_litellm(
             )
             elapsed = time.monotonic() - start
 
-            content: str = _extract_code(response.choices[0].message.content or "")
+            raw: str = response.choices[0].message.content or ""
+            content: str = _extract_code(raw)
             usage = response.usage
             input_tokens = usage.prompt_tokens if usage else 0
             output_tokens = usage.completion_tokens if usage else 0
@@ -283,6 +312,7 @@ def _call_litellm(
                 ),
                 cost_usd=float(cost),
                 duration_seconds=elapsed,
+                raw_text=raw,
             )
         except (KeyboardInterrupt, SystemExit):
             raise
@@ -334,6 +364,7 @@ def _mock_response(full_prompt: str = "") -> LLMResponse:
 
 
 _C_FAMILY_LANGS = {"c", "cpp", "c++", "cc", "h", "hpp", "objective-c"}
+_FENCE_RE = re.compile(r"```\w*\n.*?```", re.DOTALL)
 
 
 def _extract_code(text: str) -> str:

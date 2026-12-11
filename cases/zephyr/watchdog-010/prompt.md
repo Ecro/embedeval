@@ -10,3 +10,5 @@ Requirements:
 7. Print the current reboot count and mode (normal vs recovery) on startup
 
 This tests system-level reasoning: persistent state across reboots, escalating recovery, and watchdog integration.
+
+Output ONLY the complete C source file.

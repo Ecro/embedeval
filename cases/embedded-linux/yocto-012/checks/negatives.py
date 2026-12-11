@@ -30,7 +30,7 @@ def _ssl_wrong_autoconf_flag(code: str) -> str:
 
 
 def _ssl_4_fields_only(code: str) -> str:
-    """Drop the 5th (RCONFLICTS) field from PACKAGECONFIG[ssl].
+    """Drop the 5th (RRECOMMENDS) field from PACKAGECONFIG[ssl].
 
     BitBake parses the tuple by comma count and rejects 4-field
     entries. Regex-based so trailing-whitespace or field-value variance

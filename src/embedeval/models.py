@@ -252,6 +252,10 @@ class LLMResponse(BaseModel):
     token_usage: TokenUsage
     cost_usd: float = Field(ge=0.0)
     duration_seconds: float = Field(ge=0.0)
+    raw_text: str = Field(
+        default="",
+        description="The model's whole reply before code extraction",
+    )
 
 
 class CheckDetail(BaseModel):
@@ -305,6 +309,13 @@ class EvalResult(BaseModel):
     task_format: TaskFormat | None = Field(
         default=None,
         description="The case's task format (None for results before stage 8)",
+    )
+    raw_response: str | None = Field(
+        default=None,
+        description=(
+            "The model's whole reply before code extraction (None for results "
+            "recorded before it was kept, and for re-scored or mock runs)"
+        ),
     )
 
 

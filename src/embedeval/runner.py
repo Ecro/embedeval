@@ -382,6 +382,7 @@ def _run_single_case(
     result.sdk = meta.sdk
     result.tier = meta.tier
     result.reasoning_types = meta.reasoning_types
+    result.raw_response = llm_response.raw_text or None
 
     # Compiler feedback loop: retry with error context on early failures
     if (
@@ -426,6 +427,7 @@ def _run_single_case(
             result.sdk = meta.sdk
             result.tier = meta.tier
             result.reasoning_types = meta.reasoning_types
+            result.raw_response = fb_response.raw_text or None
             logger.info(
                 "Feedback round %d/%d for case %s: %s",
                 feedback_round + 1,

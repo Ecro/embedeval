@@ -1,7 +1,7 @@
 Write a Zephyr application that sets up mutual TLS credentials for a TCP client using the TLS credentials subsystem.
 
 Requirements:
-1. Include zephyr/net/tls_credentials.h and zephyr/kernel.h
+1. Include zephyr/kernel.h and zephyr/net/tls_credentials.h
 2. Define a single sec_tag value of 42 as a sec_tag_t constant
 3. Define dummy PEM buffers for: CA certificate, client certificate, client private key
    (use static const char arrays; actual PEM content can be placeholder strings)

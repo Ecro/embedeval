@@ -21,10 +21,10 @@ Requirements:
 2. inherit autotools.
 3. PACKAGECONFIG default: ``ssl`` enabled, ``examples`` disabled.
 4. PACKAGECONFIG entry for ``ssl`` — 5-field tuple: ``<enable>``,
-   ``<disable>``, ``<DEPENDS>``, ``<RDEPENDS>``, ``<RCONFLICTS>``
-   (leave RCONFLICTS empty).
+   ``<disable>``, ``<DEPENDS>``, ``<RDEPENDS>``, ``<RRECOMMENDS>``
+   (leave RRECOMMENDS empty).
 5. PACKAGECONFIG entry for ``examples`` — 5-field tuple with the
-   autoconf toggle; all dep/rdep/rconflicts fields empty.
+   autoconf toggle; all dep/rdep/rrecommends fields empty.
 6. EXTRA_OECONF must include ``${PACKAGECONFIG_CONFARGS}`` so the
    flags propagate to the configure step.
 
