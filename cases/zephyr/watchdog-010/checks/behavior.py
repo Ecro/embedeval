@@ -406,6 +406,7 @@ def boot_counter_checks(code: str) -> dict[str, tuple[bool, str]]:
     # counter incremented and saved before normal operation starts
     inc = re.compile(
         r"\b[A-Za-z_][\w.\->]*\s*\+\+|\+\+\s*[A-Za-z_]|\b[A-Za-z_][\w.\->]*\s*\+=\s*1\b"
+        r"|\(\s*\*\s*[A-Za-z_]\w*\s*\)\s*\+\+|\+\+\s*\(\s*\*\s*[A-Za-z_]"  # (*count)++
         r"|\b[A-Za-z_][\w.\->]*\s*\+\s*1[uUlL]*\b"
     )
     saved = False
@@ -959,6 +960,36 @@ def wdt_timing_relation(generated_code: str, api: str = "wdt_feed", chan_arg: in
     return True, f"feed period floors {sorted(lb for lb, _ in sites)} ms < timeouts {sorted(known)} ms"
 
 
+_ERROR_COND = re.compile(
+    r"<\s*0\b|!=\s*0\b|^\s*!\s*device_is_ready\s*\(|^\s*!?\s*(?:ret|err|rc|rv|res|status|error)\s*$"
+)
+
+
+def _blank_error_branches(code: str) -> str:
+    """Blank the body of every ``if`` whose condition tests for a failure.
+
+    ``if (ret < 0)``, ``if (rc != 0)``, ``if (err)``, ``if (!device_is_ready(...))``
+    count; success tests (``if (ret == 0)``) and threshold tests do not.
+    """
+    c = _b10_blank(code)
+    spans = []
+    for m in re.finditer(r"\bif\s*\(", c):
+        cp = _b10_close(c, m.end() - 1, "(", ")")
+        if not _ERROR_COND.search(c[m.end() : cp]):
+            continue
+        k = cp + 1
+        while k < len(c) and c[k].isspace():
+            k += 1
+        if k < len(c) and c[k] == "{":
+            spans.append((k + 1, _b10_close(c, k)))
+    out = list(c)
+    for start, end in spans:
+        for i in range(start, end):
+            if out[i] != "\n":
+                out[i] = " "
+    return "".join(out)
+
+
 def run_checks(generated_code: str) -> list[CheckDetail]:
     """Validate watchdog + NVS behavioral properties and domain invariants."""
     details: list[CheckDetail] = []
@@ -967,8 +998,11 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     # Whole-file offsets inverted when a watchdog helper was defined above
     # main even though main reads NVS first; following calls into helpers
     # compares what actually runs first.
+    # Failure branches (``if (ret < 0) { recovery_mode(); }`` after an NVS
+    # mount error) are left out: entering recovery when storage cannot be
+    # read at all is not arming the watchdog ahead of the counter read.
     read_before_wdt = ordered_in_call_flow(
-        generated_code,
+        _blank_error_branches(generated_code),
         ["nvs_read", "settings_runtime_get", "settings_load"],
         ["wdt_setup", "wdt_install_timeout"],
     )

@@ -7,5 +7,6 @@ Requirements:
 4. Enable CONFIG_FLASH=y (required for swap operations)
 5. Do NOT enable CONFIG_BOOT_UPGRADE_ONLY=y (conflicts with swap/revert mode)
 6. Do NOT enable CONFIG_SINGLE_APPLICATION_SLOT (requires dual-slot layout for swap)
+7. Every symbol you set must actually take effect
 
 Output ONLY the Kconfig fragment as plain text .conf file content.

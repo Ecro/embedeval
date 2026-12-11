@@ -318,7 +318,12 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     )
 
     # Check 7: Port number in network byte order (htons)
-    has_htons = bool(re.search(r'htons\s*\(', generated_code))
+    # Zephyr's own byte-order helpers (sys_cpu_to_be16, net_htons, zsock_htons)
+    # are the same conversion as htons(); a call in code (not a comment) counts.
+    has_htons = bool(re.search(
+        r'\b(?:htons|net_htons|zsock_htons|sys_cpu_to_be16)\s*\(',
+        blank_comments(generated_code),
+    ))
     details.append(
         CheckDetail(
             check_name="port_byte_order",

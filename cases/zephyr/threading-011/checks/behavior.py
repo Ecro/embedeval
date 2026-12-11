@@ -154,6 +154,46 @@ def _schedule_not_rebased(code: str) -> list[str]:
     return sorted(set(bad))
 
 
+def _timer_overrun_detected(code: str) -> bool:
+    """Overrun detection without a time sample.
+
+    Accepted: an overrun/miss counter bumped with an atomic op
+    (``atomic_inc(&overrun_count)``), or a k_timer expiration count tested
+    for more expirations than one period (``missed = k_timer_status_get(&t);
+    if (missed > 0)``, ``if (expirations > 1)``) — a periodic k_timer counts
+    the periods that passed while the loop was still busy. A test for zero
+    expirations (timer stopped) is not overrun detection.
+    """
+    clean = strip_string_literals(strip_comments(code))
+    if re.search(
+        r"\batomic_(?:inc|add)\s*\(\s*&\s*\w*(?:deadline_miss|overrun|miss_count|over_time)\w*",
+        clean,
+        re.IGNORECASE,
+    ):
+        return True
+    # k_timer_status_get() after the work: any expiration is a late period.
+    # k_timer_status_sync() returns >= 1 on every normal wake-up: only a
+    # count above one is late.
+    late = {
+        "get": r"(?:>\s*0|>=\s*1|!=\s*0)[uUlL]*\b",
+        "sync": r"(?:>\s*1|>=\s*2)[uUlL]*\b",
+    }
+    for kind, test in late.items():
+        status = rf"k_timer_status_{kind}\s*\([^()]*\)"
+        names = re.findall(
+            rf"\b(\w+)\s*=\s*(?:\(\s*\w+\s*\)\s*)?{status}", clean
+        )
+        operands = "|".join([status] + [rf"\b{re.escape(n)}\b" for n in set(names)])
+        for m in re.finditer(r"\bif\s*\(", clean):
+            depth, i = 1, m.end()
+            while i < len(clean) and depth:
+                depth += {"(": 1, ")": -1}.get(clean[i], 0)
+                i += 1
+            if re.search(rf"(?:{operands})\s*{test}", clean[m.end() : i - 1]):
+                return True
+    return False
+
+
 _PRIO_ARG = {"K_THREAD_DEFINE": 6, "k_thread_create": 7}
 
 
@@ -250,7 +290,11 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         generated_code, re.DOTALL,
     ))
     timing_branches = _timing_branches(generated_code)
-    has_deadline_check = has_deadline_check or bool(timing_branches)
+    has_deadline_check = (
+        has_deadline_check
+        or bool(timing_branches)
+        or _timer_overrun_detected(generated_code)
+    )
     details.append(
         CheckDetail(
             check_name="deadline_miss_detected",

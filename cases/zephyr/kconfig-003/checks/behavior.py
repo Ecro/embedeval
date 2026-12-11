@@ -32,12 +32,19 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     details: list[CheckDetail] = []
     config = _parse_config(generated_code)
 
-    usb_stack_enabled = config.get("CONFIG_USB_DEVICE_STACK") == "y"
-    # USB_CDC_ACM is `default y` under USB_DEVICE_STACK in Zephyr 4.1, and the
-    # prompt only names the feature: left unset, it is still enabled.
-    cdc_acm_enabled = config.get("CONFIG_USB_CDC_ACM") == "y" or (
-        "CONFIG_USB_CDC_ACM" not in config and usb_stack_enabled
+    # Zephyr 4.1 has two USB device stacks, each with its own CDC ACM class:
+    # legacy USB_DEVICE_STACK + USB_CDC_ACM, and USB_DEVICE_STACK_NEXT +
+    # USBD_CDC_ACM_CLASS. The prompt names neither. Each class is `default y`
+    # under its stack, so a class left unset is still enabled.
+    legacy_stack = config.get("CONFIG_USB_DEVICE_STACK") == "y"
+    next_stack = config.get("CONFIG_USB_DEVICE_STACK_NEXT") == "y"
+    legacy_cdc = config.get("CONFIG_USB_CDC_ACM") == "y" or (
+        "CONFIG_USB_CDC_ACM" not in config and legacy_stack
     )
+    next_cdc = config.get("CONFIG_USBD_CDC_ACM_CLASS") == "y" or (
+        "CONFIG_USBD_CDC_ACM_CLASS" not in config and next_stack
+    )
+    cdc_acm_enabled = legacy_cdc or next_cdc
     uart_ctrl_enabled = config.get("CONFIG_UART_LINE_CTRL") == "y"
 
     # Check 1: No hallucinated CONFIG options
@@ -70,17 +77,38 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
-    # Check 3: Metamorphic: USB_CDC_ACM requires USB_DEVICE_STACK=y
-    cdc_requires_usb_stack = not (cdc_acm_enabled and not usb_stack_enabled)
+    # Check 3: Metamorphic: each CDC ACM class requires its own stack
+    cdc_requires_usb_stack = not (legacy_cdc and not legacy_stack) and not (
+        next_cdc and not next_stack
+    )
     details.append(
         CheckDetail(
             check_name="cdc_acm_requires_usb_device_stack",
             passed=cdc_requires_usb_stack,
-            expected="USB_CDC_ACM requires USB_DEVICE_STACK=y",
+            expected=(
+                "USB_CDC_ACM requires USB_DEVICE_STACK=y; "
+                "USBD_CDC_ACM_CLASS requires USB_DEVICE_STACK_NEXT=y"
+            ),
             actual=(
                 f"USB_DEVICE_STACK={config.get('CONFIG_USB_DEVICE_STACK', 'n')}, "
-                f"USB_CDC_ACM={config.get('CONFIG_USB_CDC_ACM', 'n')}"
+                "USB_DEVICE_STACK_NEXT="
+                f"{config.get('CONFIG_USB_DEVICE_STACK_NEXT', 'n')}, "
+                f"USB_CDC_ACM={config.get('CONFIG_USB_CDC_ACM', 'n')}, "
+                f"USBD_CDC_ACM_CLASS={config.get('CONFIG_USBD_CDC_ACM_CLASS', 'n')}"
             ),
+            check_type="constraint",
+        )
+    )
+
+    # Check 3b: the two stacks are mutually exclusive — both bind the same
+    # USB controller (on nRF52840 USB_NRFX and UDC_NRF would both claim USBD).
+    single_stack = not (legacy_stack and next_stack)
+    details.append(
+        CheckDetail(
+            check_name="single_usb_device_stack",
+            passed=single_stack,
+            expected="only one of USB_DEVICE_STACK / USB_DEVICE_STACK_NEXT enabled",
+            actual="one stack" if single_stack else "both stacks enabled (conflict)",
             check_type="constraint",
         )
     )
@@ -100,19 +128,31 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
-    # Check 5: All required configs present AND enabled
-    required_configs = [
-        "CONFIG_USB_DEVICE_STACK",
-        "CONFIG_USB_CDC_ACM",
-        "CONFIG_UART_LINE_CTRL",
-    ]
-    all_present = all(config.get(k) == "y" for k in required_configs if k != "CONFIG_USB_CDC_ACM") and cdc_acm_enabled
+    # Check 5: All required configs present AND enabled: a stack, its CDC ACM
+    # class (explicit or default), and UART line control
+    all_present = (
+        ((legacy_stack and legacy_cdc) or (next_stack and next_cdc))
+        and uart_ctrl_enabled
+    )
     details.append(
         CheckDetail(
             check_name="all_required_configs_enabled",
             passed=all_present,
-            expected="USB_DEVICE_STACK, USB_CDC_ACM, UART_LINE_CTRL all =y",
-            actual=str({k: config.get(k, "missing") for k in required_configs}),
+            expected=(
+                "a USB device stack, its CDC ACM class and UART_LINE_CTRL all =y"
+            ),
+            actual=str(
+                {
+                    k: config.get(k, "missing")
+                    for k in (
+                        "CONFIG_USB_DEVICE_STACK",
+                        "CONFIG_USB_DEVICE_STACK_NEXT",
+                        "CONFIG_USB_CDC_ACM",
+                        "CONFIG_USBD_CDC_ACM_CLASS",
+                        "CONFIG_UART_LINE_CTRL",
+                    )
+                }
+            ),
             check_type="exact_match",
         )
     )

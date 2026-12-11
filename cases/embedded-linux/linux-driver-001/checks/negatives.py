@@ -124,4 +124,22 @@ NEGATIVES = [
         "mutation": lambda code: code.replace("\tclass_destroy(dev_class);\n", "", 1),
         "must_fail": ["exit_releases_all_resources"],
     },
+    {
+        "name": "simple_helpers_only_in_comment",
+        "description": (
+            "memcpy on __user pointers; simple_read_from_buffer/simple_write_to_buffer "
+            "named only in a comment — the helper exemption must not accept comments"
+        ),
+        "mutation": lambda code: (
+            "/* uses simple_read_from_buffer() and simple_write_to_buffer() */\n"
+            + code.replace("copy_to_user(buf,", "memcpy(buf,").replace(
+                "copy_from_user(device_buf,", "memcpy(device_buf,"
+            )
+        ),
+        "must_fail": [
+            "copy_to_user_used",
+            "copy_from_user_used",
+            "copy_to_user_not_raw_deref",
+        ],
+    },
 ]

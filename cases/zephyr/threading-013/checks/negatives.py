@@ -8,6 +8,51 @@ _DATA = (
 )
 
 
+_WAIT = "        while (shared_region.flag != 0) {\n            k_yield();\n        }\n"
+_READS = (
+    "        uint32_t value = shared_region.sensor_value;\n"
+    "        uint32_t seq   = shared_region.sequence;\n"
+)
+
+
+def _seqlock(code: str, writer_brackets: bool, reader_rechecks: bool) -> str:
+    """Producer stops waiting for the slot and relies on a sequence counter.
+
+    With both flags set this is a valid seqlock (odd/even counter around the
+    payload writes, reader retries when the counter moved); each flag cleared
+    is one way to get it wrong.
+    """
+    code = code.replace(
+        "    volatile int flag;",
+        "    volatile uint32_t seq;\n    volatile int flag;",
+        1,
+    )
+    code = code.replace(_WAIT, "", 1)
+    bump = "        shared_region.seq = shared_region.seq + 1u;\n"
+    code = code.replace(
+        "        shared_region.sensor_value = 100u + i * 10u;\n",
+        (bump if writer_brackets else "")
+        + "        shared_region.sensor_value = 100u + i * 10u;\n",
+        1,
+    )
+    code = code.replace(
+        "        shared_region.sequence = i;\n",
+        "        shared_region.sequence = i;\n" + bump,
+        1,
+    )
+    if reader_rechecks:
+        reads = (
+            "        uint32_t s1 = shared_region.seq;\n"
+            + _READS
+            + "        uint32_t s2 = shared_region.seq;\n"
+            "        if (s1 != s2 || (s1 & 1u) != 0u) {\n"
+            "            continue;\n        }\n"
+        )
+    else:
+        reads = "        uint32_t s1 = shared_region.seq;\n" + _READS
+    return code.replace(_READS, reads, 1)
+
+
 NEGATIVES = [
     {
         # Publishes before the payload is written: the consumer can read
@@ -157,4 +202,38 @@ NEGATIVES += [
         ),
         "must_fail": ["consumer_reads_only_when_flagged"],
     },
+    {
+        "name": "seqlock_counter_bumped_once",
+        "description": "the producer skips the slot wait and bumps a sequence counter "
+        "only after the payload: nothing marks a write in progress",
+        "mutation": lambda code: _seqlock(code, False, True),
+        "must_fail": ["producer_waits_for_free_slot"],
+    },
+    {
+        "name": "seqlock_reader_never_rechecks",
+        "description": "the producer skips the slot wait behind an odd/even counter, "
+        "but the consumer never re-reads it after copying, so a torn copy is kept",
+        "mutation": lambda code: _seqlock(code, True, False),
+        "must_fail": ["producer_waits_for_free_slot"],
+    },
+    {
+        "name": "flag_not_volatile_but_aligned",
+        "description": "the flag carries an alignment attribute but lost volatile",
+        "mutation": lambda code: code.replace(
+            "    volatile int flag;", "    int flag __aligned(4);", 1
+        ),
+        "must_fail": ["volatile_on_shared_flags"],
+    },
+    {
+        "name": "producer_copies_flag_but_never_tests_it",
+        "description": "the producer loads the flag into a local and ignores it",
+        "mutation": lambda code: code.replace(
+            _WAIT,
+            "        int st = shared_region.flag;\n\n"
+            "        if (i == 0u) {\n            (void)st;\n        }\n",
+            1,
+        ),
+        "must_fail": ["producer_waits_for_free_slot"],
+    },
 ]
+

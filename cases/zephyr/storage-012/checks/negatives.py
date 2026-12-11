@@ -46,3 +46,20 @@ NEGATIVES = [
         "must_fail": ["write_error_does_not_stop_logger"],
     },
 ]
+
+NEGATIVES += [
+    {
+        "name": "signed_sample_counter",
+        "description": (
+            "the persisted sample counter is a signed int (UB on wrap); only a "
+            "for-loop index is uint32_t"
+        ),
+        "mutation": lambda code: code.replace("uint32_t", "int").replace(
+            "    while (true) {\n",
+            "    for (uint32_t warm = 0U; warm < 3U; warm++) {\n"
+            "        k_busy_wait(1);\n    }\n\n    while (true) {\n",
+            1,
+        ),
+        "must_fail": ["unsigned_counter_type"],
+    },
+]

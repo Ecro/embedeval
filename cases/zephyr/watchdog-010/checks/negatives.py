@@ -29,6 +29,35 @@ NEGATIVES = [
         "must_fail": ["nvs_read_before_watchdog_setup"],
     },
     {
+        "name": "watchdog_armed_in_success_branch_before_read",
+        "description": (
+            "Watchdog armed before the counter read inside a success test "
+            "(if (device_is_ready(...))) — not a failure path, so it counts"
+        ),
+        "mutation": lambda code: code.replace(
+            _READ,
+            "\tif (device_is_ready(wdt_dev)) {\n"
+            "\t\t(void)setup_watchdog(wdt_dev);\n\t}\n\n"
+            + _READ,
+            1,
+        ),
+        "must_fail": ["nvs_read_before_watchdog_setup"],
+    },
+    {
+        "name": "pointer_increment_after_save",
+        "description": (
+            "(*cnt)++ through a pointer, but only after the counter was "
+            "written — the saved value is the old one"
+        ),
+        "mutation": lambda code: code.replace(
+            "\treboot_count++;\n\tret = write_reboot_count(reboot_count);\n",
+            "\tret = write_reboot_count(reboot_count);\n"
+            "\t{\n\t\tuint32_t *cnt = &reboot_count;\n\n\t\t(*cnt)++;\n\t}\n",
+            1,
+        ),
+        "must_fail": ["counter_incremented_and_saved_before_normal"],
+    },
+    {
         "name": "recovery_branch_falls_through",
         "description": "Over-threshold branch arms the watchdog but never enters recovery mode",
         "mutation": lambda code: code.replace("\t\trun_recovery_mode(wdt_dev);\n", "", 1),

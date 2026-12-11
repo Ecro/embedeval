@@ -89,6 +89,17 @@ NEGATIVES = [
         "factor_id": "F3.2",
     },
     {
+        "name": "legacy_license_name_with_spdx_comment",
+        "description": (
+            "LICENSE set to pre-SPDX 'GPLv2' with a trailing comment naming the "
+            "SPDX id — comments are ignored, the LICENSE value is not."
+        ),
+        "mutation": lambda code: code.replace(
+            'LICENSE = "GPL-2.0-only"', 'LICENSE = "GPLv2"  # i.e. GPL-2.0-only'
+        ),
+        "must_fail": ["spdx_license_format"],
+    },
+    {
         "name": "inject_deprecated_underscore_override",
         "description": "Inject FILES_${PN} underscore-override — pre-Yocto-4.0 syntax.",
         "mutation": lambda code: code.replace(

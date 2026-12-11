@@ -117,14 +117,16 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
-    # Check 7: Advertising data uses ARRAY_SIZE for count (safe API usage)
-    has_array_size = scoped_contains(generated_code, 'ARRAY_SIZE', scope='code_only')
+    # Check 7: the AD count passed to bt_le_adv_start() matches the array. The
+    # prompt does not ask for ARRAY_SIZE, so sizeof(ad)/sizeof(ad[0]) or a
+    # literal equal to the entry count are as good; a wrong count is not.
+    has_array_size = _adv_count_matches(generated_code)
     details.append(
         CheckDetail(
             check_name="array_size_used",
             passed=has_array_size,
-            expected="ARRAY_SIZE macro used for ad array count",
-            actual="present" if has_array_size else "missing — hardcoded count is fragile",
+            expected="bt_le_adv_start() AD count derived from (or equal to) the ad[] length",
+            actual="present" if has_array_size else "count does not match the ad[] array",
             check_type="exact_match",
         )
     )
@@ -228,3 +230,68 @@ def _results_checked(code: str, apis: list[str]) -> bool:
     """At least one of ``apis`` is called, and every call of each is tested."""
     called = [a for a in apis if re.search(rf"\b{a}\s*\(", _blank_noise(code))]
     return bool(called) and all(_result_checked(code, a) for a in called)
+
+
+def _split_top(text: str) -> list[str]:
+    """Split ``text`` on commas that are not nested in (), [] or {}."""
+    parts, depth, cur = [], 0, ""
+    for ch in text:
+        if ch in "([{":
+            depth += 1
+        elif ch in ")]}":
+            depth -= 1
+        if ch == "," and depth == 0:
+            parts.append(cur)
+            cur = ""
+        else:
+            cur += ch
+    parts.append(cur)
+    return [p.strip() for p in parts]
+
+
+def _adv_count_matches(code: str) -> bool:
+    """Every bt_le_adv_start()'s AD count is ARRAY_SIZE(arr), the
+    sizeof(arr)/sizeof(arr[0]) idiom, or a constant equal to arr's entry count."""
+    src = _blank_noise(code)
+    calls = list(re.finditer(r"\bbt_le_adv_start\s*\(", src))
+    if not calls:
+        return False
+    for call in calls:
+        depth, end = 1, call.end()
+        while end < len(src) and depth:
+            depth += {"(": 1, ")": -1}.get(src[end], 0)
+            end += 1
+        args = _split_top(src[call.end() : end - 1])
+        if len(args) < 3:
+            return False
+        arr, count = args[1].lstrip("&").strip(), re.sub(r"\s+", "", args[2])
+        a = re.escape(arr)
+        if re.fullmatch(
+            rf"ARRAY_SIZE\({a}\)|\(?sizeof\(?{a}\)?/sizeof\(?(?:{a}\[0\]|\*{a})\)?\)?",
+            count,
+        ):
+            continue
+        init = re.search(rf"\b{a}\s*\[[^\]]*\]\s*=\s*\{{", src)
+        if not init:
+            return False
+        close = _brace_end(src, init.end() - 1)
+        entries = [e for e in _split_top(src[init.end() : close]) if e]
+        value = count if count.isdigit() else None
+        if value is None:
+            m = re.search(rf"#define\s+{re.escape(count)}\s+\(?(\d+)", src)
+            value = m.group(1) if m else None
+        if value is None or int(value) != len(entries):
+            return False
+    return True
+
+
+def _brace_end(src: str, open_idx: int) -> int:
+    depth = 0
+    for i in range(open_idx, len(src)):
+        if src[i] == "{":
+            depth += 1
+        elif src[i] == "}":
+            depth -= 1
+            if depth == 0:
+                return i
+    return len(src)

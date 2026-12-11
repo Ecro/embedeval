@@ -4,7 +4,7 @@ import re
 
 from embedeval.models import CheckDetail
 from embedeval.check_utils import check_no_cross_platform_apis, strip_comments
-from embedeval.check_utils import resolve_define, scoped_contains
+from embedeval.check_utils import scoped_contains
 
 
 def _macro_args(code: str, macro: str) -> list[list[str]]:
@@ -27,13 +27,28 @@ def _macro_args(code: str, macro: str) -> list[list[str]]:
     return calls
 
 
-def _int_value(code: str, token: str) -> int | None:
-    """An integer literal (with optional U suffix) or a #define'd one."""
-    token = token.strip().rstrip("uU")
-    if re.fullmatch(r"-?\d+", token):
-        return int(token)
-    if re.fullmatch(r"\w+", token):
-        return resolve_define(code, token)
+def _int_value(code: str, token: str, depth: int = 0) -> int | None:
+    """Integer value of a literal, a #define (any constant expression), or
+    a Zephyr priority macro: K_PRIO_PREEMPT(n) is n, K_PRIO_COOP(n) is
+    n - 16 (the default CONFIG_NUM_COOP_PRIORITIES)."""
+    token = token.strip()
+    if depth > 5 or not token:
+        return None
+    while token.startswith("(") and token.endswith(")"):
+        token = token[1:-1].strip()
+    prio = re.fullmatch(r"K_PRIO_(PREEMPT|COOP)\s*\((.*)\)", token, re.DOTALL)
+    if prio:
+        inner = _int_value(code, prio.group(2), depth + 1)
+        if inner is None:
+            return None
+        return inner if prio.group(1) == "PREEMPT" else inner - 16
+    if re.fullmatch(r"-?\d+[uU]?", token):
+        return int(token.rstrip("uU"))
+    if re.fullmatch(r"[A-Za-z_]\w*", token):
+        body = re.search(
+            rf"^\s*#\s*define\s+{token}\s+([^\n]+)", code, re.MULTILINE
+        )
+        return _int_value(code, body.group(1), depth + 1) if body else None
     return None
 
 

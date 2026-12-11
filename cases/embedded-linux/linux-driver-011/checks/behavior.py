@@ -66,15 +66,36 @@ def _find_isr_body(code: str) -> str:
     return body or ""
 
 
+def _with_local_helpers(code: str, name: str, body: str, depth: int = 2) -> str:
+    """``body`` plus the bodies of file-local functions it calls (``depth`` levels).
+
+    The worker may do its frame read and logging in a helper it calls
+    (``frame_work_fn() -> frame_read()``); that is still the worker's context.
+    """
+    defined = dict(function_bodies(code))
+    seen = {name}
+    out, frontier = [body], [body]
+    for _ in range(depth):
+        nxt = []
+        for b in frontier:
+            for callee in dict.fromkeys(re.findall(r"\b(\w+)\s*\(", b)):
+                if callee in defined and callee not in seen:
+                    seen.add(callee)
+                    nxt.append(defined[callee])
+        out += nxt
+        frontier = nxt
+    return "\n".join(out)
+
+
 def _find_worker_body(code: str) -> str:
     """Extract the body of the work_func_t target — the function passed
-    to INIT_WORK or set as .func."""
+    to INIT_WORK or set as .func — with the local helpers it calls."""
     stripped = strip_comments(code)
     m = re.search(r"INIT_WORK\s*\(\s*[^,]+,\s*(\w+)\s*\)", stripped)
     if m:
         body = extract_function_body(stripped, m.group(1))
         if body:
-            return body
+            return _with_local_helpers(stripped, m.group(1), body)
     # Fallback: any ``static void name(struct work_struct *work)``.
     m = re.search(
         r"static\s+void\s+(\w+)\s*\(\s*struct\s+work_struct\s*\*\s*\w+\s*\)\s*\{",
@@ -83,7 +104,7 @@ def _find_worker_body(code: str) -> str:
     if m:
         body = extract_function_body(stripped, m.group(1))
         if body:
-            return body
+            return _with_local_helpers(stripped, m.group(1), body)
     return ""
 
 

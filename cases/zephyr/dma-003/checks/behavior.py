@@ -6,6 +6,7 @@ from embedeval.models import CheckDetail
 from embedeval.check_utils import check_no_cross_platform_apis
 from embedeval.check_utils import scoped_contains
 from embedeval.check_utils import function_bodies, strip_string_literals
+from embedeval.check_utils import strip_comments
 from embedeval.check_utils import blank_comments, ordered_in_call_flow
 
 _CALL = re.compile(r"\b(\w+)\s*\(")
@@ -502,17 +503,23 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
-    # Check 2: cyclic flag set to 1
-    has_cyclic_one = (
-        scoped_contains(generated_code, 'cyclic = 1', scope='code_only')
-        or scoped_contains(generated_code, 'cyclic=1', scope='code_only')
-        or scoped_contains(generated_code, '.cyclic = 1', scope='code_only')
+    # Check 2: circular mode enabled -- dma_config.cyclic = 1, or both
+    # source_reload_en and dest_reload_en = 1 in the block config (the form the
+    # STM32/LPC/Smartbond drivers map to circular mode). Any spacing.
+    def _set_true(field: str) -> bool:
+        return bool(re.search(
+            rf"\b{field}\s*=\s*(?:1[uU]?|true)\b",
+            strip_string_literals(strip_comments(generated_code)),
+        ))
+
+    has_cyclic_one = _set_true("cyclic") or (
+        _set_true("source_reload_en") and _set_true("dest_reload_en")
     )
     details.append(
         CheckDetail(
             check_name="cyclic_enabled",
             passed=has_cyclic_one,
-            expected="cyclic = 1 set in dma_block_config",
+            expected="cyclic = 1, or source_reload_en = dest_reload_en = 1",
             actual="present" if has_cyclic_one else "missing or zero",
             check_type="constraint",
         )

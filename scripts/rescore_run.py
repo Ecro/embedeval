@@ -130,6 +130,7 @@ def rescore_records(
         result.sdk = meta.sdk
         result.tier = meta.tier
         result.reasoning_types = meta.reasoning_types
+        result.raw_response = record.get("raw_response")
 
         results.append(result)
         case_dir_map[case_id] = case_dir

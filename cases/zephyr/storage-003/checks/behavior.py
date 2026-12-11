@@ -251,6 +251,29 @@ def _exempt_open_check(body: str, o: int, r: int) -> bool:
     return bool(re.search(rf"\b{re.escape(var)}\b", body[op:cc])) and not reassigned
 
 
+def _flag_guard_anchor(body: str, c: int, o_sites: list[int]) -> int:
+    """Start of ``if (flag) { ... close ... }`` around the close at ``c`` when
+    ``flag`` is set true right after an open succeeded (``file_open = true;``);
+    else ``c`` itself."""
+    hdr = _open_check_header(body, c)
+    if hdr is None:
+        return c
+    op, cc = hdr
+    flag = re.fullmatch(
+        r"\s*([A-Za-z_]\w*)\s*(?:!=\s*(?:0|false)\s*)?", body[op + 1 : cc]
+    )
+    if_kw = re.search(r"\bif\s*$", body[:op])
+    if not flag or not if_kw:
+        return c
+    name = re.escape(flag.group(1))
+    for o in o_sites:
+        if o < if_kw.start() and re.search(
+            rf"\b{name}\s*=\s*(?:true|1)\s*;", body[o : if_kw.start()]
+        ):
+            return if_kw.start()
+    return c
+
+
 def resource_flow_problems(
     code: str, opens: list[str], closes: list[str], uses: list[str]
 ) -> list[str]:
@@ -268,7 +291,9 @@ def resource_flow_problems(
         o_sites = _sites(body, opens)
         if not o_sites:
             continue
-        c_sites = _sites(body, closes)
+        # A close under `if (file_open)` whose flag is set true after an open
+        # runs whenever the file is open: anchor it at the if statement.
+        c_sites = [_flag_guard_anchor(body, c, o_sites) for c in _sites(body, closes)]
 
         def is_open(p: int) -> int | None:
             live = None

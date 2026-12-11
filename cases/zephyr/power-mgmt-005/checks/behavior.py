@@ -8,6 +8,7 @@ from embedeval.models import CheckDetail
 from embedeval.check_utils import blank_comments
 from embedeval.check_utils import check_no_cross_platform_apis
 from embedeval.check_utils import extract_function_body, function_bodies
+from embedeval.check_utils import _call_sites, _enclosing_function
 
 
 _CAST = re.compile(
@@ -550,12 +551,37 @@ def _rollback_problems(body, code, bodies) -> list[str] | None:
             if c0 <= pos < t0 or (t0 > pos and (not loops or t1 <= loops[0][2])):
                 branch = (t0, t1)
                 break
+        # A branch that only breaks out of the suspend loop defers the
+        # rollback to an error check after the loop (``if (ret < 0) { for
+        # (j = done; j > 0; j--) resume(order[j - 1]); }``); judge that one,
+        # with a success counter (``done++``) worth the suspends completed.
+        counter = None
+        if loops and branch is not None:
+            btext = body[branch[0] : branch[1]]
+            if (
+                re.search(r"\bbreak\s*;", _top_level_text(btext))
+                and not _action_sites(btext, "PM_DEVICE_ACTION_RESUME")
+                and not re.search(r"\bgoto\b", btext)
+            ):
+                after = [
+                    (t0, t1) for cond, c0, t0, t1, _e0, _e1 in ifs
+                    if _is_err_cond(cond) and c0 >= loops[0][2]
+                ]
+                branch = after[0] if after else None
+                inc = re.search(
+                    r"(?:\+\+\s*(\w+)|\b(\w+)\s*\+\+|\b(\w+)\s*\+=\s*1\b)",
+                    body[pos : loops[0][2]],
+                )
+                if inc:
+                    counter = next(g for g in inc.groups() if g)
         if loops:
             lv = _loop_values(loops[0][0], code, {})
             if lv is None:
                 return None
             var, values = lv
             envs = [{var: str(v)} for v in values]
+            if counter and counter != var:
+                envs = [{**e, counter: str(k)} for k, e in enumerate(envs)]
         else:
             envs = [{}]
         for env in envs:
@@ -740,12 +766,32 @@ def _reaches_resume(text: str, reachers: set[str]) -> bool:
     )
 
 
+def _suspend_helpers(bodies: dict[str, str]) -> set[str]:
+    """Functions that run a SUSPEND action themselves (``suspend_one(dev,
+    &flag)``), so suspend_all may suspend each device through one of them."""
+    return {
+        n for n, b in bodies.items()
+        if n not in ("suspend_all", "main")
+        and _action_sites(b, "PM_DEVICE_ACTION_SUSPEND")
+    }
+
+
+def _suspend_sites(body: str, name: str, helpers: set[str]) -> list[int]:
+    """SUSPEND call sites in ``body``: direct, or calls to a suspend helper."""
+    sites = [p for p, _f in _action_sites(body, "PM_DEVICE_ACTION_SUSPEND")]
+    for helper in helpers - {name}:
+        sites += _call_sites(body, helper)
+    return sorted(sites)
+
+
 def _has_rollback(bodies: dict[str, str]) -> bool:
     """Some failed suspend's error branch resumes a device: directly, via a
-    helper, or via ``goto`` to a cleanup label whose tail does."""
+    helper, or via ``goto`` to a cleanup label whose tail does. The suspend
+    may itself go through a helper (``ret = suspend_one(dev_b, &b_off)``)."""
     reach = _resume_reachers(bodies)
+    helpers = _suspend_helpers(bodies)
     for _name, body in bodies.items():
-        sus = [p for p, _f in _action_sites(body, "PM_DEVICE_ACTION_SUSPEND")]
+        sus = _suspend_sites(body, _name, helpers)
         if not sus:
             continue
         for cond, c0, t0, t1, _e0, _e1 in _ifs(body):
@@ -826,6 +872,22 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         for m in re.finditer(r"\bpm_device_action_run\s*\(", blanked)
         if "PM_DEVICE_ACTION_SUSPEND" in blanked[m.end() : blanked.find(";", m.end())]
     ]
+    # Suspending each device through one helper (suspend_one(dev, &flag),
+    # which holds the only pm_device_action_run) counts the helper's calls.
+    bodies = dict(function_bodies(blanked))
+    s_helpers = _suspend_helpers(bodies)
+    helper_sites = [
+        p for h in s_helpers for p in _call_sites(blanked, h)
+        if _enclosing_function(blanked, p) not in s_helpers
+    ]
+    if helper_sites:
+        suspend_sites = sorted(
+            [
+                p for p in suspend_sites
+                if _enclosing_function(blanked, p) not in s_helpers
+            ]
+            + helper_sites
+        )
     suspend_call_count = len(suspend_sites)
     loop_trips = [_suspend_loop_trips(blanked, s) for s in suspend_sites]
     loop_ok = any(t is not None and t >= 3 for t in loop_trips)
@@ -845,7 +907,6 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     # RESUME tokens in code (callback case label, rollback, resume_all) or,
     # when resuming goes through one helper (wake(dev, &flag)), three
     # helper calls in resume_all.
-    bodies = dict(function_bodies(blanked))
     r_body = extract_function_body(blanked, "resume_all")
     resume_call_count = len(re.findall(r"\bPM_DEVICE_ACTION_RESUME\b", blanked))
     helper_resumes = (
@@ -966,7 +1027,14 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         outside = blanked[:start] + blanked[start + len(r_body):]
         for ids in _state_guard_names(r_body):
             ids = _expand_state_helpers(ids, bodies)
-            if not any(_sets_suspended(outside, name) for name in ids):
+            # A flag handed by address to a helper that sets it
+            # (suspend_one(dev_b, &dev_b_suspended) -> *flag = true).
+            by_ref = [
+                name for name in ids
+                if re.search(rf"&\s*{re.escape(name)}\b", outside)
+                and re.search(r"\*\s*\w+\s*=\s*(?:true|1)\s*;", outside)
+            ]
+            if not by_ref and not any(_sets_suspended(outside, name) for name in ids):
                 unset.append("/".join(ids))
     details.append(CheckDetail(
         check_name="suspended_state_recorded",

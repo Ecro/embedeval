@@ -51,7 +51,7 @@ def _write_case(cases_root: Path, case_id: str, *, require: str = "#include") ->
         encoding="utf-8",
     )
     (case_dir / "checks" / "static.py").write_text(
-        f'''
+        f"""
 from embedeval.models import CheckDetail
 
 
@@ -66,7 +66,7 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
             check_type="static",
         )
     ]
-''',
+""",
         encoding="utf-8",
     )
     return case_dir
@@ -189,6 +189,19 @@ class TestRescoreRecords:
         # the artifact must keep reporting.
         assert results[0].cost_usd == 0.12
         assert results[0].token_usage.total_tokens == 22500
+
+    def test_raw_response_carried_over(self, tmp_path: Path) -> None:
+        cases_root = tmp_path / "cases"
+        _write_case(cases_root, "case-a")
+        rec = _record("case-a", "#include <x.h>")
+        rec["raw_response"] = "```c\n#include <x.h>\n```"
+        older = _record("case-a", "#include <x.h>")  # archived before it was kept
+
+        results, _, _ = rescore.rescore_records(
+            [rec, older], cases_root, progress=False
+        )
+        assert results[0].raw_response == "```c\n#include <x.h>\n```"
+        assert results[1].raw_response is None
 
     def test_stub_without_code_raises(self, tmp_path: Path) -> None:
         cases_root = tmp_path / "cases"

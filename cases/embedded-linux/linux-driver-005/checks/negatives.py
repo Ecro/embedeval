@@ -169,4 +169,23 @@ NEGATIVES = [
         "mutation": lambda code: code.replace("\t.remove = mydev_remove,\n", "", 1),
         "must_fail": ["remove_callback_removes_group"],
     },
+    {
+        "name": "create_group_result_in_other_var_ignored",
+        "description": (
+            "probe stores the sysfs_create_group result in 'err' and never checks it; "
+            "store's own 'if (ret)' must not count as handling it"
+        ),
+        "mutation": lambda code: code.replace(
+            "\tint ret;\n\n\tret = sysfs_create_group("
+            "&pdev->dev.kobj, &mydev_attr_group);\n"
+            "\tif (ret)\n\t\treturn ret;\n",
+            "\tint err;\n\n\terr = sysfs_create_group("
+            "&pdev->dev.kobj, &mydev_attr_group);\n",
+            1,
+        ),
+        "must_fail": [
+            "sysfs_create_group_error_handled",
+            "probe_propagates_create_group_error",
+        ],
+    },
 ]

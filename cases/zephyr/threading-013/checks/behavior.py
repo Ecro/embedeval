@@ -148,8 +148,17 @@ def _handshake_fields(code: str) -> set[str]:
 
 
 def _flag_tests(body: str, handshake: set[str]) -> list[int]:
-    """Offsets of while/if conditions in ``body`` that read a handshake field."""
+    """Offsets of while/if conditions in ``body`` that read a handshake field.
+
+    A local copy counts too: ``st = __atomic_load_n(&shm.ctrl.state, ...);
+    if (st == SLOT_FREE)`` tests the flag through ``st``.
+    """
     found = []
+    names = set(handshake)
+    for m in re.finditer(r"\b(\w+)\s*=(?!=)\s*([^;]*);", body):
+        if any(re.search(rf"\b{re.escape(f)}\b", m.group(2)) for f in handshake):
+            names.add(m.group(1))
+    handshake = names
     for m in re.finditer(r"\b(?:while|if)\s*\(", body):
         depth, i = 1, m.end()
         while i < len(body) and depth:
@@ -161,14 +170,21 @@ def _flag_tests(body: str, handshake: set[str]) -> list[int]:
     return found
 
 
-def _shared_accesses(body: str, roots: set[str], handshake: set[str]) -> list[tuple[int, bool]]:
-    """(offset, is_store) of every access to a non-handshake field of the shared region."""
+def _shared_accesses(
+    body: str, roots: set[str], handshake: set[str], payload: set[str] | None = None
+) -> list[tuple[int, bool]]:
+    """(offset, is_store) of every access to a non-handshake field of the shared region.
+
+    With ``payload`` given, only accesses that reach one of those fields count.
+    """
     out = []
     for root in roots:
         pat = re.compile(rf"(?<![\w.>])\b{re.escape(root)}\s*((?:(?:\.|->)\s*\w+|\[[^\]]*\])+)")
         for m in pat.finditer(body):
             fields = re.findall(r"\w+", re.sub(r"\[[^\]]*\]", "", m.group(1)))
             if not fields or any(f in handshake for f in fields):
+                continue
+            if payload and not any(f in payload for f in fields):
                 continue
             after = body[m.end():]
             is_store = bool(re.match(r"\s*(?:[-+*/|&^]?=(?!=)|\+\+|--)", after)) or bool(
@@ -177,6 +193,82 @@ def _shared_accesses(body: str, roots: set[str], handshake: set[str]) -> list[tu
             )
             out.append((m.start(), is_store))
     return sorted(out)
+
+
+def _payload_fields(
+    stores: list[tuple[str, str, str, str, int]],
+    handshake: set[str],
+    bodies: dict[str, str],
+) -> set[str]:
+    """Fields published by the handshake: stored, in a function that stores a
+    handshake field, before its last such store (directly or in a helper it
+    calls there). A ``magic`` written after the flag in an init function, or a
+    ``dropped`` counter bumped when the slot is busy, is not the payload.
+    Empty when nothing qualifies; callers then treat every field as payload.
+    """
+    payload: set[str] = set()
+    by_func: dict[str, list[tuple[str, int]]] = {}
+    for func, _root, field, _value, pos in stores:
+        by_func.setdefault(func, []).append((field, pos))
+    for func, items in by_func.items():
+        flag_pos = [pos for field, pos in items if field in handshake]
+        if not flag_pos or func == "main":
+            continue
+        last = max(flag_pos)
+        payload |= {
+            field for field, pos in items if field not in handshake and pos < last
+        }
+        for m in re.finditer(r"\b(\w+)\s*\(", bodies.get(func, "")[:last]):
+            called = by_func.get(m.group(1), [])
+            payload |= {f for f, _p in called if f not in handshake}
+    return payload
+
+
+def _seqlock_writer(
+    func: str,
+    body: str,
+    stores: list[tuple[str, str, str, str, int]],
+    roots: set[str],
+    handshake: set[str],
+    payload: set[str],
+    bodies: dict[str, str],
+) -> bool:
+    """``func`` writes the payload under a sequence counter a reader re-checks.
+
+    A writer need not wait for a free slot when it brackets its payload writes
+    with two stores to a counter field (odd before, even after) and some other
+    function reads that counter on both sides of its payload read, retrying on
+    a change — the reader then never keeps a torn copy.
+    """
+    own = [(field, pos) for f2, _r, field, _v, pos in stores if f2 == func]
+    for counter in {field for field, _pos in own} - handshake:
+        marks = sorted(pos for field, pos in own if field == counter)
+        rest = (payload - {counter}) or None
+        skip = handshake | {counter}
+        writes = [p for p, st in _shared_accesses(body, roots, skip, rest) if st]
+        if len(marks) < 2 or not writes:
+            continue
+        if not marks[0] < min(writes) <= max(writes) < marks[-1]:
+            continue
+        for other, other_body in bodies.items():
+            if other == func:
+                continue
+            seq_reads = [
+                m.start()
+                for root in roots
+                for m in re.finditer(
+                    rf"(?<![\w.>])\b{re.escape(root)}\s*(?:(?:\.|->)\s*\w+\s*)*"
+                    rf"(?:\.|->)\s*{re.escape(counter)}\b",
+                    other_body,
+                )
+            ]
+            reads = _shared_accesses(other_body, roots, skip, rest)
+            data_reads = [p for p, st in reads if not st]
+            if len(seq_reads) >= 2 and any(
+                min(seq_reads) < p < max(seq_reads) for p in data_reads
+            ):
+                return True
+    return False
 
 
 def _handshake_order(code: str) -> dict[str, list[str]]:
@@ -194,6 +286,7 @@ def _handshake_order(code: str) -> dict[str, list[str]]:
     stores = _stores(clean)
     roots = {root for _f, root, field, _v, _p in stores if field in handshake}
     bodies = dict(function_bodies(clean))
+    payload = _payload_fields(stores, handshake, bodies) or None
     problems: dict[str, list[str]] = {"producer": [], "consumer": [], "release": []}
 
     def caller_tests_first(func: str) -> bool:
@@ -210,12 +303,18 @@ def _handshake_order(code: str) -> dict[str, list[str]]:
     for func, body in bodies.items():
         if func == "main":
             continue
-        accesses = _shared_accesses(body, roots, handshake)
+        accesses = _shared_accesses(body, roots, handshake, payload)
         writes = [pos for pos, st in accesses if st]
         reads = [pos for pos, st in accesses if not st]
         tests = _flag_tests(body, handshake)
         if writes:
-            if not any(t < writes[0] for t in tests) and not caller_tests_first(func):
+            if (
+                not any(t < writes[0] for t in tests)
+                and not caller_tests_first(func)
+                and not _seqlock_writer(
+                    func, body, stores, roots, handshake, payload or set(), bodies
+                )
+            ):
                 problems["producer"].append(func)
             continue
         if reads:
@@ -254,7 +353,11 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     )) or bool(re.search(
         r'atomic_t\s+\w*(?:flag|ready|valid|new_data|status)', stripped, re.IGNORECASE
     )) or any(
-        re.search(rf"volatile\s+[\w\s]*?\b{f}\s*[;=\[]", clean)
+        re.search(
+            rf"volatile\s+[\w\s]*?\b{f}\s*"
+            r"(?:__\w+\s*\((?:[^()]|\([^()]*\))*\)\s*)*[;=\[]",
+            clean,
+        )
         or re.search(rf"\batomic_t\s+{f}\b", clean)
         or re.search(rf"\b(?:atomic_\w+|__atomic_\w+)\s*\(\s*&?[\w.>\s-]*\b{f}\b", clean)
         for f in handshake

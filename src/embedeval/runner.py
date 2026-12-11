@@ -243,14 +243,20 @@ def _inject_board_target(prompt: str, meta: CaseMetadata) -> str:
     return prompt.rstrip() + "\n\n" + line + "\n"
 
 
+# The release in the embedeval-zephyr image (Dockerfile ARG ZEPHYR_VERSION).
+# Prompts must name it: answers otherwise reach for newer APIs and symbols
+# (``mqtt_disconnect``'s 4.2 signature, 4.3's ``CONFIG_PSA_CRYPTO``).
+ZEPHYR_VERSION = "4.1.0"
+
+
 def _target_line(meta: CaseMetadata) -> str | None:
     """The target statement appended to a case's prompt, if any.
 
-    Zephyr: the board. ESP-IDF: the chip and the SDK release the answer is
-    built against. STM32: the chip, HAL and FreeRTOS releases and what the
-    build environment already provides (SysTick, FreeRTOSConfig.h). Prompts
-    that leave the version open get answers written for a newer API (Zephyr
-    4.2's ``mqtt_disconnect`` against the pinned 4.1 image, 2026-12-08).
+    Zephyr: the board and the Zephyr release. ESP-IDF: the chip and the SDK release
+    the answer is built against. STM32: the chip, HAL and FreeRTOS releases and what
+    the build environment already provides (SysTick, FreeRTOSConfig.h). Prompts that
+    leave the version open get answers written for a newer API (Zephyr 4.2's
+    ``mqtt_disconnect`` against the pinned 4.1 image, 2026-12-08).
     """
     if meta.sdk == "esp-idf":
         from embedeval import esp_idf
@@ -264,7 +270,7 @@ def _target_line(meta: CaseMetadata) -> str | None:
     board = _target_board(meta)
     if board is None:
         return None
-    return "Target board: " + board
+    return f"Target board: {board}, Zephyr {ZEPHYR_VERSION}"
 
 
 def _make_error_result(

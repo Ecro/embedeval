@@ -30,4 +30,24 @@ NEGATIVES = [
         ),
         "must_fail": ["no_floating_point"],
     },
+    {
+        "name": "no_test_buffer",
+        "description": (
+            "CRC computed over a single scalar instead of a test buffer — the "
+            "char/int8_t array acceptance must not accept a non-array"
+        ),
+        "mutation": lambda code: code.replace(
+            "    static const uint8_t test_buf[TEST_BUF_SIZE] = {\n"
+            "        0x31, 0x32, 0x33, 0x34, 0x35, 0x36, 0x37, 0x38,\n"
+            "        0x39, 0x3A, 0x3B, 0x3C, 0x3D, 0x3E, 0x3F, 0x40,\n"
+            "    };\n",
+            "    static const char test_byte = 0x31;\n",
+            1,
+        ).replace(
+            "crc16_ccitt_calc(test_buf, TEST_BUF_SIZE)",
+            "crc16_ccitt_calc((const uint8_t *)&test_byte, 1)",
+            1,
+        ),
+        "must_fail": ["test_buffer_present"],
+    },
 ]

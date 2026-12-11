@@ -4,16 +4,10 @@ Reference: cases/timer-001/reference/main.c
 Checks:    cases/timer-001/checks/behavior.py
 
 The reference:
-  - Declares 'static volatile int counter' (ISR-safe access)
   - Calls k_timer_start(&my_timer, K_MSEC(500), K_MSEC(500))
 
 Mutation strategy
 -----------------
-* missing_volatile : removes the 'volatile' qualifier from the counter
-  declaration. The check_qualifier_on_variable helper looks for the
-  qualifier immediately before the variable name in the declaration —
-  removing it causes counter_is_volatile to fail.
-
 * wrong_timer_period : changes K_MSEC(500) to K_MSEC(100). The check
   looks for the regex K_MSEC\\s*\\(\\s*500\\s*\\); with 100 there the
   timer_period_500ms check fails.
@@ -26,17 +20,6 @@ def _remove_lines(code: str, pattern: str) -> str:
 
 
 NEGATIVES = [
-    {
-        "name": "missing_volatile",
-        "description": (
-            "volatile qualifier removed from counter — ISR and main thread "
-            "may see stale cached values, leading to incorrect counts"
-        ),
-        # Reference line: "volatile int counter;"
-        # Removing 'volatile ' leaves a plain int, which fails counter_is_volatile.
-        "mutation": lambda code: code.replace("volatile int counter", "int counter"),
-        "must_fail": ["counter_is_volatile"],
-    },
     {
         "name": "wrong_timer_period",
         "description": (

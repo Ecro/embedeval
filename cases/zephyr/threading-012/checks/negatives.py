@@ -29,6 +29,59 @@ def _decimate(n: int):
     return mutate
 
 
+def _decimate_via_helper(n: int):
+    """As _decimate, but the queue put lives in a forward() helper."""
+
+    def mutate(code: str) -> str:
+        code = _decimate(n)(code)
+        code = code.replace(
+            f"        if ((++sent % {n}U) == 0U) {{\n    {_PUT}        }}\n",
+            f"        if ((++sent % {n}U) == 0U) {{\n"
+            "            forward(filtered);\n        }\n",
+        )
+        return code.replace(
+            "static void sensor_thread(",
+            "static void forward(int32_t filtered)\n{\n" + _PUT + "}\n\n"
+            "static void sensor_thread(",
+            1,
+        )
+
+    return mutate
+
+
+_THREAD_DEFS = (
+    "K_THREAD_DEFINE(sensor_tid, SENSOR_STACK_SIZE,\n"
+    "                sensor_thread, NULL, NULL, NULL,\n"
+    "                SENSOR_PRIORITY, 0, 0);\n"
+    "\n"
+    "K_THREAD_DEFINE(output_tid, OUTPUT_STACK_SIZE,\n"
+    "                output_thread, NULL, NULL, NULL,\n"
+    "                OUTPUT_PRIORITY, 0, 0);\n"
+)
+
+
+def _single_wrapper_thread(code: str) -> str:
+    """Both K_THREAD_DEFINEs replaced by one call of a k_thread_create wrapper."""
+    wrapper = (
+        "K_THREAD_STACK_DEFINE(sensor_stack, SENSOR_STACK_SIZE);\n"
+        "static struct k_thread sensor_data;\n\n"
+        "static void start_thread(struct k_thread *t, k_thread_stack_t *stack,\n"
+        "                         size_t size, k_thread_entry_t entry, int prio)\n"
+        "{\n"
+        "    k_thread_create(t, stack, size, entry, NULL, NULL, NULL,\n"
+        "                    prio, 0, K_NO_WAIT);\n"
+        "}\n"
+    )
+    code = code.replace(_THREAD_DEFS, wrapper, 1)
+    return code.replace(
+        "int main(void)\n{\n",
+        "int main(void)\n{\n    start_thread(&sensor_data, sensor_stack,\n"
+        "                 K_THREAD_STACK_SIZEOF(sensor_stack), sensor_thread,\n"
+        "                 SENSOR_PRIORITY);\n",
+        1,
+    )
+
+
 NEGATIVES = [
     {
         "name": "equal_thread_priorities",
@@ -98,4 +151,28 @@ NEGATIVES += [
         ),
         "must_fail": ["circular_buffer_filter"],
     },
+    {
+        "name": "equal_priorities_via_prio_macro",
+        "description": "K_PRIO_PREEMPT(5) and a plain 5 are the same priority",
+        "mutation": lambda code: code.replace(
+            "#define SENSOR_PRIORITY    5",
+            "#define SENSOR_PRIORITY    K_PRIO_PREEMPT(5)",
+            1,
+        ).replace("#define OUTPUT_PRIORITY    7", "#define OUTPUT_PRIORITY    5", 1),
+        "must_fail": ["priority_differentiation"],
+    },
+    {
+        "name": "forward_every_5th_sample_via_helper",
+        "description": "a helper sends every 5th sample for output: a 500 ms cadence",
+        "mutation": _decimate_via_helper(5),
+        "must_fail": ["uart_output_1s_interval"],
+    },
+    {
+        "name": "one_thread_through_wrapper",
+        "description": "a start_thread() wrapper is called once: only the sensor "
+        "thread exists and nothing transmits",
+        "mutation": _single_wrapper_thread,
+        "must_fail": ["multiple_threads"],
+    },
 ]
+

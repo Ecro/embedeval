@@ -62,4 +62,35 @@ NEGATIVES += [
         ),
         "must_fail": ["deadline_miss_detected", "deadline_miss_action"],
     },
+    {
+        "name": "timer_status_only_checks_stopped",
+        "description": "the loop reads the k_timer expiration count but only tests it "
+        "for zero (timer stopped); an overrun (count > 1) goes unnoticed",
+        "mutation": lambda code: code.replace(
+            _MISS_BLOCK,
+            "        (void)elapsed;\n"
+            "        uint32_t expired = k_timer_status_get(&control_timer);\n"
+            "        if (expired == 0U) {\n"
+            "            atomic_inc(&iterations_done);\n"
+            "        }\n",
+            1,
+        ),
+        "must_fail": ["deadline_miss_detected"],
+    },
+    {
+        "name": "timer_status_sync_normal_wakeup",
+        "description": "k_timer_status_sync() returns >= 1 on every normal period; "
+        "testing it for >= 1 does not detect an overrun",
+        "mutation": lambda code: code.replace(
+            _MISS_BLOCK,
+            "        (void)elapsed;\n"
+            "        uint32_t periods = k_timer_status_sync(&control_timer);\n"
+            "        if (periods >= 1U) {\n"
+            "            atomic_inc(&iterations_done);\n"
+            "        }\n",
+            1,
+        ),
+        "must_fail": ["deadline_miss_detected"],
+    },
 ]
+

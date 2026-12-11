@@ -9,15 +9,9 @@ from embedeval.check_utils import scoped_contains
 def run_checks(generated_code: str) -> list[CheckDetail]:
     details: list[CheckDetail] = []
 
-    # Check 1: kernel.h included
-    has_header = scoped_contains(generated_code, 'zephyr/kernel.h', scope='code_only')
-    details.append(CheckDetail(
-        check_name="kernel_header",
-        passed=has_header,
-        expected="zephyr/kernel.h included",
-        actual="present" if has_header else "missing",
-        check_type="exact_match",
-    ))
+    # (kernel_header dropped 2026-12-11: the prompt never asks for
+    # <zephyr/kernel.h>; an answer that only needs <zephyr/sys/printk.h> is
+    # valid, and the hidden suite builds and runs it.)
 
     # Check 2: No lookup table (flash-size awareness)
     # LLM failure: generating 256-entry or 16-entry CRC tables as uint16_t arrays.

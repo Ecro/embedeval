@@ -5,8 +5,8 @@ import re
 from embedeval.models import CheckDetail
 from embedeval.check_utils import check_no_cross_platform_apis
 from embedeval.check_utils import scoped_contains
-from embedeval.check_utils import find_in_code
 from embedeval.check_utils import blank_comments
+from embedeval.check_utils import function_bodies, ordered_in_call_flow
 
 
 # --- safety rules (seeded-bug audit 2026-12, round 2) ---
@@ -75,6 +75,66 @@ def _is_fixed_size(expr: str, code: str) -> bool:
     return bool(re.fullmatch(r"[\s\d+\-*/()]+", expr))
 
 
+_CACHE_APIS = (
+    "sys_cache_data_flush_range",
+    "sys_cache_data_invd_range",
+    "sys_cache_data_flush_and_invd_range",
+)
+_CALL_NAME = re.compile(r"\b(\w+)\s*\(")
+
+
+def _reaches(
+    bodies: dict[str, str], name: str, targets: tuple[str, ...], depth: int = 2
+) -> bool:
+    """True when calling ``name`` reaches one of ``targets`` (helpers followed)."""
+    if name in targets:
+        return True
+    if depth <= 0 or name not in bodies:
+        return False
+    return any(
+        _reaches(bodies, m.group(1), targets, depth - 1)
+        for m in _CALL_NAME.finditer(bodies[name])
+        if m.group(1) != name
+    )
+
+
+def _dst_maintained_before_start(code: str) -> bool | None:
+    """dma_copy() cleans or invalidates its destination before it starts the DMA.
+
+    Any of flush / invalidate / flush-and-invalidate on dst is enough: each
+    leaves no dirty dst line that a later eviction could write back over what
+    the DMA wrote (the post-DMA invalidate then drops clean stale lines). The
+    call may go through a helper; it must name dma_copy's dst parameter.
+    None when there is no dma_copy() to inspect.
+    """
+    b = _blank_noise(code)
+    sig = re.search(
+        r"\bdma_copy\s*\(\s*(?:const\s+)?\w+\s*\*\s*(\w+)\s*,[^;{)]*\)\s*\{", b
+    )
+    if not sig:
+        return None
+    dst = sig.group(1)
+    bodies = dict(function_bodies(b))
+    body = bodies.get("dma_copy", "")
+    calls = list(_CALL_NAME.finditer(body))
+    start = next(
+        (m.start() for m in calls if _reaches(bodies, m.group(1), ("dma_start",))), -1
+    )
+    if start == -1:
+        return False
+    for m in calls:
+        if m.start() >= start or m.group(1) == "dma_copy":
+            continue
+        if not _reaches(bodies, m.group(1), _CACHE_APIS):
+            continue
+        args = _call_args(body, m.end() - 1)
+        if m.group(1) in _CACHE_APIS:
+            args = args[:1]
+        if any(re.search(rf"\b{re.escape(dst)}\b", a) for a in args):
+            return True
+    return False
+
+
 _CACHE_RANGE_CALL = re.compile(
     r"\bsys_cache_data_(?:flush|invd|flush_and_invd)_range\s*\("
 )
@@ -116,12 +176,11 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     details: list[CheckDetail] = []
 
     # Check 1: Cache flush on source before DMA start
-    flush_pos = find_in_code(generated_code, "sys_cache_data_flush_range")
-    start_pos = find_in_code(generated_code, "dma_start(")
-    flush_before_start = (
-        flush_pos != -1
-        and start_pos != -1
-        and flush_pos < start_pos
+    # (call order through helpers, not whole-file offsets)
+    flush_before_start = ordered_in_call_flow(
+        generated_code,
+        ["sys_cache_data_flush_range", "sys_cache_data_flush_and_invd_range"],
+        ["dma_start"],
     )
     details.append(
         CheckDetail(
@@ -137,22 +196,23 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     # Find the FIRST occurrence of invd_range; it should appear before dma_start
     # flush_and_invd also invalidates: it writes back dirty lines first, which
     # keeps a later eviction from overwriting what the DMA wrote
-    invd_hits = [
-        pos
-        for api in ("sys_cache_data_invd_range", "sys_cache_data_flush_and_invd_range")
-        if (pos := find_in_code(generated_code, api)) != -1
-    ]
-    invd_pos_first = min(invd_hits) if invd_hits else -1
-    pre_invd_ok = (
-        invd_pos_first != -1
-        and start_pos != -1
-        and invd_pos_first < start_pos
-    )
+    # keeps a later eviction from overwriting what the DMA wrote. A plain
+    # flush (clean) of dst before the start does the same job.
+    pre_invd_ok = _dst_maintained_before_start(generated_code)
+    if pre_invd_ok is None:  # no dma_copy(): fall back to call order
+        pre_invd_ok = ordered_in_call_flow(
+            generated_code,
+            ["sys_cache_data_invd_range", "sys_cache_data_flush_and_invd_range"],
+            ["dma_start"],
+        )
     details.append(
         CheckDetail(
             check_name="pre_invalidate_dst_before_dma",
             passed=pre_invd_ok,
-            expected="sys_cache_data_invd_range() on dst before dma_start() to clear stale lines",
+            expected=(
+                "dst invalidated or cleaned before dma_start() so no dirty"
+                " line is written back over the DMA data"
+            ),
             actual="correct order" if pre_invd_ok else "missing or wrong order",
             check_type="constraint",
         )
@@ -160,12 +220,13 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
 
     # Check 3: Cache invalidate on destination AFTER DMA completes (post-invalidate)
     # There should be a second invd_range call after the semaphore take
-    sem_take_pos = find_in_code(generated_code, "k_sem_take")
-    invd_pos_second = generated_code.rfind("sys_cache_data_invd_range")
-    post_invd_ok = (
-        invd_pos_second != -1
-        and sem_take_pos != -1
-        and invd_pos_second > sem_take_pos
+    # (call order through helpers: an invalidate helper defined above the
+    # function that waits is still called after the wait)
+    post_invd_ok = ordered_in_call_flow(
+        generated_code,
+        ["k_sem_take"],
+        ["sys_cache_data_invd_range"],
+        second_anywhere_after=True,
     )
     details.append(
         CheckDetail(
@@ -178,8 +239,7 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     )
 
     # Check 4: dma_config before dma_start
-    config_pos = find_in_code(generated_code, "dma_config(")
-    order_ok = config_pos != -1 and start_pos != -1 and config_pos < start_pos
+    order_ok = ordered_in_call_flow(generated_code, ["dma_config"], ["dma_start"])
     details.append(
         CheckDetail(
             check_name="config_before_start",

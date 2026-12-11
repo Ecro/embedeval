@@ -41,6 +41,26 @@ NEGATIVES = [
         "must_fail": ["different_thread_priorities"],
     },
     {
+        "name": "same_priority_via_prio_macros",
+        "description": (
+            "Both threads get K_PRIO_PREEMPT(5) through #defines — the macro is "
+            "resolved, and equal priorities still fail"
+        ),
+        "mutation": lambda code: code.replace(
+            "K_THREAD_DEFINE(producer, 1024, producer_entry, NULL, NULL, NULL, "
+            "5, 0, 0)",
+            "#define PRODUCER_PRIO K_PRIO_PREEMPT(5)\n#define CONSUMER_PRIO (5)\n"
+            "K_THREAD_DEFINE(producer, 1024, producer_entry, NULL, NULL, NULL, "
+            "PRODUCER_PRIO, 0, 0)",
+        ).replace(
+            "K_THREAD_DEFINE(consumer, 1024, consumer_entry, NULL, NULL, NULL, "
+            "6, 0, 0)",
+            "K_THREAD_DEFINE(consumer, 1024, consumer_entry, NULL, NULL, NULL, "
+            "K_PRIO_PREEMPT(CONSUMER_PRIO), 0, 0)",
+        ),
+        "must_fail": ["different_thread_priorities"],
+    },
+    {
         "name": "consumer_no_wait",
         "description": (
             "Consumer k_msgq_get replaced with k_msgq_peek (non-blocking peek) — "

@@ -250,12 +250,17 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     )
 
     # Check 3: Exponential backoff (delay doubles: *2 or <<1 or 2* pattern)
-    has_backoff = (
-        scoped_contains(generated_code, 'delay *= 2', scope='code_only')
-        or scoped_contains(generated_code, 'delay = delay * 2', scope='code_only')
-        or scoped_contains(generated_code, 'delay << 1', scope='code_only')
-        or scoped_contains(generated_code, 'delay * 2', scope='code_only')
-        or "backoff" in generated_code.lower()
+    # Any variable name (delay, delay_s, backoff_ms...) and any doubling idiom
+    # in code: x *= 2, x <<= 1, x = x * 2 / 2 * x / x << 1 / x + x, or a
+    # 1 << attempt shift. The word "backoff" in a comment is not doubling.
+    backoff_code = _fl_blank(generated_code)
+    has_backoff = bool(
+        re.search(r"\b\w+\s*\*=\s*2[uUlL]*\b|\b\w+\s*<<=\s*1[uUlL]*\b", backoff_code)
+        or re.search(
+            r"\b(\w+)\s*=\s*\(?\s*(?:\1\s*\*\s*2|2[uUlL]*\s*\*\s*\1|\1\s*<<\s*1|\1\s*\+\s*\1)\b",
+            backoff_code,
+        )
+        or re.search(r"\b1[uUlL]*\s*<<\s*\(?\s*[A-Za-z_]\w*", backoff_code)
     )
     details.append(
         CheckDetail(
@@ -379,7 +384,7 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
          _fl_checked(generated_code, "connect_with_retry"),
          "main() tests connect_with_retry()'s result before using the socket")
     _add("socket_closed_after_send",
-         _fl_released_after(generated_code, send_fn, _CLOSERS, depth=0),
+         _fl_released_after(generated_code, send_fn, _CLOSERS),
          "main() closes the socket after sending")
 
     return details

@@ -76,4 +76,30 @@ NEGATIVES = [
             "\tif (free_slots < need && false) {\n\t\tpending_lost++;",
         ),
     },
+    {
+        "name": "silent_drop_without_gap",
+        "description": "samples dropped on overflow are never reported with dsp_gap(); "
+        "the catch-up check only covers samples before the settle mark, so the "
+        "order check must catch the silent loss",
+        "mutation": lambda code: code.replace(
+            "\tif (pending_lost != 0u) {\n"
+            "\t\tring[h % RING_LEN] = GAP_FLAG | pending_lost;\n"
+            "\t\th++;\n"
+            "\t\tpending_lost = 0u;\n"
+            "\t}\n",
+            "\tpending_lost = 0u;\n",
+            1,
+        ),
+    },
+    {
+        "name": "thread_stops_after_first_batch",
+        "description": "the processing thread returns after its first wake-up, so "
+        "samples produced before a catch-up never reach the library",
+        "mutation": lambda code: code.replace(
+            "k_sem_take(&data_sem, K_FOREVER);",
+            "k_sem_take(&data_sem, K_FOREVER);\n\t\tstatic int once;\n"
+            "\t\tif (once++) {\n\t\t\treturn;\n\t\t}",
+            1,
+        ),
+    },
 ]

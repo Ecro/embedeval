@@ -52,4 +52,33 @@ NEGATIVES = [
         ),
         "must_fail": ['connect_with_retry_result_checked'],
     },
+    {
+        "name": "send_helper_no_close",
+        "description": (
+            "send moved into a helper and main never closes the socket — following "
+            "the helper back to main must still find no close"
+        ),
+        "mutation": lambda code: code.replace(
+            "int main(void)\n{",
+            "static int send_request(int s, const char *req)\n{\n"
+            "\treturn zsock_send(s, req, strlen(req), 0);\n}\n\nint main(void)\n{",
+            1,
+        ).replace(
+            "\tret = zsock_send(sock, request, strlen(request), 0);",
+            "\tret = send_request(sock, request);",
+            1,
+        ).replace("\tzsock_close(sock);\n\treturn 0;", "\treturn 0;", 1),
+        "must_fail": ["socket_closed_after_send"],
+    },
+    {
+        "name": "linear_backoff_named_in_comment",
+        "description": (
+            "delay grows by one second per retry (linear), with 'backoff' only in a "
+            "comment — must not count as exponential"
+        ),
+        "mutation": lambda code: code.replace(
+            "\t\t\tdelay *= 2;", "\t\t\tdelay += 1; /* backoff */", 1
+        ),
+        "must_fail": ["exponential_backoff"],
+    },
 ]

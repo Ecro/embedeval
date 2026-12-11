@@ -87,4 +87,15 @@ NEGATIVES = [
         ),
         "must_fail": ["blocks_linked"],
     },
+    {
+        "name": "array_chain_one_link",
+        "description": "descriptors in an array; only blk[0] -> blk[1] is linked, "
+        "blk[1] ends the chain so the third pair is never transferred",
+        "mutation": lambda code: code.replace(
+            "\t\t.next_block     = &blk_c,", "\t\t.next_block     = NULL,", 1
+        ).replace(
+            "\t\t.next_block     = &blk_b,", "\t\t.next_block     = &blk_arr[1],", 1
+        ),
+        "must_fail": ["blocks_linked"],
+    },
 ]

@@ -78,6 +78,7 @@ def _drop_one_shot(idle: str, code: str) -> str:
 
 _DOWNLOAD_START = re.compile(r"\bOTA_DOWNLOADING\b|\b(?:ota_do_download|flash_img_init\w*)\s*\(")
 _IS_CONFIRMED_IF = re.compile(r"\bif\s*\(\s*boot_is_img_confirmed\s*\(\s*\)\s*\)")
+_NOT_CONFIRMED_IF = re.compile(r"\bif\s*\(\s*!\s*boot_is_img_confirmed\s*\(\s*\)\s*\)")
 
 
 def _confirmed_only_flag(code: str, flag: str) -> bool:
@@ -94,6 +95,14 @@ def _confirmed_only_flag(code: str, flag: str) -> bool:
     for m in _IS_CONFIRMED_IF.finditer(text):
         ts = m.end()
         guarded.append((ts, _stmt_end(text, ts)))
+    # `if (!boot_is_img_confirmed()) {...} else <stmt>`: the else arm (also an
+    # `else if (...)` chain) runs only while the image is confirmed.
+    for m in _NOT_CONFIRMED_IF.finditer(text):
+        te = _stmt_end(text, m.end())
+        e = re.match(r"\s*else\b", text[te + 1:])
+        if e:
+            es = te + 1 + e.end()
+            guarded.append((es, _stmt_end(text, es)))
     for a in re.finditer(rf"(?<![\w.>]){flag}\s*=(?!=)\s*([^;]+)", text):
         val = a.group(1).strip()
         if re.fullmatch(r"false|0", val):

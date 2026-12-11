@@ -1,5 +1,64 @@
 """Seeded bugs the L0/L3 checks must catch (tests/test_negatives.py)."""
 
+_ENABLE_BLOCK = (
+    "\terr = bt_enable(NULL);\n\tif (err) {\n"
+    "\t\tprintk(\"Bluetooth init failed: %d\\n\", err);\n\t\treturn err;\n\t}\n"
+)
+_ADV_BLOCK = (
+    "\terr = bt_le_adv_start(BT_LE_ADV_CONN, ad, ARRAY_SIZE(ad), NULL, 0);\n"
+    "\tif (err) {\n\t\tprintk(\"Advertising failed: %d\\n\", err);\n"
+    "\t\treturn err;\n\t}\n"
+)
+
+
+def _adv_before_enable(code: str) -> str:
+    """main() starts advertising before bt_enable()."""
+    if _ENABLE_BLOCK not in code or _ADV_BLOCK not in code:
+        return code
+    code = code.replace(_ENABLE_BLOCK, "", 1)
+    return code.replace(_ADV_BLOCK, _ADV_BLOCK + "\n" + _ENABLE_BLOCK, 1)
+
+
+def _pin_len_define_too_short(code: str) -> str:
+    """PIN length tested against a #define that is not 4 bytes."""
+    old = "if (len != sizeof(uint32_t)) {"
+    if old not in code:
+        return code
+    code = code.replace(old, "if (len < PIN_MIN_LEN) {", 1)
+    return code.replace("#define DFU_PIN ", "#define PIN_MIN_LEN 2\n#define DFU_PIN ", 1)
+
+
+_CTRL_HANDLER = """static ssize_t write_dfu_ctrl(struct bt_conn *conn,
+\t\t\t      const struct bt_gatt_attr *attr,
+\t\t\t      const void *buf, uint16_t len,
+\t\t\t      uint16_t offset, uint8_t flags)
+{
+\tif (!is_authenticated) {
+\t\treturn BT_GATT_ERR(BT_ATT_ERR_AUTHORIZATION);
+\t}
+\tmemcpy(&firmware_buf[offset], buf, len);
+\treturn len;
+}
+
+"""
+
+
+def _unbounded_second_store_handler(code: str) -> str:
+    """A third write characteristic also copies into firmware_buf, unbounded."""
+    anchor = "BT_GATT_SERVICE_DEFINE(dfu_svc,"
+    last = "\t\t\t\tNULL, write_dfu_data, NULL),\n"
+    if anchor not in code or last not in code:
+        return code
+    code = code.replace(anchor, _CTRL_HANDLER + anchor, 1)
+    return code.replace(
+        last,
+        last + "\tBT_GATT_CHARACTERISTIC(&dfu_data_uuid.uuid,\n"
+        "\t\t\t\tBT_GATT_CHRC_WRITE,\n\t\t\t\tBT_GATT_PERM_WRITE,\n"
+        "\t\t\t\tNULL, write_dfu_ctrl, NULL),\n",
+        1,
+    )
+
+
 NEGATIVES = [
     {
         "name": "data_no_auth_check",
@@ -60,5 +119,23 @@ NEGATIVES = [
         "description": "blank-flash guard tests 0x00 instead of 0xFF",
         "mutation": lambda code: code.replace("if (firmware_buf[0] == 0xFF) {", "if (firmware_buf[0] == 0x00) {", 1),
         "must_fail": ["blank_guard_tests_0xff"],
+    },
+    {
+        "name": "adv_before_enable_in_main",
+        "description": "main() advertises before bt_enable()",
+        "mutation": _adv_before_enable,
+        "must_fail": ["bt_enable_before_adv"],
+    },
+    {
+        "name": "pin_len_define_too_short",
+        "description": "PIN length compared with a #define of 2, not 4 bytes",
+        "mutation": _pin_len_define_too_short,
+        "must_fail": ["auth_pin_length_checked"],
+    },
+    {
+        "name": "second_store_handler_unbounded",
+        "description": "an extra write handler copies into firmware_buf with no bound",
+        "mutation": _unbounded_second_store_handler,
+        "must_fail": ["dfu_data_write_bounded"],
     },
 ]

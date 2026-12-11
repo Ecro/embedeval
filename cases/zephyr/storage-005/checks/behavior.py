@@ -17,6 +17,32 @@ _PRINTERS = {
 _COND_KEYWORDS = {"if", "while", "switch", "for"}
 
 
+_NVS_FLOW_APIS = {"nvs_write", "nvs_delete", "nvs_calc_free_space"}
+
+
+def _nvs_flow(code: str, depth: int = 3) -> list[str]:
+    """NVS calls main() makes, in source order, with helper calls expanded
+    (up to ``depth`` levels; each loop body counted once)."""
+    bodies = dict(function_bodies(_blank_code_noise(code)))
+
+    def walk(name: str, budget: int, seen: frozenset[str]) -> list[str]:
+        out: list[str] = []
+        for m in re.finditer(r"\b(\w+)\s*\(", bodies.get(name, "")):
+            callee = m.group(1)
+            if callee in _NVS_FLOW_APIS:
+                out.append(callee)
+            elif budget > 0 and callee in bodies and callee not in seen:
+                out += walk(callee, budget - 1, seen | {callee})
+        return out
+
+    return walk("main", depth, frozenset({"main"}))
+
+
+def _has_subsequence(seq: list[str], wanted: list[str]) -> bool:
+    it = iter(seq)
+    return all(any(x == w for x in it) for w in wanted)
+
+
 def _statement_prefix(code: str, pos: int) -> str:
     """Text of the statement that contains ``pos``, up to ``pos``."""
     depth = 0
@@ -211,7 +237,6 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         generated_code, ["nvs_mount"], ["nvs_write"]
     ) and ordered_in_call_flow(generated_code, ["nvs_mount"], ["nvs_delete"])
     write_pos = find_in_code(generated_code, "nvs_write")
-    delete_pos = find_in_code(generated_code, "nvs_delete")
     details.append(
         CheckDetail(
             check_name="mount_before_io",
@@ -224,7 +249,6 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
 
     # Check 2: nvs_calc_free_space called after writes
     # (call flow, for the same helper-above-main reason as check 1)
-    free_pos = find_in_code(generated_code, "nvs_calc_free_space")
     free_after_write = ordered_in_call_flow(
         generated_code,
         ["nvs_write"],
@@ -242,12 +266,12 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     )
 
     # Check 3: nvs_delete before second free-space check
-    free_pos2 = generated_code.rfind("nvs_calc_free_space")
-    delete_before_second_free = (
-        delete_pos != -1
-        and free_pos2 != -1
-        and free_pos != free_pos2
-        and delete_pos < free_pos2
+    # Judged on main's call flow (helpers expanded): the writes, a free-space
+    # check, a delete, then another free-space check. Whole-file offsets
+    # broke when one print_free_space() helper above main did every check.
+    delete_before_second_free = _has_subsequence(
+        _nvs_flow(generated_code),
+        ["nvs_write", "nvs_calc_free_space", "nvs_delete", "nvs_calc_free_space"],
     )
     details.append(
         CheckDetail(

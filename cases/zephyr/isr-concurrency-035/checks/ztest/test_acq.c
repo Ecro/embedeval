@@ -94,10 +94,21 @@ static void run_held_off(uint32_t ms)
 	k_sched_unlock();
 }
 
-/* Let the module catch up with no new samples. */
+/* Samples produced before the last settle(): all of them must have reached
+ * the library (pushed or reported lost) by the time the stream is checked.
+ */
+static uint32_t settle_mark;
+
+/* Let the module catch up. The ADC keeps running, as it always does on the
+ * real device: a module may hold a partly filled block until more samples
+ * arrive (the prompt sets no latency), so the check only covers the samples
+ * produced before this point, 200 ms (4000 samples, more than 4 KB of
+ * buffering can hold) earlier.
+ */
 static void settle(void)
 {
-	k_msleep(200);
+	settle_mark = produced;
+	run_normal(200);
 }
 
 static void check_stream(const char *what)
@@ -110,9 +121,13 @@ static void check_stream(const char *what)
 		      "reported at the wrong place or with the wrong size, or a sample "
 		      "corrupted)",
 		      what, err_at, (uint16_t)err_at, err_got);
-	zassert_equal(delivered + gap_total, produced,
-		      "%s: %u samples produced, %u delivered + %u reported lost", what, produced,
-		      delivered, gap_total);
+	zassert_true(delivered + gap_total >= settle_mark,
+		     "%s: %u samples produced before a 200 ms catch-up, only %u delivered + "
+		     "%u reported lost after it",
+		     what, settle_mark, delivered, gap_total);
+	zassert_true(delivered + gap_total <= produced,
+		     "%s: %u samples produced, %u delivered + %u reported lost", what, produced,
+		     delivered, gap_total);
 }
 
 static void *suite_setup(void)

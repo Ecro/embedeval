@@ -852,6 +852,28 @@ def wdt_timing_relation(generated_code: str, api: str = "wdt_feed", chan_arg: in
     return True, f"feed period floors {sorted(lb for lb, _ in sites)} ms < timeouts {sorted(known)} ms"
 
 
+def _enclosing_call(code: str, pos: int) -> str | None:
+    """Name of the call whose argument list contains ``pos``.
+
+    Scans back to the unmatched ``(``, so earlier arguments with their own
+    parentheses (``K_THREAD_DEFINE(w0, 1024, entry, INT_TO_POINTER(0),
+    &flag0, ...)``) do not hide the call.
+    """
+    depth = 0
+    for i in range(pos - 1, -1, -1):
+        ch = code[i]
+        if ch == ")":
+            depth += 1
+        elif ch == "(":
+            if depth == 0:
+                name = re.search(r"(\w+)\s*$", code[:i])
+                return name.group(1) if name else None
+            depth -= 1
+        elif ch in ";{}" and depth == 0:
+            return None
+    return None
+
+
 def run_checks(generated_code: str) -> list[CheckDetail]:
     """Validate multi-thread WDT behavioral properties and domain invariants."""
     details: list[CheckDetail] = []
@@ -889,8 +911,8 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         if not writes_through_pointer:
             continue
         for ref in re.finditer(rf"&\s*{flag}\b", stripped_code):
-            callee = re.search(r"(\w+)\s*\([^()]*$", stripped_code[: ref.start()])
-            if callee and callee.group(1) not in read_only_ops:
+            callee = _enclosing_call(stripped_code, ref.start())
+            if callee and callee not in read_only_ops:
                 reported.add(flag)
                 break
     # One array or bitmap of per-thread flags (atomic_t health[N],

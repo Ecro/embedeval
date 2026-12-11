@@ -1,6 +1,9 @@
 """Behavioral checks for Zephyr memory domain with partitions."""
 
+import re
+
 from embedeval.check_utils import ordered_in_call_flow
+from embedeval.check_utils import strip_comments
 from embedeval.models import CheckDetail
 from embedeval.check_utils import check_no_cross_platform_apis
 from embedeval.check_utils import scoped_contains
@@ -62,7 +65,11 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
 
     # Check 4: K_APP_DMEM used to place data in partition
     # (LLM failure: declares partition but puts data in regular .data section)
-    has_app_dmem = scoped_contains(generated_code, 'K_APP_DMEM', scope='code_only')
+    # K_APP_BMEM puts a zero-initialised counter in the same partition's bss
+    # half; it is just as isolated, so it counts. Must be a use in code.
+    has_app_dmem = bool(
+        re.search(r"\bK_APP_[DB]MEM\s*\(", strip_comments(generated_code))
+    )
     details.append(
         CheckDetail(
             check_name="k_app_dmem_used",

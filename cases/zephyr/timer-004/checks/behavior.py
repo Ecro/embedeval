@@ -4,7 +4,40 @@ import re
 
 from embedeval.models import CheckDetail
 from embedeval.check_utils import check_no_cross_platform_apis
-from embedeval.check_utils import scoped_contains
+from embedeval.check_utils import eval_int_expr, scoped_contains, strip_comments
+
+
+def _int_value(code: str, expr: str, depth: int = 0) -> int | None:
+    """Integer value of ``expr`` with object-like #defines expanded."""
+    if depth > 5:
+        return None
+
+    def expand(m: "re.Match[str]") -> str:
+        body = re.search(
+            rf"^\s*#\s*define\s+{m.group(0)}\s+([^\n]+)", code, re.MULTILINE
+        )
+        if not body:
+            return m.group(0)
+        value = _int_value(code, body.group(1), depth + 1)
+        return m.group(0) if value is None else f"({value})"
+
+    expr = re.sub(r"\b(0[xX][0-9a-fA-F]+|\d+)[uUlL]+\b", r"\1", expr.strip())
+    return eval_int_expr(re.sub(r"\b[A-Za-z_]\w*\b", expand, expr))
+
+
+def _sleep_durations_ms(code: str) -> list[int]:
+    """Durations of k_sleep(K_MSEC/K_SECONDS(..)) and k_msleep(..) calls, in ms."""
+    clean = strip_comments(code)
+    out = []
+    pattern = (
+        r"\bk_sleep\s*\(\s*K_(MSEC|SECONDS)\s*\(([^()]*(?:\([^()]*\)[^()]*)*)\)"
+        r"|\bk_msleep\s*\(([^()]*(?:\([^()]*\)[^()]*)*)\)"
+    )
+    for m in re.finditer(pattern, clean):
+        value = _int_value(clean, m.group(2) if m.group(1) else m.group(3))
+        if value is not None:
+            out.append(value * 1000 if m.group(1) == "SECONDS" else value)
+    return out
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
@@ -75,15 +108,16 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     )
 
     # Check 5: Main waits long enough for work to execute (sleeps >= 500ms)
-    has_adequate_sleep = bool(
-        re.search(r"k_sleep\s*\(\s*K_(?:MSEC\s*\(\s*[5-9]\d{2,}|SECONDS\s*\()", generated_code)
-    )
+    # The duration is read as a value: K_MSEC(2000) failed the old
+    # "[5-9] followed by digits" pattern, and k_msleep()/#defines were missed.
+    sleeps = _sleep_durations_ms(generated_code)
+    has_adequate_sleep = any(ms >= 500 for ms in sleeps)
     details.append(
         CheckDetail(
             check_name="main_waits_for_work",
             passed=has_adequate_sleep,
             expected="Main sleeps long enough for delayed work to execute",
-            actual="present" if has_adequate_sleep else "sleep too short or missing",
+            actual=f"sleeps (ms): {sleeps}" if sleeps else "sleep missing",
             check_type="constraint",
         )
     )

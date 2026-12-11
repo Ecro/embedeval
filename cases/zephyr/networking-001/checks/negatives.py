@@ -102,4 +102,17 @@ NEGATIVES = [
         ),
         "must_fail": ['mqtt_input_error_stops_loop'],
     },
+    {
+        "name": "port_host_byte_order",
+        "description": (
+            "sin_port assigned in host byte order; sys_cpu_to_be16 named only in a "
+            "comment — the byte-order helper exemption must not accept comments"
+        ),
+        "mutation": lambda code: code.replace(
+            "broker.sin_port = htons(1883);",
+            "broker.sin_port = 1883; /* sys_cpu_to_be16() not needed */",
+            1,
+        ),
+        "must_fail": ["port_byte_order"],
+    },
 ]

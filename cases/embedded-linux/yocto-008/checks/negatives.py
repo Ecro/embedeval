@@ -30,6 +30,19 @@ NEGATIVES = [
         "must_fail": ["correct_gpl_spdx_format"],
     },
     {
+        "name": "wrong_gpl_spdx_with_comment",
+        "description": (
+            "LICENSE uses pre-SPDX 'GPLv2' after a comment line about the "
+            "license texts — comments are ignored, the LICENSE value is not."
+        ),
+        "mutation": lambda code: code.replace(
+            'LICENSE = "MIT & GPL-2.0-only"',
+            '# Checksums are for the COPYING.MIT and COPYING.GPL texts.\n'
+            'LICENSE = "MIT & GPLv2"',
+        ),
+        "must_fail": ["correct_gpl_spdx_format"],
+    },
+    {
         "name": "deprecated_underscore_override",
         "description": (
             "RDEPENDS_${PN} syntax injected (Yocto <3.4 style) — "

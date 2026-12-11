@@ -39,4 +39,16 @@ NEGATIVES = [
         "mutation": lambda code: code.replace("<875>", "<87>"),
         "must_fail": ["sample_point_875_permille"],
     },
+    {
+        "name": "enable_gpio_active_high",
+        "description": (
+            "PB4 given as enable-gpios GPIO_ACTIVE_HIGH: enabling drives STBY "
+            "high, which puts the transceiver in standby"
+        ),
+        "mutation": lambda code: code.replace(
+            "standby-gpios = <&gpiob 4 GPIO_ACTIVE_HIGH>",
+            "enable-gpios = <&gpiob 4 GPIO_ACTIVE_HIGH>",
+        ),
+        "must_fail": ["standby_gpio_pb4_active_high"],
+    },
 ]

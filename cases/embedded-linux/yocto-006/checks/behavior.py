@@ -3,7 +3,7 @@
 import re
 
 from embedeval.models import CheckDetail
-from embedeval.check_utils import yocto_contains
+from embedeval.check_utils import strip_yocto_comments, yocto_contains
 from embedeval.check_utils import scoped_contains
 
 
@@ -95,7 +95,10 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         r'\bGPLv2\b', r'\bGPLv3\b', r'\bLGPLv2\b', r'\bLGPLv2\.1\b',
         r'\bLGPLv3\b', r'"GPL-2\.0"[^-]', r'"GPL-3\.0"[^-]',
     ]
-    has_non_spdx = any(re.search(p, generated_code) for p in non_spdx_patterns)
+    # A comment such as "# md5 of the standard GPLv2 text" names the license
+    # text, not the recipe's LICENSE; only recipe lines are judged.
+    recipe = strip_yocto_comments(generated_code)
+    has_non_spdx = any(re.search(p, recipe) for p in non_spdx_patterns)
     details.append(
         CheckDetail(
             check_name="spdx_license_format",

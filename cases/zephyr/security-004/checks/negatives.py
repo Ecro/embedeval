@@ -73,3 +73,51 @@ NEGATIVES += [
         "must_fail": ["abort_in_error_paths"],
     },
 ]
+
+
+def _goto_cleanup(cleanup: str):
+    """hkdf_sha256 jumps to one cleanup label on every failed step; the
+    cleanup code is ``cleanup``."""
+
+    def mutate(code: str) -> str:
+        start = code.index("\tstatus = psa_key_derivation_setup(")
+        tail = "\tpsa_key_derivation_abort(&op);\n\treturn 0;\n}"
+        end = code.index(tail, start) + len(tail)
+        steps = [
+            "psa_key_derivation_setup(&op, PSA_ALG_HKDF(PSA_ALG_SHA_256))",
+            "psa_key_derivation_input_bytes(&op, PSA_KEY_DERIVATION_INPUT_SALT,"
+            " salt_in, salt_len)",
+            "psa_key_derivation_input_bytes(&op, PSA_KEY_DERIVATION_INPUT_SECRET,"
+            " ikm, ikm_len)",
+            "psa_key_derivation_input_bytes(&op, PSA_KEY_DERIVATION_INPUT_INFO,"
+            " info_in, info_len)",
+            "psa_key_derivation_output_bytes(&op, okm, okm_len)",
+        ]
+        body = "".join(
+            f"\tstatus = {st};\n\tif (status != PSA_SUCCESS) {{\n"
+            "\t\tgoto cleanup;\n\t}\n\n"
+            for st in steps
+        )
+        body += "cleanup:\n" + cleanup + "\treturn status == PSA_SUCCESS ? 0 : -1;\n}"
+        return code[:start] + body + code[end:]
+
+    return mutate
+
+
+# The cleanup label's abort inside a bare { } block runs on every path (valid,
+# see haiku n1); inside a `case PSA_SUCCESS:` block it runs only on success.
+NEGATIVES += [
+    {
+        "name": "cleanup_abort_only_in_success_case",
+        "description": (
+            "every failed step jumps to cleanup, where the abort sits in a "
+            "`case PSA_SUCCESS:` block, so failures leak the operation"
+        ),
+        "mutation": _goto_cleanup(
+            "\tswitch (status) {\n\tcase PSA_SUCCESS: {\n"
+            "\t\tpsa_key_derivation_abort(&op);\n\t\tbreak;\n\t}\n"
+            "\tdefault:\n\t\tbreak;\n\t}\n"
+        ),
+        "must_fail": ["abort_in_error_paths"],
+    },
+]

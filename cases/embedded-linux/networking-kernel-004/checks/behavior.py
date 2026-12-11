@@ -15,6 +15,7 @@ import re
 
 from embedeval.check_utils import (
     check_no_cross_platform_apis,
+    expand_string_defines,
     extract_function_body,
     extract_module_exit_body,
     extract_module_init_body,
@@ -118,8 +119,23 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     init_body = extract_module_init_body(generated_code) or ""
     exit_body = extract_module_exit_body(generated_code) or ""
 
+    # Scope the per-field membership checks (2..6, 13) to the
+    # genl_family initializer body so a separate genl_ops array with
+    # similarly-named fields can't satisfy them spuriously. Section
+    # attributes before '=' (`family __ro_after_init = {`, the in-tree
+    # idiom) are allowed, and `#define NAME "str"` is inlined so a
+    # `.name = FAMILY_NAME` macro reads as its string.
+    fam_init_m = re.search(
+        r"\bstruct\s+genl_family\s+\w+\s*(?:__\w+\s*(?:\([^)]*\)\s*)?)*=\s*\{([^}]*)\}",
+        expand_string_defines(stripped),
+        flags=re.DOTALL,
+    )
+    fam_body = fam_init_m.group(1) if fam_init_m else ""
+
     # 1. struct genl_family declared in the 5.15 form.
-    has_family = has_genl_family_struct(generated_code)
+    has_family = has_genl_family_struct(generated_code) or bool(
+        re.search(r"\.(n_ops|ops|small_ops)\s*=", fam_body)
+    )
     details.append(
         CheckDetail(
             check_name="genl_family_struct_declared",
@@ -129,16 +145,6 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
             check_type="constraint",
         )
     )
-
-    # Scope the per-field membership checks (2..6, 13) to the
-    # genl_family initializer body so a separate genl_ops array with
-    # similarly-named fields can't satisfy them spuriously.
-    fam_init_m = re.search(
-        r"\bstruct\s+genl_family\s+\w+\s*=\s*\{([^}]*)\}",
-        stripped,
-        flags=re.DOTALL,
-    )
-    fam_body = fam_init_m.group(1) if fam_init_m else ""
 
     # 2. .name field populated.
     has_name = bool(re.search(r"\.name\s*=\s*\"[^\"]+\"", fam_body))

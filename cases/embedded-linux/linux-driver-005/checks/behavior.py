@@ -5,7 +5,6 @@ import re
 from embedeval.check_utils import (
     _blank_code_noise,
     check_no_cross_platform_apis,
-    extract_error_blocks,
     extract_function_body,
     function_bodies,
     scoped_contains,
@@ -181,10 +180,17 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
 
     # Check 7: sysfs_create_group error handled in probe
     # LLM failure: calling sysfs_create_group without checking return value
-    error_blocks = extract_error_blocks(generated_code)
-    has_group_err_handling = (
-        scoped_contains(generated_code, 'sysfs_create_group', scope='code_only')
-        and (scoped_contains(generated_code, 'return ret', scope='code_only') or bool(re.search(r'if\s*\(\s*ret\s*\)', generated_code)))
+    # Every call site's result must reach an error exit: `return
+    # sysfs_create_group(...)`, `if (sysfs_create_group(...)) return ..`, or
+    # `<any var> = sysfs_create_group(...); if (<var>) return <var>/-E..`.
+    group_clean = _blank_code_noise(generated_code)
+    group_bodies = [
+        b
+        for _, b in function_bodies(group_clean)
+        if re.search(r"\bsysfs_create_group\s*\(", b)
+    ]
+    has_group_err_handling = bool(group_bodies) and all(
+        _result_propagated(b, "sysfs_create_group") for b in group_bodies
     )
     details.append(
         CheckDetail(

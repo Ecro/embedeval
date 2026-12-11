@@ -445,7 +445,7 @@ class TestMetadataNewFields:
     def test_inject_board_target_kconfig_board(self, tmp_path: Path) -> None:
         meta = self._meta(tmp_path, kconfig_check={"board": "nucleo_f429zi"})
         result = _inject_board_target("Write a fragment.", meta)
-        assert result.endswith("Target board: nucleo_f429zi\n")
+        assert result.endswith("Target board: nucleo_f429zi, Zephyr 4.1.0\n")
 
     def test_inject_board_target_devicetree_board(self, tmp_path: Path) -> None:
         meta = self._meta(
@@ -462,6 +462,17 @@ class TestMetadataNewFields:
             kconfig_check={"board": "nrf52840dk/nrf52840"},
         )
         assert "Target board: qemu_x86" in _inject_board_target("P.", meta)
+
+    def test_zephyr_version_matches_image(self) -> None:
+        from embedeval.runner import ZEPHYR_VERSION
+
+        dockerfile = (Path(__file__).resolve().parents[1] / "Dockerfile").read_text()
+        assert f"ARG ZEPHYR_VERSION=v{ZEPHYR_VERSION}" in dockerfile
+
+    def test_zephyr_target_names_release(self, tmp_path: Path) -> None:
+        meta = self._meta(tmp_path, build_board="native_sim")
+        out = _inject_board_target("Write a thread.", meta)
+        assert out.endswith("Target board: native_sim, Zephyr 4.1.0\n")
 
     @pytest.mark.parametrize("sdk", ["embedded-linux", "stm32-hal", "freertos"])
     def test_inject_board_target_skips_non_zephyr(

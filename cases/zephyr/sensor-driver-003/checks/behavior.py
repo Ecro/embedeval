@@ -6,7 +6,7 @@ from embedeval.models import CheckDetail
 from embedeval.check_utils import extract_function_body, strip_comments, strip_string_literals
 from embedeval.check_utils import check_no_cross_platform_apis, has_sleep_call
 from embedeval.check_utils import scoped_contains
-from embedeval.check_utils import find_in_code
+from embedeval.check_utils import ordered_in_call_flow
 
 
 def _result_checked(code: str, api: str, *, scope: str | None = None) -> bool:
@@ -84,15 +84,18 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
-    # Check 3: fetch before any channel_get (correct ordering)
-    fetch_pos = find_in_code(generated_code, "sensor_sample_fetch")
-    get_x_pos = find_in_code(generated_code, "SENSOR_CHAN_ACCEL_X")
+    # Check 3: fetch before any channel_get (correct ordering), judged on
+    # the calls: a `chans[] = { SENSOR_CHAN_ACCEL_X, ... }` table declared
+    # above the fetch is not a channel read.
+    fetch_first = ordered_in_call_flow(
+        generated_code, ["sensor_sample_fetch"], ["sensor_channel_get"]
+    )
     details.append(
         CheckDetail(
             check_name="fetch_before_channel_get",
-            passed=fetch_pos != -1 and get_x_pos != -1 and fetch_pos < get_x_pos,
+            passed=fetch_first,
             expected="sensor_sample_fetch() before sensor_channel_get()",
-            actual="correct" if (fetch_pos != -1 and get_x_pos != -1 and fetch_pos < get_x_pos) else "wrong order",
+            actual="correct" if fetch_first else "wrong order",
             check_type="constraint",
         )
     )

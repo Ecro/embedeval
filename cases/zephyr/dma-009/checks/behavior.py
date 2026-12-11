@@ -143,19 +143,43 @@ _DURATIONS = re.compile(
 )
 
 
+def _resolve_timeout(text: str, timeout: str) -> str:
+    for _ in range(4):
+        d = re.search(rf"^\s*#\s*define\s+{re.escape(timeout)}\s+(.+?)\s*$",
+                      text, re.MULTILINE) if re.fullmatch(r"\w+", timeout) else None
+        if not d:
+            break
+        timeout = d.group(1).strip()
+    return timeout
+
+
+def _ternary_arms(expr: str) -> list[str]:
+    """``c ? a : b`` -> [a, b] (top level only); anything else -> [expr]."""
+    depth, q = 0, -1
+    for i, ch in enumerate(expr):
+        depth += {"(": 1, ")": -1}.get(ch, 0)
+        if depth == 0 and ch == "?" and q == -1:
+            q = i
+        elif depth == 0 and ch == ":" and q != -1:
+            return [expr[q + 1 : i].strip(), expr[i + 1 :].strip()]
+    return [expr]
+
+
 def bounded_wait_present(code: str) -> bool:
-    """Some wait call is given a finite duration (#defines resolved)."""
+    """Some wait call is given a finite duration (#defines resolved).
+
+    A conditional timeout (``inject ? K_NO_WAIT : XFER_TIMEOUT``, a forced
+    timeout for testing) counts when one arm is a duration and none waits
+    forever.
+    """
     text = _clean(code)
     for m in re.finditer(r"\b(%s)\s*\(" % "|".join(_WAITS), text):
         args = _args(text, m.end() - 1)
-        timeout = args[-1].strip() if args else ""
-        for _ in range(4):
-            d = re.search(rf"^\s*#\s*define\s+{re.escape(timeout)}\s+(.+?)\s*$",
-                          text, re.MULTILINE) if re.fullmatch(r"\w+", timeout) else None
-            if not d:
-                break
-            timeout = d.group(1).strip()
-        if _DURATIONS.match(timeout):
+        timeout = _resolve_timeout(text, args[-1].strip() if args else "")
+        arms = [_resolve_timeout(text, a) for a in _ternary_arms(timeout)]
+        if any(re.fullmatch(r"\(?\s*K_FOREVER\s*\)?", a) for a in arms):
+            continue
+        if any(_DURATIONS.match(a) for a in arms):
             return True
     return False
 
@@ -186,6 +210,24 @@ def _strip_nested(text: str) -> str:
     return re.sub(r"\belse\b\s*(?:\{\}|[^;]*;)", "", flat)
 
 
+def _if_condition_end(body: str, site: int) -> int:
+    """Index of the ')' closing the if-condition that contains ``site``, or -1."""
+    depth = 0
+    for i in range(site - 1, -1, -1):
+        ch = body[i]
+        if ch == ")":
+            depth += 1
+        elif ch == "(":
+            if depth == 0:
+                if re.search(r"\bif\s*$", body[:i]):
+                    return _close_of(body, i)
+                continue  # an enclosing call's or expression's paren
+            depth -= 1
+        elif ch in ";{}":
+            break
+    return -1
+
+
 def retry_after_abort(code: str) -> bool:
     """Some abort (dma_stop) is followed by another transfer attempt."""
     prog = _Prog(code)
@@ -207,6 +249,14 @@ def retry_after_abort(code: str) -> bool:
                         break
                     depth -= 1
             semi = body.find(";", site)
+            cond = _if_condition_end(body, site)
+            if cond != -1:
+                # `if (abort() < 0) { ...; return; }`: the block is the
+                # failure branch; what follows the whole if statement is the
+                # path taken after a successful abort.
+                after = re.match(r"\s*\{", body[cond + 1 :])
+                semi = (_close_of(body, cond + after.end(), "{}") if after
+                        else body.find(";", cond))
             tail = _strip_nested(body[(semi + 1 if semi != -1 else site):end])
             if re.search(r"\breturn\b", tail):
                 continue

@@ -11,8 +11,9 @@ The reference uses:
 
 Mutation strategy
 -----------------
-* missing_barrier     : removes all 'compiler_barrier' lines.
-  static check scans for any barrier keyword → memory_barrier_present fails.
+* missing_barrier     : removes all 'compiler_barrier' lines and advances the
+  indices with relaxed stores (Zephyr's atomic_set() is itself a full barrier,
+  so dropping only the fence is not a bug) → memory_barrier_present fails.
 
 * modulo_instead_of_mask : replaces the QUEUE_MASK define and all '& QUEUE_MASK' usages
   with '% QUEUE_SIZE'.  Static check looks for '& (SIZE-1)' or '& *MASK*' — both absent
@@ -29,12 +30,31 @@ def _remove_lines(code: str, pattern: str) -> str:
     return "\n".join(line for line in code.splitlines() if pattern not in line)
 
 
+def _relaxed_publish(code: str) -> str:
+    """Advance both indices with relaxed GCC atomic stores (no ordering),
+    instead of Zephyr's atomic_set(), which is a full barrier."""
+    return code.replace(
+        "atomic_set(&q->write_idx, w + 1);",
+        "__atomic_store_n(&q->write_idx, w + 1, __ATOMIC_RELAXED);",
+    ).replace(
+        "atomic_set(&q->read_idx, r + 1);",
+        "__atomic_store_n(&q->read_idx, r + 1, __ATOMIC_RELAXED);",
+    )
+
+
 NEGATIVES = [
     {
         "name": "missing_barrier",
         "description": "No memory barrier before index advance — consumer may read stale data",
-        "mutation": lambda code: _remove_lines(code, "compiler_barrier"),
-        "must_fail": ["memory_barrier_present"],
+        # Zephyr's atomic_set() is itself a full barrier, so the bug needs an
+        # index advance that orders nothing: a relaxed store, and no fence.
+        "mutation": lambda code: _relaxed_publish(
+            _remove_lines(code, "compiler_barrier")
+        ),
+        "must_fail": [
+            "memory_barrier_present",
+            "barrier_between_data_and_index_update",
+        ],
     },
     {
         "name": "modulo_instead_of_mask",
@@ -116,10 +136,12 @@ NEGATIVES = [
         "name": "barrier_after_publish",
         "description": "spsc_push's barrier follows the write_idx advance: "
         "it orders nothing",
-        "mutation": lambda code: code.replace(
-            "\tcompiler_barrier();\n\tatomic_set(&q->write_idx, w + 1);",
-            "\tatomic_set(&q->write_idx, w + 1);\n\tcompiler_barrier();",
-            1,
+        "mutation": lambda code: _relaxed_publish(
+            code.replace(
+                "\tcompiler_barrier();\n\tatomic_set(&q->write_idx, w + 1);",
+                "\tatomic_set(&q->write_idx, w + 1);\n\tcompiler_barrier();",
+                1,
+            )
         ),
         "must_fail": ["barrier_between_data_and_index_update"],
     },
@@ -128,13 +150,43 @@ NEGATIVES = [
         "description": "spsc_push's only barrier sits before the data write "
         "(the check accepts any barrier inside the write..advance window, "
         "not the first one)",
-        "mutation": lambda code: code.replace(
-            "\tq->buf[w & QUEUE_MASK] = val;\n\n"
-            "\t/* Ensure write is visible before advancing the index */\n"
-            "\tcompiler_barrier();\n",
-            "\tcompiler_barrier();\n\tq->buf[w & QUEUE_MASK] = val;\n\n",
-            1,
+        "mutation": lambda code: _relaxed_publish(
+            code.replace(
+                "\tq->buf[w & QUEUE_MASK] = val;\n\n"
+                "\t/* Ensure write is visible before advancing the index */\n"
+                "\tcompiler_barrier();\n",
+                "\tcompiler_barrier();\n\tq->buf[w & QUEUE_MASK] = val;\n\n",
+                1,
+            )
         ),
         "must_fail": ["barrier_between_data_and_index_update"],
+    },
+    {
+        "name": "modulo_with_pow2_build_assert",
+        "description": "indexing uses % QUEUE_SIZE; the only '& (N - 1U)' is a "
+        "BUILD_ASSERT that the size is a power of 2",
+        "mutation": lambda code: code.replace(
+            "#define QUEUE_MASK (QUEUE_SIZE - 1)",
+            "BUILD_ASSERT((QUEUE_SIZE & (QUEUE_SIZE - 1U)) == 0U, \"pow2\");",
+        ).replace("& QUEUE_MASK", "% QUEUE_SIZE"),
+        "must_fail": ["bitwise_mask_not_modulo"],
+    },
+    {
+        "name": "relaxed_explicit_publish_no_barrier",
+        "description": "fences removed and the indices advanced with "
+        "atomic_store_explicit(..., memory_order_relaxed): no ordering at all",
+        "mutation": lambda code: _remove_lines(code, "compiler_barrier")
+        .replace(
+            "atomic_set(&q->write_idx, w + 1);",
+            "atomic_store_explicit(&q->write_idx, w + 1, memory_order_relaxed);",
+        )
+        .replace(
+            "atomic_set(&q->read_idx, r + 1);",
+            "atomic_store_explicit(&q->read_idx, r + 1, memory_order_relaxed);",
+        ),
+        "must_fail": [
+            "memory_barrier_present",
+            "barrier_between_data_and_index_update",
+        ],
     },
 ]

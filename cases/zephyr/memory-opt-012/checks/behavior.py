@@ -34,8 +34,10 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     ))
 
     # Check 4: Test buffer present with data
+    # A byte array of any spelling counts: char/int8_t string buffers
+    # ("123456789", a sentence) are test buffers too.
     has_test_buf = bool(re.search(
-        r'(?:uint8_t|unsigned\s+char)\s+\w+\s*\[', stripped
+        r'\b(?:u?int8_t|(?:(?:un)?signed\s+)?char)\s+\w+\s*\[', stripped
     ))
     details.append(CheckDetail(
         check_name="test_buffer_present",

@@ -3,7 +3,7 @@
 import re
 
 from embedeval.models import CheckDetail
-from embedeval.check_utils import scoped_contains
+from embedeval.check_utils import blank_comments, scoped_contains
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
@@ -77,14 +77,25 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
 
     # Check 6: Bitwise mask used (& (SIZE-1) or & MASK_CONSTANT) instead of modulo %
     # Accept explicit (& (SIZE-1)) pattern or a named MASK constant used with &
-    has_explicit_bitmask = bool(re.search(r"&\s*\(\s*\w+\s*-\s*1\s*\)", generated_code))
+    # "1U"/"1u"/"1UL" count as 1. A power-of-2 assertion
+    # (BUILD_ASSERT((N & (N - 1U)) == 0)) or a comment is not a mask in use.
+    code = blank_comments(generated_code)
+    no_asserts = re.sub(
+        r"\b(?:BUILD_ASSERT|_Static_assert|static_assert)\s*\((?:[^;])*?\)\s*;",
+        "",
+        code,
+    )
+    no_asserts = re.sub(r"^\s*#\s*(?:if|elif|error).*$", "", no_asserts, flags=re.M)
+    has_explicit_bitmask = bool(
+        re.search(r"&\s*\(\s*\w+\s*-\s*1[uUlL]*\s*\)", no_asserts)
+    )
     # Also accept a #define MASK (SIZE-1) pattern with the mask used via &
     mask_define = re.search(
-        r"#define\s+\w*MASK\w*\s*\(?\s*\w+\s*-\s*1\s*\)?",
-        generated_code,
+        r"#define\s+\w*MASK\w*\s*\(?\s*\w+\s*-\s*1[uUlL]*\s*\)?",
+        code,
         re.IGNORECASE,
     )
-    mask_used = bool(re.search(r"&\s*\w*MASK\w*", generated_code, re.IGNORECASE))
+    mask_used = bool(re.search(r"&\s*\w*MASK\w*", no_asserts, re.IGNORECASE))
     has_bitmask = has_explicit_bitmask or (mask_define is not None and mask_used)
     details.append(
         CheckDetail(

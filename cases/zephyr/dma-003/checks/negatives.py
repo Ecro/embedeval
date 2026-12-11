@@ -81,4 +81,30 @@ NEGATIVES = [
         ).replace("(uint32_t)ping_pong[next],", "(uint32_t)ping_pong[next ^ 1U],", 1),
         "must_fail": ["reload_targets_next_buffer"],
     },
+    {
+        "name": "cyclic_cleared",
+        "description": "cyclic = 0, no reload_en bits: the DMA stops after one block",
+        "mutation": lambda code: code.replace(
+            "\t\t.cyclic = 1,\n", "\t\t.cyclic = 0,\n", 1
+        ),
+        "must_fail": ["cyclic_enabled"],
+    },
+    {
+        "name": "cyclic_only_in_comment",
+        "description": "the cyclic bit is only mentioned in a comment",
+        "mutation": lambda code: code.replace(
+            "\t\t.cyclic = 1,\n", "\t\t/* .cyclic = 1, circular mode */\n", 1
+        ),
+        "must_fail": ["cyclic_flag_set", "cyclic_enabled"],
+    },
+    {
+        "name": "only_source_reload_en",
+        "description": "cyclic dropped; only source_reload_en = 1 (dest not reloaded)",
+        "mutation": lambda code: code.replace("\t\t.cyclic = 1,\n", "", 1).replace(
+            "\t\t.block_size = BUF_SIZE,\n",
+            "\t\t.block_size = BUF_SIZE,\n\t\t.source_reload_en = 1,\n",
+            1,
+        ),
+        "must_fail": ["cyclic_flag_set", "cyclic_enabled"],
+    },
 ]

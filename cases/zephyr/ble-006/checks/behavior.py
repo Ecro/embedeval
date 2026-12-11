@@ -8,6 +8,7 @@ from embedeval.check_utils import blank_comments
 from embedeval.check_utils import extract_function_body
 from embedeval.check_utils import scoped_contains
 from embedeval.check_utils import find_in_code
+from embedeval.check_utils import ordered_in_call_flow
 
 _BLE_HALLUCINATED_APIS = [
     "BLEDevice.connect",
@@ -46,10 +47,11 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
-    # Check 2: bt_enable before bt_le_adv_start (ordering)
-    enable_pos = find_in_code(generated_code, "bt_enable")
-    adv_pos = find_in_code(generated_code, "bt_le_adv_start")
-    enable_before_adv = enable_pos != -1 and adv_pos != -1 and enable_pos < adv_pos
+    # Check 2: bt_enable before bt_le_adv_start, in call order (a restart
+    # helper defined above main() must not invert a whole-file offset)
+    enable_before_adv = ordered_in_call_flow(
+        generated_code, ["bt_enable"], ["bt_le_adv_start"]
+    )
     details.append(
         CheckDetail(
             check_name="bt_enable_before_adv",
@@ -410,9 +412,25 @@ def _pin_len_checked(code: str, body: str, len_p: str, buf_p: str) -> bool:
             st["cond"],
         ):
             other = m.group(1) or m.group(2)
-            if other.startswith("sizeof") or _const_value(code, other) == 4:
+            if _is_sizeof(code, other) or _const_value(code, other) == 4:
                 return True
     return False
+
+
+def _is_sizeof(code: str, token: str, depth: int = 3) -> bool:
+    """``token`` is a ``sizeof(...)`` expression, directly or via ``#define``/const."""
+    token = token.strip()
+    if token.startswith("sizeof"):
+        return True
+    if depth == 0 or not re.fullmatch(r"\w+", token):
+        return False
+    m = re.search(rf"#define\s+{token}\s+([^\n]+)", code) or re.search(
+        rf"\bconst\s+[\w\s]*\b{token}\s*=\s*([^;]+);", code
+    )
+    if not m:
+        return False
+    value = re.sub(r"/\*.*?\*/|//.*", "", m.group(1)).strip().strip("()").strip()
+    return _is_sizeof(code, value, depth - 1)
 
 
 def _pin_compare(code: str, body: str, flag: str):
@@ -459,8 +477,11 @@ def _dfu_safety_checks(code: str) -> list[CheckDetail]:
     ))
 
     # (b) data handler bounds offset/len against the firmware buffer before storing
-    bounded = bool(data) and all(
-        len(p) >= 5 and _bounded(b, p[3], p[4]) for p, b in data
+    # Only handlers that store data must bound it: a separate control/commit
+    # characteristic that copies nothing has no buffer to overflow.
+    storing = [(p, b) for p, b in data if _STORE.search(b)]
+    bounded = bool(storing) and all(
+        len(p) >= 5 and _bounded(b, p[3], p[4]) for p, b in storing
     )
     out.append(CheckDetail(
         check_name="dfu_data_write_bounded",

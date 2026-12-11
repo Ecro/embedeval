@@ -58,11 +58,13 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     # sites of a helper that stores its parameter (`blk->next_block = next;`
     # called with `&blk_b`).
     explicit_links = _explicit_links(code)
-    indexed_link = re.search(
-        r"(?:\.|->)\s*next_block\s*=[^;]*?(?:&\s*\w+\s*\[|\b\w+\s*\+\s*\w)", code
-    )
-    in_loop = bool(indexed_link) and bool(
-        re.search(r"\b(?:for|while)\s*\(", code[: indexed_link.start()])
+    # The indexed link must sit inside a loop body, not merely after a loop.
+    in_loop = any(
+        _inside_loop(code, m.start())
+        for m in re.finditer(
+            r"(?:\.|->)\s*next_block\s*=[^;]*?(?:&\s*\w+\s*\[|\b\w+\s*\+\s*\w)",
+            code,
+        )
     )
     linked = len(explicit_links) >= 2 or in_loop
     details.append(
@@ -143,9 +145,38 @@ def _split_args(text: str) -> list[str]:
     return parts
 
 
+def _inside_loop(code: str, pos: int) -> bool:
+    """``pos`` lies in the body of a for/while loop (braced or single statement)."""
+    for m in re.finditer(r"\b(?:for|while)\s*\(", code[:pos]):
+        depth, i = 1, m.end()
+        while i < len(code) and depth:
+            depth += {"(": 1, ")": -1}.get(code[i], 0)
+            i += 1
+        rest = code[i:]
+        brace = re.match(r"\s*\{", rest)
+        if not brace:
+            semi = code.find(";", i)
+            if i <= pos <= (semi if semi != -1 else len(code)):
+                return True
+            continue
+        open_at, depth = i + brace.end() - 1, 0
+        for j in range(open_at, len(code)):
+            depth += {"{": 1, "}": -1}.get(code[j], 0)
+            if depth == 0:
+                if open_at < pos < j:
+                    return True
+                break
+    return False
+
+
 def _explicit_links(code: str) -> list[str]:
     """Descriptor addresses stored into some ``next_block`` (one per link)."""
-    links = re.findall(r"(?:\.|->)\s*next_block\s*=\s*(&\s*\w+)\s*[,;}]", code)
+    # `&blk_b`, an array element `&blk[1]`, or `blk + 1`
+    links = re.findall(
+        r"(?:\.|->)\s*next_block\s*=\s*"
+        r"(&\s*\w+(?:\s*\[\s*\w+\s*\])?|\w+\s*\+\s*\w+)\s*[,;}]",
+        code,
+    )
     sig = re.compile(r"\b(\w+)\s*\(([^;{()]*)\)\s*\{")
     for m in re.finditer(r"->\s*next_block\s*=\s*(\w+)\s*;", code):
         value = m.group(1)

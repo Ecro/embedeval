@@ -7,7 +7,7 @@ from embedeval.models import CheckDetail
 from embedeval.check_utils import blank_comments
 from embedeval.check_utils import check_no_cross_platform_apis
 from embedeval.check_utils import scoped_contains
-from embedeval.check_utils import find_in_code
+from embedeval.check_utils import ordered_in_call_flow
 
 
 # --- Watchdog timing relations (feed period vs timeout) ---------------------
@@ -536,9 +536,11 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     )
 
     # Check 3: wdt_install_timeout before wdt_setup (correct ordering)
-    install_pos = find_in_code(generated_code, "wdt_install_timeout")
-    setup_pos = find_in_code(generated_code, "wdt_setup")
-    order_ok = install_pos != -1 and setup_pos != -1 and install_pos < setup_pos
+    # Call order along the flow, not text offsets: "wdt_setup" also matched a
+    # helper named wdt_setup_app() and a header comment mentioning wdt_setup().
+    order_ok = ordered_in_call_flow(
+        generated_code, ["wdt_install_timeout"], ["wdt_setup"]
+    )
     details.append(
         CheckDetail(
             check_name="install_before_setup",

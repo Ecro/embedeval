@@ -20,13 +20,18 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
-    # Check 2: cyclic flag set in block config
-    has_cyclic = scoped_contains(generated_code, 'cyclic', scope='code_only')
+    # Check 2: circular mode requested. Zephyr has two spellings: the
+    # dma_config.cyclic bit, and source_reload_en + dest_reload_en in the block
+    # config (what the STM32/LPC/Smartbond drivers read as circular mode).
+    has_cyclic = scoped_contains(generated_code, 'cyclic', scope='stripped') or (
+        scoped_contains(generated_code, 'source_reload_en', scope='stripped')
+        and scoped_contains(generated_code, 'dest_reload_en', scope='stripped')
+    )
     details.append(
         CheckDetail(
             check_name="cyclic_flag_set",
             passed=has_cyclic,
-            expected="cyclic field set in dma_block_config",
+            expected="cyclic bit or source/dest_reload_en set",
             actual="present" if has_cyclic else "missing",
             check_type="exact_match",
         )

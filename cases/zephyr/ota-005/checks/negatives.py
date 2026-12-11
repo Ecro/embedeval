@@ -206,4 +206,18 @@ NEGATIVES = [
             "(unsigned int)written, (unsigned int)TOTAL_SIZE);", 1),
         "must_fail": ["verify_checks_bytes_written"],
     },
+    {
+        "name": "redownload_flag_set_when_unconfirmed",
+        "description": (
+            "the request flag is set in the THEN arm of if (!boot_is_img_confirmed()) "
+            "— only the else arm runs on a confirmed image"
+        ),
+        "mutation": lambda code: _flag_gated_idle(
+            code,
+            "\tbool update_pending = false;\n\n"
+            "\tif (!boot_is_img_confirmed()) {\n\t\tupdate_pending = true;\n"
+            "\t} else {\n\t\tupdate_pending = false;\n\t}\n",
+        ),
+        "must_fail": ["no_redownload_while_unconfirmed"],
+    },
 ]

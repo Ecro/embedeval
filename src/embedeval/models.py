@@ -314,7 +314,7 @@ class EvalResult(BaseModel):
         default=None,
         description=(
             "The model's whole reply before code extraction (None for results "
-            "recorded before it was kept, and for re-scored or mock runs)"
+            "recorded before it was kept, and for mock runs)"
         ),
     )
 

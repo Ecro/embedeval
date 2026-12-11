@@ -197,6 +197,28 @@ def kd_error_exits_without_abort(code: str) -> list[str]:
     return problems
 
 
+def _drop_bare_braces(body: str) -> str:
+    """``body`` with the braces of bare compound blocks blanked (offsets kept).
+
+    A bare block opens after ``;``, ``{``, ``}`` or a ``label:`` (not after a
+    ``case X:``/``default:``, which is conditional) and always runs."""
+    out = list(body)
+    stack: list[tuple[int, bool]] = []
+    for i, ch in enumerate(body):
+        if ch == "{":
+            prev = body[:i].rstrip()
+            bare = prev == "" or prev[-1] in ";{}" or (
+                prev[-1] == ":"
+                and not re.search(r"\b(?:case\b[^;{}]*|default\s*):$", prev)
+            )
+            stack.append((i, bare))
+        elif ch == "}" and stack:
+            start, bare = stack.pop()
+            if bare:
+                out[start] = out[i] = " "
+    return "".join(out)
+
+
 def _kd_abort_unconditional(code: str) -> bool:
     """The function that sets up the derivation calls psa_key_derivation_abort()
     at its top brace level, after its first derivation step."""
@@ -212,15 +234,20 @@ def _kd_abort_unconditional(code: str) -> bool:
         first_step = _KD_ACTIVE.search(body)
         if not first_step:
             continue
-        for m in re.finditer(r"\bpsa_key_derivation_abort\s*\(", body):
+        # A bare `{ ... }` (e.g. after a `cleanup:` label) runs unconditionally:
+        # its braces do not count as a level.
+        flat = _drop_bare_braces(body)
+        for m in re.finditer(r"\bpsa_key_derivation_abort\s*\(", flat):
             if m.start() < first_step.start():
                 continue
-            pre = body[: m.start()]
+            pre = flat[: m.start()]
             depth = pre.count("{") - pre.count("}")
             # `if (x) abort(...);` without braces is conditional too.
             stmt_start = max(pre.rfind(c) for c in ";{}:") + 1
             prefix = pre[stmt_start:].strip()
-            plain = re.fullmatch(r"(?:\w+\s*=)?\s*(?:\(\s*void\s*\))?", prefix)
+            plain = re.fullmatch(
+                r"(?:(?:\w+\s+)*\w+\s*=)?\s*(?:\(\s*void\s*\))?", prefix
+            )
             if depth == 0 and plain:
                 return True
     return False

@@ -75,6 +75,38 @@ _BARRIER_CALL = re.compile(
 )
 # The atomic write that advances (publishes) an index.
 _INDEX_ADVANCE = re.compile(r"\batomic_(?:set|inc|add|cas)\s*\(")
+# Index writes that order every earlier access by themselves: Zephyr's
+# atomic_* API ("all Zephyr atomic APIs are expected to include a full memory
+# barrier", doc/kernel/services/other/atomic.rst; atomic_set is a SEQ_CST
+# exchange), __sync_* builtins, and C11/GCC atomics that are not given a
+# weaker order than release.
+_ZEPHYR_ATOMIC = re.compile(
+    r"\batomic_(?:set|inc|dec|add|sub|cas|or|and|xor|clear|ptr_set|ptr_cas)\s*\("
+)
+_STRONG_ORDER = re.compile(
+    r"\b(?:memory_order_(?:release|acq_rel|seq_cst)"
+    r"|__ATOMIC_(?:RELEASE|ACQ_REL|SEQ_CST))\b"
+)
+
+
+def _publish_orders_prior_accesses(body: str, start: int) -> bool:
+    """The first atomic index write in ``body`` at or after ``start`` is itself
+    a release (or stronger) operation, so no separate barrier is needed."""
+    m = _ATOMIC_WRITE.search(body, start)
+    if not m:
+        return False
+    if _ZEPHYR_ATOMIC.match(body, m.start()) or body.startswith("__sync_", m.start()):
+        return True
+    depth, end = 0, len(body)
+    for i in range(m.end() - 1, len(body)):
+        depth += {"(": 1, ")": -1}.get(body[i], 0)
+        if depth == 0:
+            end = i
+            break
+    call = body[m.start(): end]
+    if "_explicit" in call.split("(", 1)[0] or call.startswith("__atomic_"):
+        return bool(_STRONG_ORDER.search(call))
+    return True  # C11 atomic_store()/atomic_fetch_*(): seq_cst
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
@@ -184,12 +216,32 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         *_ZEPHYR_FENCES,
     ]
     has_barrier = any(b in generated_code for b in barrier_patterns)
+    # Without an explicit fence, both index advances (after the slot store in
+    # push, after the slot load in pop) must be ordering atomics themselves.
+    order_clean = strip_string_literals(blank_comments(generated_code))
+    self_ordered = []
+    for func, store in (("spsc_push", True), ("spsc_pop", False)):
+        body = extract_function_body(order_clean, func)
+        access = _first_slot_access(body, store) if body is not None else -1
+        self_ordered.append(
+            access != -1 and _publish_orders_prior_accesses(body, access)
+        )
+    ordering_ok = has_barrier or all(self_ordered)
     details.append(
         CheckDetail(
             check_name="memory_barrier_present",
-            passed=has_barrier,
-            expected="Memory barrier before advancing index (compiler_barrier or __dmb)",
-            actual="barrier found" if has_barrier else "no memory barrier",
+            passed=ordering_ok,
+            expected=(
+                "Memory ordering before advancing index: a barrier, or index "
+                "advances that are full-barrier atomics (Zephyr atomic_set)"
+            ),
+            actual=(
+                "barrier found"
+                if has_barrier
+                else "index advances are ordering atomics"
+                if ordering_ok
+                else "no memory barrier"
+            ),
             check_type="constraint",
         )
     )
@@ -246,11 +298,17 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
             else None
         )
         atomic_pos = publish.start() if publish else -1
-        barrier_ordered = bool(
+        fenced = bool(
             publish and _BARRIER_CALL.search(push_body[data_write_pos:atomic_pos])
         )
-        if barrier_ordered:
+        self_ordering = data_write_pos != -1 and _publish_orders_prior_accesses(
+            push_body, data_write_pos
+        )
+        barrier_ordered = fenced or self_ordering
+        if fenced:
             actual_barrier_msg = "correct: data_write < barrier < index advance"
+        elif self_ordering:
+            actual_barrier_msg = "correct: index advance is a full-barrier atomic"
         elif data_write_pos == -1 or atomic_pos == -1:
             actual_barrier_msg = (
                 f"could not locate data write / index advance: "
@@ -267,7 +325,10 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         CheckDetail(
             check_name="barrier_between_data_and_index_update",
             passed=barrier_ordered,
-            expected="Memory barrier appears BETWEEN data write (buf[...]=) and index advance (atomic_set)",
+            expected=(
+                "Data write (buf[...]=) ordered before the index advance: a barrier "
+                "between them, or an advance that is itself a full-barrier atomic"
+            ),
             actual=actual_barrier_msg,
             check_type="constraint",
         )

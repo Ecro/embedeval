@@ -143,4 +143,30 @@ NEGATIVES = [
         else code,
         "must_fail": ["timeout_mechanism_present", "completion_wait_bounded"],
     },
+    {
+        "name": "stop_in_if_condition_then_return",
+        "description": "the abort is tested inline (if (dma_stop(...) < 0)) and the "
+        "path after a successful abort returns instead of retrying",
+        "mutation": lambda code: code.replace(
+            "\t\t\tret = dma_stop(dma_dev, DMA_CHANNEL);\n\t\t\tif (ret < 0) {",
+            "\t\t\tif (dma_stop(dma_dev, DMA_CHANNEL) < 0) {",
+            1,
+        ).replace(
+            "\t\t\t/* Reconfigure: dma_config will be called at top of next"
+            " iteration */\n\t\t\tcontinue;",
+            "\t\t\treturn -ETIMEDOUT;",
+            1,
+        ),
+        "must_fail": ["retry_after_abort"],
+    },
+    {
+        "name": "ternary_timeout_forever",
+        "description": "every wait is `timeout_count ? K_FOREVER : K_MSEC(...)`: "
+        "after the first timeout the thread can block forever",
+        "mutation": lambda code: code.replace(
+            "K_MSEC(TIMEOUT_MS));",
+            "(timeout_count ? K_FOREVER : K_MSEC(TIMEOUT_MS)));",
+        ),
+        "must_fail": ["timeout_mechanism_present"],
+    },
 ]

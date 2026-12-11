@@ -15,8 +15,21 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         ("linux/mod_devicetable.h", "mod_devicetable_header_included"),
         ("linux/err.h", "err_header_included"),
     ]
+    # of_device_id comes from linux/mod_devicetable.h, which linux/of.h and
+    # linux/of_device.h include; the prompt asks for the headers "needed for"
+    # of_device_id, so any of them provides it.
+    providers = {
+        "linux/mod_devicetable.h": (
+            "linux/mod_devicetable.h",
+            "linux/of.h",
+            "linux/of_device.h",
+        ),
+    }
     for header, check_name in required_headers:
-        present = scoped_contains(generated_code, header, scope="code_only")
+        present = any(
+            scoped_contains(generated_code, h, scope="code_only")
+            for h in providers.get(header, (header,))
+        )
         details.append(
             CheckDetail(
                 check_name=check_name,

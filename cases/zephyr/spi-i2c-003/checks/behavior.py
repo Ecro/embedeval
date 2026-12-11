@@ -6,7 +6,7 @@ from embedeval.models import CheckDetail
 from embedeval.check_utils import blank_comments
 from embedeval.check_utils import check_no_cross_platform_apis
 from embedeval.check_utils import scoped_contains
-from embedeval.check_utils import find_in_code
+from embedeval.check_utils import ordered_in_call_flow
 
 
 # --- error-path helper (shared by spi-i2c cases; kept local so the case is self-contained) ---
@@ -221,18 +221,12 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     details: list[CheckDetail] = []
 
     # Check 1: device_is_ready() before I2C operations
-    has_ready = scoped_contains(generated_code, 'device_is_ready', scope='code_only')
-    burst_pos = max(
-        find_in_code(generated_code, "i2c_burst_read"),
-        find_in_code(generated_code, "i2c_write_read"),
-        find_in_code(generated_code, "i2c_transfer"),
-    )
-    ready_pos = find_in_code(generated_code, "device_is_ready")
-    order_ok = (
-        has_ready
-        and ready_pos != -1
-        and burst_pos != -1
-        and ready_pos < burst_pos
+    # Call flow, not file offsets: a read helper defined above main() that
+    # main() only calls after its device_is_ready() check is in order.
+    order_ok = ordered_in_call_flow(
+        generated_code,
+        ["device_is_ready"],
+        ["i2c_burst_read", "i2c_write_read", "i2c_transfer"],
     )
     details.append(
         CheckDetail(

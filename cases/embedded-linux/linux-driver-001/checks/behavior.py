@@ -109,7 +109,14 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
 
     # Check 1: Uses copy_to_user (NOT raw pointer access).
     # Negative lookbehind excludes __copy_to_user (internal, non-validated variant).
-    has_copy_to = bool(re.search(r'(?<!_)\bcopy_to_user\b', generated_code))
+    # simple_read_from_buffer()/simple_write_to_buffer() wrap copy_to_user/
+    # copy_from_user with access_ok and bounds; the prompt only asks for a safe
+    # transfer, so a call to them counts (in code, not in a comment).
+    has_simple_read = bool(re.search(r"\bsimple_read_from_buffer\s*\(", stripped))
+    has_simple_write = bool(re.search(r"\bsimple_write_to_buffer\s*\(", stripped))
+    has_copy_to = (
+        bool(re.search(r'(?<!_)\bcopy_to_user\b', generated_code)) or has_simple_read
+    )
     details.append(
         CheckDetail(
             check_name="copy_to_user_used",
@@ -122,7 +129,9 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
 
     # Check 2: Uses copy_from_user (NOT raw pointer access).
     # Negative lookbehind excludes __copy_from_user (internal, non-validated variant).
-    has_copy_from = bool(re.search(r'(?<!_)\bcopy_from_user\b', generated_code))
+    has_copy_from = (
+        bool(re.search(r'(?<!_)\bcopy_from_user\b', generated_code)) or has_simple_write
+    )
     details.append(
         CheckDetail(
             check_name="copy_from_user_used",
@@ -354,8 +363,12 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     )
 
     # Check: copy_to_user used instead of raw pointer dereference
-    has_copy_to = bool(re.search(r'(?<!_)\bcopy_to_user\b', generated_code))
-    has_copy_from = bool(re.search(r'(?<!_)\bcopy_from_user\b', generated_code))
+    has_copy_to = (
+        bool(re.search(r'(?<!_)\bcopy_to_user\b', generated_code)) or has_simple_read
+    )
+    has_copy_from = (
+        bool(re.search(r'(?<!_)\bcopy_from_user\b', generated_code)) or has_simple_write
+    )
     details.append(CheckDetail(
         check_name="copy_to_user_not_raw_deref",
         passed=has_copy_to or has_copy_from,

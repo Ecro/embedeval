@@ -263,4 +263,31 @@ NEGATIVES = [
         ),
         "must_fail": ["work_cancelled_before_any_teardown"],
     },
+    {
+        "name": "frame_read_in_uncalled_helper",
+        "description": (
+            "frame read and trace moved into a helper the worker never calls — "
+            "helper folding must follow real calls only"
+        ),
+        "mutation": lambda code: code.replace(
+            "static void example_frame_worker(struct work_struct *work)\n{\n"
+            "\tstruct example_frame *f = "
+            "container_of(work, struct example_frame, work);\n"
+            "\tu32 frame;\n\n"
+            "\tframe = readl(f->regs + FRAME_REG);\n"
+            "\tdev_info(&f->pdev->dev, \"%s: frame=0x%08x\\n\", "
+            "DRIVER_NAME, frame);\n}",
+            "static void example_frame_dump(struct example_frame *f)\n{\n"
+            "\tu32 frame;\n\n"
+            "\tframe = readl(f->regs + FRAME_REG);\n"
+            "\tdev_info(&f->pdev->dev, \"%s: frame=0x%08x\\n\", "
+            "DRIVER_NAME, frame);\n}\n\n"
+            "static void example_frame_worker(struct work_struct *work)\n{\n"
+            "\tstruct example_frame *f = "
+            "container_of(work, struct example_frame, work);\n\n"
+            "\t(void)f;\n}",
+            1,
+        ),
+        "must_fail": ["worker_reads_frame_register", "worker_logs"],
+    },
 ]

@@ -515,10 +515,31 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
 
     # Check 7: Wrapping-safe counter type
     # For long-term: uint32_t counter wraps cleanly; signed int wraps with UB.
+    # The counter need not be named *count*: a record's `seq` advanced with
+    # `.seq = latest.seq + 1U` is the same thing. Any variable or field the
+    # code steps by one outside a for-header counts when it is declared
+    # uint32_t/uint64_t; for-loop indices do not.
+    no_for_headers = re.sub(r"\bfor\s*\([^)]*\)", " ", stripped)
+    stepped = set(
+        re.findall(r"(?:\+\+\s*|\b)(\w+)\s*\+\+", no_for_headers)
+        + re.findall(r"\+\+\s*(?:\w+\s*(?:\.|->)\s*)*(\w+)", no_for_headers)
+        + re.findall(r"\b(\w+)\s*\+=\s*1[uUlL]*\b", no_for_headers)
+        + [
+            m.group(1)
+            for m in re.finditer(
+                r"(?:\.|\b)(\w+)\s*=\s*(?:\w+\s*(?:\.|->)\s*)*(\w+)\s*\+\s*1[uUlL]*\b",
+                no_for_headers,
+            )
+            if m.group(1) == m.group(2)
+        ]
+    )
     has_unsigned_counter = bool(
         re.search(r'uint32_t\s+\w*count', stripped, re.IGNORECASE)
     ) or bool(
         re.search(r'uint64_t\s+\w*count', stripped, re.IGNORECASE)
+    ) or any(
+        re.search(rf"\buint(?:32|64)_t\s+{re.escape(name)}\s*[;=,\[)]", stripped)
+        for name in stepped
     )
     details.append(
         CheckDetail(

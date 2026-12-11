@@ -5,7 +5,6 @@ import re
 from embedeval.models import CheckDetail
 from embedeval.check_utils import (
     check_no_cross_platform_apis,
-    check_qualifier_on_variable,
     has_sleep_call,
     strip_comments,
 )
@@ -29,19 +28,8 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
-    # Check 2: Counter is volatile (ISR-safe access)
-    # Uses word-boundary + qualifier-on-variable check to avoid matching comments
-    # e.g., "/* counter should be volatile */" must not pass
-    has_volatile = check_qualifier_on_variable(generated_code, "volatile", r"counter")
-    details.append(
-        CheckDetail(
-            check_name="counter_is_volatile",
-            passed=has_volatile,
-            expected="Counter declared volatile for ISR-safe access",
-            actual="present" if has_volatile else "missing",
-            check_type="constraint",
-        )
-    )
+    # (No volatile check: the prompt never asks for it, and main reads the
+    # counter after k_sleep(), a call the compiler cannot move the load across.)
 
     # Check 3: Timer period uses 500ms (as specified)
     has_500ms = bool(re.search(r"K_MSEC\s*\(\s*500\s*\)", generated_code))

@@ -14,7 +14,7 @@ EmbedEval is a benchmark for evaluating LLM capability in embedded firmware code
 | **Difficulty** | 29 easy, 120 medium, 160 hard |
 | **Private held-out** | 58 cases (18%) for contamination prevention |
 | **Evaluation scenarios** | 2 (generation, bugfix) |
-| **Negatives (mutation tests)** | 235 cases, 1570 must_fail mutations |
+| **Negatives (mutation tests)** | 236 cases, 1670 must_fail mutations |
 
 ### Platform Distribution
 

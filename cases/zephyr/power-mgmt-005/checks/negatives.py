@@ -282,3 +282,179 @@ NEGATIVES += [
         "must_fail": ["all_three_devices_suspended"],
     },
 ]
+
+
+# Suspending through a per-device helper (suspend_one) is valid; these seed
+# the bugs the helper form can still hide.
+_HELPERS = """static int suspend_one(const struct device *dev, bool *flag)
+{
+	int ret = pm_device_action_run(dev, PM_DEVICE_ACTION_SUSPEND);
+
+	if (ret < 0) {
+		return ret;
+	}
+	*flag = true;
+	return 0;
+}
+
+static void resume_one(const struct device *dev, bool *flag)
+{
+	if (*flag && pm_device_action_run(dev, PM_DEVICE_ACTION_RESUME) == 0) {
+		*flag = false;
+	}
+}
+
+"""
+
+_HELPER_SKIPS_DEV_A = _HELPERS + """static int suspend_all(void)
+{
+	int ret;
+
+	ret = suspend_one(dev_c, &dev_c_suspended);
+	if (ret < 0) {
+		return ret;
+	}
+	ret = suspend_one(dev_b, &dev_b_suspended);
+	if (ret < 0) {
+		goto undo_c;
+	}
+	return 0;
+
+undo_c:
+	resume_one(dev_c, &dev_c_suspended);
+	return ret;
+}
+"""
+
+_HELPER_NO_ROLLBACK = _HELPERS + """static int suspend_all(void)
+{
+	int ret;
+
+	ret = suspend_one(dev_c, &dev_c_suspended);
+	if (ret < 0) {
+		return ret;
+	}
+	ret = suspend_one(dev_b, &dev_b_suspended);
+	if (ret < 0) {
+		return ret;
+	}
+	ret = suspend_one(dev_a, &dev_a_suspended);
+	if (ret < 0) {
+		return ret;
+	}
+	return 0;
+}
+"""
+
+
+# Loop that breaks on failure and rolls back after the loop with a counter.
+def _deferred_rollback(rollback_header: str) -> str:
+    return (
+        "static int suspend_all(void)\n{\n"
+        "\tconst struct device *tbl[] = { dev_c, dev_b, dev_a };\n"
+        "\tsize_t done = 0;\n\tint ret = 0;\n\n"
+        "\tfor (size_t i = 0; i < 3; i++) {\n"
+        "\t\tret = pm_device_action_run(tbl[i], PM_DEVICE_ACTION_SUSPEND);\n"
+        "\t\tif (ret < 0) {\n\t\t\tbreak;\n\t\t}\n"
+        "\t\tdone++;\n\t}\n\n"
+        "\tif (ret < 0) {\n"
+        f"\t\tfor ({rollback_header}) {{\n"
+        "\t\t\tpm_device_action_run(tbl[j - 1], PM_DEVICE_ACTION_RESUME);\n"
+        "\t\t}\n\t\treturn ret;\n\t}\n\treturn 0;\n}\n"
+    )
+
+
+_DEFERRED_NO_ROLLBACK = """static int suspend_all(void)
+{
+	const struct device *tbl[] = { dev_c, dev_b, dev_a };
+	int ret = 0;
+
+	for (size_t i = 0; i < 3; i++) {
+		ret = pm_device_action_run(tbl[i], PM_DEVICE_ACTION_SUSPEND);
+		if (ret < 0) {
+			break;
+		}
+	}
+
+	if (ret < 0) {
+		return ret;
+	}
+	return 0;
+}
+"""
+
+NEGATIVES += [
+    {
+        "name": "helper_suspend_skips_dev_a",
+        "description": (
+            "suspend_all suspends through a helper but never calls it for dev_a"
+        ),
+        "mutation": _replace_suspend_all(_HELPER_SKIPS_DEV_A),
+        "must_fail": ["all_three_devices_suspended"],
+    },
+    {
+        "name": "helper_suspend_no_rollback",
+        "description": (
+            "suspend_all suspends through a helper and returns on failure "
+            "without resuming"
+        ),
+        "mutation": _replace_suspend_all(_HELPER_NO_ROLLBACK),
+        "must_fail": ["rollback_on_failure"],
+    },
+    {
+        "name": "deferred_rollback_forward_order",
+        "description": "the rollback after the suspend loop resumes dev_c before dev_b",
+        "mutation": _replace_suspend_all(
+            _deferred_rollback("size_t j = 1; j <= done; j++")
+        ),
+        "must_fail": ["rollback_resumes_suspended_in_reverse"],
+    },
+    {
+        "name": "deferred_rollback_missing",
+        "description": (
+            "the suspend loop breaks on failure and the error check after it "
+            "resumes nothing"
+        ),
+        "mutation": _replace_suspend_all(_DEFERRED_NO_ROLLBACK),
+        "must_fail": ["rollback_on_failure", "rollback_resumes_suspended_in_reverse"],
+    },
+]
+
+NEGATIVES += [
+    {
+        "name": "helper_flag_never_set",
+        "description": (
+            "suspend_all hands dev_b's flag to a helper that never sets it, "
+            "so resume_all leaves dev_b suspended"
+        ),
+        "mutation": _replace_suspend_all(
+            _HELPERS.replace("\t*flag = true;\n", "\t(void)flag;\n")
+            + """static int suspend_all(void)
+{
+	int ret;
+
+	ret = suspend_one(dev_c, &dev_c_suspended);
+	if (ret < 0) {
+		return ret;
+	}
+	ret = suspend_one(dev_b, &dev_b_suspended);
+	if (ret < 0) {
+		goto undo_c;
+	}
+	ret = suspend_one(dev_a, &dev_a_suspended);
+	if (ret < 0) {
+		goto undo_b;
+	}
+	return 0;
+
+undo_b:
+	resume_one(dev_b, &dev_b_suspended);
+undo_c:
+	resume_one(dev_c, &dev_c_suspended);
+	return ret;
+}
+"""
+        ),
+        "must_fail": ["suspended_state_recorded"],
+    },
+]

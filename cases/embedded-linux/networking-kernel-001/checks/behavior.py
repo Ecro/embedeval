@@ -120,7 +120,16 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     worker_body = _find_worker_body(generated_code)
 
     # 1. nf_hook_ops struct declared.
-    has_struct = has_nf_hook_ops_struct(generated_code)
+    # Section attributes between the declarator and '=' (`ops[] __read_mostly
+    # = {...}`, as in-tree netfilter modules write it) are still a declaration;
+    # the shared helper stops at the attribute, so accept that form here.
+    has_struct = has_nf_hook_ops_struct(generated_code) or bool(
+        re.search(
+            r"\bstruct\s+nf_hook_ops\s+\w+\s*(?:\[[^\]]*\])?\s*"
+            r"(?:__\w+\s*(?:\([^)]*\)\s*)?)+=",
+            strip_comments(generated_code),
+        )
+    )
     details.append(
         CheckDetail(
             check_name="nf_hook_ops_struct_declared",

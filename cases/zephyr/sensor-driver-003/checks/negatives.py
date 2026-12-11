@@ -16,3 +16,17 @@ NEGATIVES = [
         "must_fail": ["channel_get_results_checked"],
     },
 ]
+
+NEGATIVES += [
+    {
+        "name": "x_read_before_fetch",
+        "description": "the X axis is read before sensor_sample_fetch() samples",
+        "mutation": lambda code: code.replace(
+            "\tint ret = sensor_sample_fetch(dev);\n",
+            "\tint ret = sensor_channel_get(dev, SENSOR_CHAN_ACCEL_X, &xyz[0]);\n\n"
+            "\tret = sensor_sample_fetch(dev);\n",
+            1,
+        ),
+        "must_fail": ["fetch_before_channel_get"],
+    },
+]

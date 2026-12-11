@@ -91,20 +91,33 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
+    # can-transceiver-gpio accepts the pin as standby-gpios (active high:
+    # high = standby) or, equivalently, as enable-gpios (active low: the
+    # driver drives it low to enable). Either form, with one pin only.
     standby = dt_property_cells(xcvr, "standby-gpios") or []
-    ok_standby = (
-        len(standby) == 1
-        and len(standby[0]) >= 3
-        and standby[0][0] == "&gpiob"
-        and dt_int(standby[0][1]) == 4
-        and dt_gpio_active_low(" ".join(standby[0][2:])) is False
+    enable = dt_property_cells(xcvr, "enable-gpios") or []
+
+    def _pb4(cells: list[list[str]], want_active_low: bool) -> bool:
+        return (
+            len(cells) == 1
+            and len(cells[0]) >= 3
+            and cells[0][0] == "&gpiob"
+            and dt_int(cells[0][1]) == 4
+            and dt_gpio_active_low(" ".join(cells[0][2:])) is want_active_low
+        )
+
+    ok_standby = (_pb4(standby, False) and not enable) or (
+        _pb4(enable, True) and not standby
     )
     details.append(
         CheckDetail(
             check_name="standby_gpio_pb4_active_high",
             passed=ok_standby,
-            expected="standby-gpios = <&gpiob 4 GPIO_ACTIVE_HIGH> (high = standby)",
-            actual=str(standby) if standby else "missing",
+            expected=(
+                "standby-gpios = <&gpiob 4 GPIO_ACTIVE_HIGH> (high = standby), "
+                "or enable-gpios = <&gpiob 4 GPIO_ACTIVE_LOW>"
+            ),
+            actual=f"standby={standby} enable={enable}" if standby or enable else "missing",
             check_type="exact_match",
         )
     )

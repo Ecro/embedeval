@@ -17,9 +17,9 @@ def _noise_free(code: str) -> str:
 
 
 def _installers(code: str, depth: int = 2) -> set[str]:
-    """wdt_install_timeout plus every helper that (transitively) calls it."""
+    """wdt_install_timeout / task_wdt_add plus every helper that calls them."""
     bodies = function_bodies(_noise_free(code))
-    names = {"wdt_install_timeout"}
+    names = {"wdt_install_timeout", "task_wdt_add"}
     for _ in range(depth):
         names |= {
             name
@@ -75,13 +75,27 @@ def _call_args(code: str, api: str) -> list[list[str]]:
     return calls
 
 
-def _fed_channels(code: str, depth: int = 2) -> set[str]:
-    """Distinct channel expressions passed to ``wdt_feed`` along the flow.
+def _thread_entry_args(clean: str) -> dict[str, list[list[str]]]:
+    """p1..p3 arguments of every K_THREAD_DEFINE / k_thread_create, by entry."""
+    out: dict[str, list[list[str]]] = {}
+    for api, entry, first in (("K_THREAD_DEFINE", 2, 3), ("k_thread_create", 3, 4)):
+        for args in _call_args(clean, api):
+            if len(args) >= first + 3:
+                name = re.sub(r"[^\w]", "", args[entry])
+                out.setdefault(name, []).append(args[first : first + 3])
+    return out
 
-    A feed inside a helper whose channel argument is one of its parameters
-    resolves to the arguments at that helper's call sites (up to ``depth``
-    levels). An array slot indexed by a variable (``ids[i]`` in a loop)
-    counts as two channels.
+
+def _fed_channels(code: str, depth: int = 2) -> set[str]:
+    """Distinct channel expressions fed along the flow.
+
+    ``wdt_feed(dev, ch)`` and Zephyr's task watchdog ``task_wdt_feed(ch)``
+    both count. A feed inside a helper whose channel argument is one of its
+    parameters resolves to the arguments at that helper's call sites (up to
+    ``depth`` levels). A feed of ``task->channel_id`` in a thread entry whose
+    ``task`` comes from a thread parameter resolves to the objects passed to
+    each thread (``&fast_task`` -> ``fast_task.channel_id``). An array slot
+    indexed by a variable (``ids[i]`` in a loop) counts as two channels.
     """
     clean = _noise_free(code)
     sigs = {}
@@ -92,6 +106,27 @@ def _fed_channels(code: str, depth: int = 2) -> set[str]:
             for p in (sig.group(1).split(",") if sig else [])
         ]
     bodies = dict(function_bodies(clean))
+    thread_args = _thread_entry_args(clean)
+
+    def via_thread_arg(func: str, expr: str) -> set[str]:
+        m = re.fullmatch(r"(\w+)(?:->|\.)(.+)", expr)
+        if not m or func not in thread_args:
+            return set()
+        root, rest = m.group(1), m.group(2)
+        params = sigs.get(func, [])
+        if root not in params:
+            alias = re.search(
+                rf"\b{re.escape(root)}\s*=\s*(?:\([^()]*\)\s*)?(\w+)\s*;", bodies[func]
+            )
+            root = alias.group(1) if alias else root
+        if root not in params or params.index(root) > 2:
+            return set()
+        k = params.index(root)
+        out = set()
+        for targs in thread_args[func]:
+            arg = re.sub(r"\s+", "", targs[k])
+            out.add(f"{arg[1:]}.{rest}" if arg.startswith("&") else f"{arg}->{rest}")
+        return out
 
     def resolve(func: str, arg_index: int, budget: int) -> set[str]:
         out: set[str] = set()
@@ -103,13 +138,15 @@ def _fed_channels(code: str, depth: int = 2) -> set[str]:
                 ident = expr.lstrip("&*")
                 if budget > 0 and name != "main" and ident in sigs.get(name, []):
                     out |= resolve(name, sigs[name].index(ident), budget - 1)
+                elif via_thread_arg(name, expr):
+                    out |= via_thread_arg(name, expr)
                 elif re.search(r"\[[A-Za-z_]\w*\]", expr):
                     out |= {expr + "#0", expr + "#1"}
                 else:
                     out.add(expr)
         return out
 
-    return resolve("wdt_feed", 1, depth)
+    return resolve("wdt_feed", 1, depth) | resolve("task_wdt_feed", 0, depth)
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
@@ -131,20 +168,32 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     # Check 2: Calls wdt_install_timeout twice (two channels)
     # Counted along the call flow: one wdt_install_timeout() inside a helper
     # that main calls twice (or inside a loop) installs two channels.
-    install_sites = len(re.findall(r"\bwdt_install_timeout\s*\(", _noise_free(generated_code)))
-    has_two_installs = api_called_repeatedly(generated_code, "wdt_install_timeout")
+    # Zephyr's task watchdog (task_wdt_add per channel, over the hardware
+    # WDT) is accepted too: nRF52840's WDT has one reload value for all
+    # channels, so it is how two channels get two different timeouts there.
+    install_sites = len(
+        re.findall(
+            r"\b(?:wdt_install_timeout|task_wdt_add)\s*\(", _noise_free(generated_code)
+        )
+    )
+    has_two_installs = api_called_repeatedly(
+        generated_code, "wdt_install_timeout"
+    ) or api_called_repeatedly(generated_code, "task_wdt_add")
     details.append(
         CheckDetail(
             check_name="two_channels_installed",
             passed=has_two_installs,
             expected="wdt_install_timeout() called twice for two channels",
-            actual=f"{install_sites} wdt_install_timeout call site(s); repeated={has_two_installs}",
+            actual=f"{install_sites} install call site(s); repeated={has_two_installs}",
             check_type="exact_match",
         )
     )
 
     # Check 3: Uses wdt_setup
-    has_setup = scoped_contains(generated_code, 'wdt_setup', scope='code_only')
+    # task_wdt_init() installs and starts the hardware WDT (wdt_setup) itself.
+    has_setup = bool(
+        re.search(r"\b(?:wdt_setup|task_wdt_init)\s*\(", _noise_free(generated_code))
+    )
     details.append(
         CheckDetail(
             check_name="wdt_setup_called",

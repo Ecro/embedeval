@@ -229,4 +229,31 @@ NEGATIVES = [
         ),
         "must_fail": ["queues_private_copy_not_original"],
     },
+    {
+        "name": "guarded_kfree_skb_on_success",
+        "description": (
+            "success path frees with kfree_skb behind a plain non-NULL guard — a "
+            "guard is not a drop branch, so it must still count as the success path"
+        ),
+        "mutation": lambda code: code.replace(
+            "\t\tconsume_skb(skb);\n",
+            "\t\tif (skb) {\n\t\t\tkfree_skb(skb);\n\t\t}\n",
+            1,
+        ),
+        "must_fail": ["no_kfree_skb_on_success_path"],
+    },
+    {
+        "name": "drop_branch_then_kfree_on_success",
+        "description": (
+            "a drop branch uses kfree_skb correctly, but the success path also "
+            "frees with kfree_skb instead of consume_skb"
+        ),
+        "mutation": lambda code: code.replace(
+            "\t\tconsume_skb(skb);\n",
+            "\t\tif (!skb->len) {\n\t\t\tkfree_skb(skb);\n\t\t\tcontinue;\n\t\t}\n"
+            "\t\tkfree_skb(skb);\n",
+            1,
+        ),
+        "must_fail": ["no_kfree_skb_on_success_path"],
+    },
 ]

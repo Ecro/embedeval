@@ -160,6 +160,53 @@ class TestEnvironmentDependency:
     def test_self_conflict_not_exempt(self) -> None:
         assert not is_environment_dependency("(!FOO) (=n)", {"FOO"})
 
+    def test_own_symbol_blocked_by_board(self) -> None:
+        deps = "USBD_CDC_ACM_CLASS (=n)"
+        assert is_environment_dependency(
+            deps, {"USBD_CDC_ACM_CLASS"}, {"USBD_CDC_ACM_CLASS"}
+        )
+        assert not is_environment_dependency(deps, {"USBD_CDC_ACM_CLASS"})
+
+
+class TestEnvironmentChain:
+    def test_dependency_on_board_blocked_symbol_exempt(self) -> None:
+        tree = KconfigDiagnostics(
+            ran=True,
+            unmet={
+                "USBD_CDC_ACM_CLASS": "DT_HAS_ZEPHYR_CDC_ACM_UART_ENABLED (=n)",
+                "CDC_ACM_SERIAL_INITIALIZE_AT_BOOT": "USBD_CDC_ACM_CLASS (=n)",
+            },
+        )
+        frag = (
+            "CONFIG_USBD_CDC_ACM_CLASS=y\nCONFIG_CDC_ACM_SERIAL_INITIALIZE_AT_BOOT=y\n"
+        )
+        assert judge(frag, tree) == []
+
+    def test_dependency_on_really_unmet_symbol_fails(self) -> None:
+        tree = KconfigDiagnostics(
+            ran=True,
+            unmet={
+                "BT_MESH": "BT_OBSERVER (=n)",
+                "BT_MESH_PROXY": "BT_MESH (=n)",
+            },
+        )
+        frag = "CONFIG_BT_MESH=y\nCONFIG_BT_MESH_PROXY=y\n"
+        assert judge(frag, tree) == [
+            "CONFIG_BT_MESH: unmet dependency BT_OBSERVER (=n)",
+            "CONFIG_BT_MESH_PROXY: unmet dependency BT_MESH (=n)",
+        ]
+
+    def test_chain_needs_fragment_share(self) -> None:
+        # The blocked symbol was not set by the fragment: not its share.
+        tree = KconfigDiagnostics(
+            ran=True,
+            unmet={"CDC_ACM_SERIAL_INITIALIZE_AT_BOOT": "USBD_CDC_ACM_CLASS (=n)"},
+        )
+        assert judge("CONFIG_CDC_ACM_SERIAL_INITIALIZE_AT_BOOT=y\n", tree) == [
+            "CONFIG_CDC_ACM_SERIAL_INITIALIZE_AT_BOOT: unmet dependency "
+            "USBD_CDC_ACM_CLASS (=n)"
+        ]
+
 
 class TestJudge:
     def test_valid_fragment(self) -> None:

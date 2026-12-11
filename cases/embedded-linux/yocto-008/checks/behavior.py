@@ -3,7 +3,7 @@
 import re
 
 from embedeval.models import CheckDetail
-from embedeval.check_utils import scoped_contains
+from embedeval.check_utils import scoped_contains, strip_yocto_comments
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
@@ -38,8 +38,13 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
 
     # Check 3: No wrong SPDX like "GPLv2" or bare "GPL-2.0" (must be "GPL-2.0-only")
     # (LLM failure: using non-SPDX names)
-    has_gplv2 = scoped_contains(generated_code, 'GPLv2', scope='raw')
-    has_gpl20 = bool(re.search(r'"GPL-2\.0"[^-]', generated_code)) or generated_code.endswith('"GPL-2.0"')
+    # Recipe lines only: "# md5 of the FSF GPLv2 text" is a comment about the
+    # license file, not a LICENSE identifier.
+    recipe = strip_yocto_comments(generated_code)
+    has_gplv2 = "GPLv2" in recipe
+    has_gpl20 = bool(re.search(r'"GPL-2\.0"[^-]', recipe)) or recipe.rstrip().endswith(
+        '"GPL-2.0"'
+    )
     details.append(
         CheckDetail(
             check_name="correct_gpl_spdx_format",

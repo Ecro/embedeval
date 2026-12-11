@@ -242,4 +242,37 @@ NEGATIVES = [
         ),
         "must_fail": ["register_family_error_returned"],
     },
+    {
+        "name": "name_from_non_string_macro",
+        "description": (
+            ".name set from a macro that is not a string literal — macro inlining "
+            "must only accept #define NAME \"str\""
+        ),
+        "mutation": lambda code: code.replace(
+            '\t.name     = "embedeval_genl",',
+            "\t.name     = FAMILY_NAME_BUF,",
+            1,
+        ).replace(
+            "static struct genl_family embedeval_genl_family = {",
+            "#define FAMILY_NAME_BUF family_name_buf\n"
+            "static struct genl_family embedeval_genl_family = {",
+            1,
+        ),
+        "must_fail": ["genl_family_has_name_field"],
+    },
+    {
+        "name": "ro_after_init_family_without_ops",
+        "description": (
+            "family declared __ro_after_init but with no .ops/.n_ops — the "
+            "attribute-tolerant match must still require the 5.15 ops fields"
+        ),
+        "mutation": lambda code: code.replace(
+            "static struct genl_family embedeval_genl_family = {",
+            "static struct genl_family embedeval_genl_family __ro_after_init = {",
+            1,
+        )
+        .replace("\t.ops      = embedeval_genl_ops,\n", "", 1)
+        .replace("\t.n_ops    = ARRAY_SIZE(embedeval_genl_ops),\n", "", 1),
+        "must_fail": ["genl_family_struct_declared", "genl_family_has_ops_field"],
+    },
 ]

@@ -315,15 +315,17 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
-    # Check 3: Completion synchronization for both channels
-    sem_count = generated_code.count("k_sem_take") + generated_code.count("K_SEM_DEFINE")
-    has_dual_sync = sem_count >= 2
+    # Check 3: Completion synchronization for both channels: a completion wait
+    # that runs for each channel -- two wait call sites, a wait inside a loop,
+    # a per-transfer wait helper called twice, or a wait-for-all (k_poll,
+    # k_event_wait_all). Spelling count alone failed a k_sem_take in a helper.
+    has_dual_sync = waits_for_both(generated_code)
     details.append(
         CheckDetail(
             check_name="completion_sync_for_both_channels",
             passed=has_dual_sync,
             expected="Synchronization mechanism for both channel completions",
-            actual=f"semaphore references={sem_count}",
+            actual="waits for both" if has_dual_sync else "one completion wait only",
             check_type="constraint",
         )
     )

@@ -82,6 +82,20 @@ NEGATIVES = [
         "factor_id": "F3.2",
     },
     {
+        "name": "custom_do_compile_beside_comment",
+        "description": (
+            "A comment says no do_compile() is needed, but the recipe still "
+            "overrides it — comments are ignored, the override is not."
+        ),
+        "mutation": lambda code: code.replace(
+            'KERNEL_MODULE_AUTOLOAD += "mymodule"\n',
+            'KERNEL_MODULE_AUTOLOAD += "mymodule"\n\n'
+            "# The module class runs kbuild; no custom do_compile() is needed.\n"
+            'do_compile() {\n    oe_runmake -C ${STAGING_KERNEL_DIR} M=${S}\n}\n',
+        ),
+        "must_fail": ["no_custom_do_compile"],
+    },
+    {
         "name": "legacy_license_name",
         "description": "Use pre-SPDX license identifier 'GPLv2' instead of SPDX 'GPL-2.0-only'.",
         "mutation": lambda code: code.replace(

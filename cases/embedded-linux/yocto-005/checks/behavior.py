@@ -3,7 +3,7 @@
 import re
 
 from embedeval.models import CheckDetail
-from embedeval.check_utils import scoped_contains
+from embedeval.check_utils import scoped_contains, strip_yocto_comments
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
@@ -76,7 +76,11 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
 
     # Check 6: No custom do_compile (module class handles it)
     # (LLM failure: writing do_compile that bypasses kbuild integration)
-    has_custom_compile = scoped_contains(generated_code, 'do_compile()', scope='raw')
+    # Recipe comments are not code: "# no custom do_compile() is needed" used
+    # to read as an override.
+    has_custom_compile = bool(
+        re.search(r"\bdo_compile\s*\(\s*\)", strip_yocto_comments(generated_code))
+    )
     details.append(
         CheckDetail(
             check_name="no_custom_do_compile",

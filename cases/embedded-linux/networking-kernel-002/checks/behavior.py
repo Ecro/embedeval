@@ -39,6 +39,72 @@ def _find_worker_body(code: str) -> str:
     return ""
 
 
+def _innermost_block(body: str, pos: int) -> tuple[int, int]:
+    """(open, close) of the innermost brace block around ``pos``.
+
+    (-1, -1) at top level.
+    """
+    depth = 0
+    for i in range(pos - 1, -1, -1):
+        if body[i] == "}":
+            depth += 1
+        elif body[i] == "{":
+            if depth == 0:
+                d = 0
+                for j in range(i, len(body)):
+                    d += {"{": 1, "}": -1}.get(body[j], 0)
+                    if d == 0:
+                        return i, j
+                return i, len(body)
+            depth -= 1
+    return -1, -1
+
+
+def _arm_kind(body: str, open_idx: int) -> str | None:
+    """'if' / 'else' when the block opening at ``open_idx`` is a branch arm."""
+    head = body[:open_idx].rstrip()
+    if re.search(r"\belse$", head):
+        return "else"
+    if head.endswith(")"):
+        depth = 0
+        for i in range(len(head) - 1, -1, -1):
+            depth += {")": 1, "(": -1}.get(head[i], 0)
+            if depth == 0:
+                return "if" if re.search(r"\bif\s*$", head[:i]) else None
+    return None
+
+
+def _kfree_skb_on_success_path(worker: str) -> bool:
+    """kfree_skb() is reached on the normal path, not only on a drop branch.
+
+    A drop branch is an ``if``/``else`` arm that leaves the iteration
+    (continue/break/return/goto), an ``if`` arm with an ``else``, or the
+    ``else`` arm itself — e.g. ``if (bad) { kfree_skb(skb); continue; }``
+    followed by ``consume_skb(skb)``. Unconditional or merely guarded
+    (``if (skb) kfree_skb(skb);``) frees count as the success path.
+    """
+    for m in re.finditer(r"\bkfree_skb\s*\(", worker):
+        stmt = max(worker.rfind(ch, 0, m.start()) for ch in ";{}") + 1
+        prefix = worker[stmt:m.start()]
+        if re.match(r"\s*(?:if\s*\(|else\b)", prefix):
+            end = worker.find(";", m.end())
+            after = worker[end + 1:]
+            if re.match(r"\s*else\b", prefix) or re.match(r"\s*else\b", after):
+                continue
+            return True
+        open_idx, close_idx = _innermost_block(worker, m.start())
+        kind = _arm_kind(worker, open_idx) if open_idx != -1 else None
+        if kind is None:
+            return True
+        block = worker[open_idx + 1:close_idx]
+        if kind == "else" or re.search(r"\b(?:continue|break|return|goto)\b", block):
+            continue
+        if re.match(r"\s*else\b", worker[close_idx + 1:]):
+            continue
+        return True
+    return False
+
+
 def _find_enqueue_body(code: str) -> str:
     """Locate the producer function — the first non-init function that
     passes a struct sk_buff * argument and is NOT the worker
@@ -240,7 +306,9 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
 
     # 9. Worker MUST NOT call kfree_skb on the success path — if present
     # it signals wrong free fn for dropwatch instrumentation.
-    worker_kfree = has_api_call(worker_body, "kfree_skb")
+    # kfree_skb on a separate drop branch (a packet the worker rejects) is the
+    # right free there; only kfree_skb on the consume path is the bug.
+    worker_kfree = _kfree_skb_on_success_path(worker_body)
     details.append(
         CheckDetail(
             check_name="no_kfree_skb_on_success_path",

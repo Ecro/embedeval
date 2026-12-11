@@ -6,7 +6,7 @@ from embedeval.check_utils import check_no_cross_platform_apis
 from embedeval.models import CheckDetail
 from embedeval.check_utils import blank_comments
 from embedeval.check_utils import scoped_contains
-from embedeval.check_utils import find_in_code
+from embedeval.check_utils import ordered_in_call_flow
 from embedeval.check_utils import strip_comments
 
 # BLE-specific cross-platform hallucination patterns (not in check_utils)
@@ -48,10 +48,11 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
-    # Check 2: bt_enable before bt_le_adv_start (ordering by source position)
-    enable_pos = find_in_code(generated_code, "bt_enable")
-    adv_pos = find_in_code(generated_code, "bt_le_adv_start")
-    order_ok = enable_pos != -1 and adv_pos != -1 and enable_pos < adv_pos
+    # Check 2: bt_enable before bt_le_adv_start, in call order (a restart
+    # helper defined above main() must not invert a whole-file offset)
+    order_ok = ordered_in_call_flow(
+        generated_code, ["bt_enable"], ["bt_le_adv_start"]
+    )
     details.append(
         CheckDetail(
             check_name="enable_before_advertise",

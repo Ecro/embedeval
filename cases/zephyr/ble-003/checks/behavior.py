@@ -6,7 +6,8 @@ from embedeval.check_utils import check_no_cross_platform_apis
 from embedeval.models import CheckDetail
 from embedeval.check_utils import blank_comments
 from embedeval.check_utils import scoped_contains
-from embedeval.check_utils import find_in_code
+from embedeval.check_utils import ordered_in_call_flow
+from embedeval.check_utils import function_bodies
 
 _BLE_HALLUCINATED_APIS = [
     "BLEDevice.connect",
@@ -45,10 +46,11 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
-    # Check 2: bt_enable before advertising (ordering)
-    enable_pos = find_in_code(generated_code, "bt_enable")
-    adv_pos = find_in_code(generated_code, "bt_le_adv_start")
-    enable_first = enable_pos != -1 and adv_pos != -1 and enable_pos < adv_pos
+    # Check 2: bt_enable before bt_le_adv_start, in call order (a restart
+    # helper defined above main() must not invert a whole-file offset)
+    enable_first = ordered_in_call_flow(
+        generated_code, ["bt_enable"], ["bt_le_adv_start"]
+    )
     details.append(
         CheckDetail(
             check_name="enable_before_advertise",
@@ -83,15 +85,10 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
-    # Check 5: bt_gatt_notify called only when connection exists (guard on current_conn)
-    notify_idx = find_in_code(generated_code, "bt_gatt_notify")
-    pre_notify = generated_code[max(0, notify_idx - 100):notify_idx] if notify_idx != -1 else ""
-    has_conn_guard = notify_idx != -1 and (
-        "current_conn" in pre_notify
-        or "if (conn" in pre_notify
-        or "conn)" in pre_notify
-        or "if (current" in pre_notify
-    )
+    # Check 5: bt_gatt_notify called only when a connection exists. The test may
+    # sit anywhere earlier in the notifying function (`if (conn == NULL)
+    # continue;`, a ref taken under a lock) or in the caller of a notify helper.
+    has_conn_guard = _notify_guarded(generated_code)
     details.append(
         CheckDetail(
             check_name="notify_guarded_by_connection",
@@ -301,3 +298,35 @@ def _results_checked(code: str, apis: list[str]) -> bool:
     """At least one of ``apis`` is called, and every call of each is tested."""
     called = [a for a in apis if re.search(rf"\b{a}\s*\(", _blank_noise(code))]
     return bool(called) and all(_result_checked(code, a) for a in called)
+
+
+_CONN_TEST = re.compile(
+    r"\b(?:if|while)\s*\([^;{]*?\b\w*conn(?:ected|ection)?\b(?!\s*\()"
+    r"|\bbt_gatt_is_subscribed\s*\("
+)
+
+
+def _notify_guarded(code: str) -> bool:
+    """True when every bt_gatt_notify() call is preceded, in its function or
+    in a caller just before the call to that function, by a test on a
+    connection pointer/flag (or by bt_gatt_is_subscribed())."""
+    src = _blank_noise(code)
+    bodies = function_bodies(src)
+    sites = [
+        (name, body[: m.start()])
+        for name, body in bodies
+        for m in re.finditer(r"\bbt_gatt_notify\s*\(", body)
+    ]
+    if not sites:
+        return False
+    for name, before in sites:
+        if _CONN_TEST.search(before):
+            continue
+        callers = [
+            body[: m.start()]
+            for _n, body in bodies
+            for m in re.finditer(rf"\b{re.escape(name)}\s*\(", body)
+        ]
+        if not callers or not all(_CONN_TEST.search(c) for c in callers):
+            return False
+    return True

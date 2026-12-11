@@ -105,7 +105,11 @@ def assigned_symbols(fragment: str) -> list[str]:
     return out
 
 
-def is_environment_dependency(deps: str, enabled: set[str] | None = None) -> bool:
+def is_environment_dependency(
+    deps: str,
+    enabled: set[str] | None = None,
+    env_blocked: set[str] | None = None,
+) -> bool:
     """True if what is left unsatisfied describes the board/devicetree.
 
     ``deps`` is Kconfig's "unsatisfied dependencies" expression. Symbols the
@@ -114,19 +118,42 @@ def is_environment_dependency(deps: str, enabled: set[str] | None = None) -> boo
     only hardware is missing. ``SPI_NOR`` depends on
     ``DT_HAS_JEDEC_SPI_NOR_ENABLED && FLASH``: with ``CONFIG_FLASH=y`` in the
     fragment, the missing piece is a devicetree node, not a Kconfig line.
+
+    ``env_blocked`` are enabled symbols that are themselves off only for
+    board reasons. A dependency on them alone is a hardware gap one step
+    removed: ``CDC_ACM_SERIAL_INITIALIZE_AT_BOOT`` depends on
+    ``USBD_CDC_ACM_CLASS``, which is off where the board has no
+    ``zephyr,cdc-acm-uart`` node.
     """
     enabled = enabled or set()
-    symbols = [s for s in _DEP_SYMBOL_RE.findall(deps) if s not in enabled]
-    symbols += [
-        s
-        for s in re.findall(r"\b([A-Z][A-Z0-9_]{2,})\b", deps)
-        if s not in enabled and s not in symbols
+    env_blocked = env_blocked or set()
+    named = list(dict.fromkeys(_DEP_SYMBOL_RE.findall(deps)))
+    named += [
+        s for s in re.findall(r"\b([A-Z][A-Z0-9_]{2,})\b", deps) if s not in named
     ]
+    symbols = [s for s in named if s not in enabled]
     if not symbols:
-        # Only the fragment's own symbols are named, so the fragment conflicts
-        # with itself (e.g. ``!FOO`` while setting FOO=y) — never exempt.
-        return False
+        # Only the fragment's own symbols are named. If one of them is off for
+        # board reasons, that is why; otherwise the fragment conflicts with
+        # itself (e.g. ``!FOO`` while setting FOO=y) — never exempt.
+        own = [s for s in named if s in enabled]
+        return bool(own) and all(s in env_blocked for s in own)
     return all(s.startswith(_ENV_DEP_PREFIXES) for s in symbols)
+
+
+def _env_blocked(tree: KconfigDiagnostics, enabled: set[str]) -> set[str]:
+    """Enabled symbols left off only by the board, followed through chains."""
+    blocked: set[str] = set()
+    while True:
+        more = {
+            s
+            for s in enabled & set(tree.unmet)
+            if s not in blocked
+            and is_environment_dependency(tree.unmet[s], enabled, blocked)
+        }
+        if not more:
+            return blocked
+        blocked |= more
 
 
 def _enabled_symbols(fragment: str) -> set[str]:
@@ -143,7 +170,10 @@ def _symbol_problems(
     out: list[str] = []
     if sym in tree.not_configurable:
         out.append(f"CONFIG_{sym}: not user-configurable (no prompt)")
-    if sym in tree.unmet and not is_environment_dependency(tree.unmet[sym], enabled):
+    blocked = _env_blocked(tree, enabled)
+    if sym in tree.unmet and not is_environment_dependency(
+        tree.unmet[sym], enabled, blocked
+    ):
         out.append(f"CONFIG_{sym}: unmet dependency {tree.unmet[sym]}")
     if sym in tree.choice_overridden:
         out.append(f"CONFIG_{sym}: choice overridden by {tree.choice_overridden[sym]}")

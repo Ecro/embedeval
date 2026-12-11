@@ -119,6 +119,21 @@ _IPC_SEND = re.compile(
 )
 
 
+def _calls_sender(code: str, block: str, depth: int = 2) -> bool:
+    """``block`` calls a function (up to ``depth`` levels) that hands data to
+    another thread: ``if (++ticks >= N) { publish_report(&r); }``."""
+    bodies = dict(function_bodies(code))
+    for name in set(re.findall(r"\b(\w+)\s*\(", block)):
+        body = bodies.get(name)
+        if body is None:
+            continue
+        if _IPC_SEND.search(body):
+            return True
+        if depth > 0 and _calls_sender(code, body, depth - 1):
+            return True
+    return False
+
+
 def _decimation_factors(code: str) -> list[int]:
     """N of every ``if (count % N == 0)`` / ``if (++count >= N)`` whose block
     hands data to another thread — "send every N-th sample"."""
@@ -138,7 +153,8 @@ def _decimation_factors(code: str) -> list[int]:
             depth += {"{": 1, "}": -1}.get(code[j], 0)
             if depth == 0:
                 break
-        if not _IPC_SEND.search(code[start:j]):
+        block = code[start:j]
+        if not _IPC_SEND.search(block) and not _calls_sender(code, block):
             continue
         for operand in re.findall(r"(?:%|>=|==)\s*([A-Za-z_]\w*|\d+[uUlL]*)", cond):
             value = _eval_int(code, operand)
@@ -146,6 +162,41 @@ def _decimation_factors(code: str) -> list[int]:
                 factors.append(value)
     return factors
 
+
+
+def _thread_priority_args(code: str) -> list[str | None]:
+    """Priority argument text of every thread the program creates.
+
+    K_THREAD_DEFINE(name, stack, entry, p1, p2, p3, prio, ...) and
+    k_thread_create(thread, stack, size, entry, p1, p2, p3, prio, ...). A
+    k_thread_create() in a helper other than main whose priority is one of
+    the helper's parameters is counted at each call of the helper, with the
+    argument passed there (one level).
+    """
+    out: list[str | None] = [
+        a[6] for a in _call_args(code, "K_THREAD_DEFINE") if len(a) >= 9
+    ]
+    bodies = function_bodies(code)
+    for func, body in bodies:
+        for args in _call_args(body, "k_thread_create"):
+            if len(args) < 10:
+                continue
+            prio = args[7]
+            sig = re.search(rf"\b{re.escape(func)}\s*\(([^)]*)\)\s*\{{", code)
+            params = [
+                (re.findall(r"(\w+)\s*$", p.strip()) or [""])[0]
+                for p in (sig.group(1).split(",") if sig else [])
+            ]
+            if func != "main" and prio in params:
+                idx = params.index(prio)
+                for caller, caller_body in bodies:
+                    if caller == func:
+                        continue
+                    for call in _call_args(caller_body, func):
+                        out.append(call[idx] if len(call) > idx else None)
+            else:
+                out.append(prio)
+    return out
 
 
 _BLOCKING_SEND = ("k_msgq_put", "k_pipe_put", "k_pipe_write", "k_mbox_put")
@@ -256,8 +307,11 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     details: list[CheckDetail] = []
     stripped = strip_comments(generated_code)
 
-    # Check 1: At least 2 threads defined (task decomposition)
-    thread_defs = len(re.findall(r'K_THREAD_DEFINE|k_thread_create', stripped))
+    # Check 1: At least 2 threads defined (task decomposition). A
+    # k_thread_create() inside a start_thread(entry, prio, ...) wrapper counts
+    # once per call of the wrapper.
+    thread_prio_args = _thread_priority_args(stripped)
+    thread_defs = len(thread_prio_args)
     details.append(CheckDetail(
         check_name="multiple_threads",
         passed=thread_defs >= 2,
@@ -281,9 +335,22 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     # Check 3: Sensor thread has a different priority than the output thread.
     # K_THREAD_DEFINE(name, stack, entry, p1, p2, p3, prio, options, delay)
     # k_thread_create(thread, stack, size, entry, p1, p2, p3, prio, options, delay)
-    raw_prios = [a[6] for a in _call_args(stripped, "K_THREAD_DEFINE") if len(a) >= 9]
-    raw_prios += [a[7] for a in _call_args(stripped, "k_thread_create") if len(a) >= 10]
-    priorities = [_eval_int(stripped, p) for p in raw_prios]
+    # K_PRIO_PREEMPT(n) is n; K_PRIO_COOP(n) is n - 16 (default
+    # CONFIG_NUM_COOP_PRIORITIES), so both resolve through #defines.
+    prio_code = re.sub(r"\bK_PRIO_PREEMPT\s*\(", "(", stripped)
+    prio_code = re.sub(r"\bK_PRIO_COOP\s*\(", "(-16)+(", prio_code)
+    raw_prios = [p for p in thread_prio_args if p is not None]
+    priorities = [
+        _eval_int(
+            prio_code,
+            re.sub(
+                r"\bK_PRIO_COOP\s*\(",
+                "(-16)+(",
+                re.sub(r"\bK_PRIO_PREEMPT\s*\(", "(", p),
+            ),
+        )
+        for p in raw_prios
+    ]
     priorities = [p for p in priorities if p is not None]
     has_priority_diff = len(set(priorities)) >= 2
     details.append(CheckDetail(

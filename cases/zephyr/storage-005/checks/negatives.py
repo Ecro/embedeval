@@ -69,3 +69,20 @@ NEGATIVES += [
         "must_fail": ["free_space_checked_before_write"],
     },
 ]
+
+# The delete runs only at start-up, before the writes: both free-space checks
+# then report the same, unreclaimed space.
+NEGATIVES += [
+    {
+        "name": "delete_before_writes_only",
+        "description": "ID 1 is deleted before the writes, not between the free checks",
+        "mutation": lambda code: code.replace(
+            "\tret = nvs_delete(&fs, NVS_ID_A);", "\tret = 0;", 1
+        ).replace(
+            "\tret = nvs_write(&fs, NVS_ID_A,",
+            "\t(void)nvs_delete(&fs, NVS_ID_A);\n\tret = nvs_write(&fs, NVS_ID_A,",
+            1,
+        ),
+        "must_fail": ["delete_before_second_free_check"],
+    },
+]

@@ -4,7 +4,7 @@ import ast
 import re
 
 from embedeval.models import CheckDetail
-from embedeval.check_utils import blank_comments
+from embedeval.check_utils import blank_comments, ordered_in_call_flow
 from embedeval.check_utils import (
     api_called_repeatedly,
     check_no_cross_platform_apis,
@@ -22,9 +22,9 @@ def _noise_free(code: str) -> str:
 
 
 def _installers(code: str, depth: int = 2) -> set[str]:
-    """wdt_install_timeout plus every helper that (transitively) calls it."""
+    """wdt_install_timeout / task_wdt_add plus every helper that calls them."""
     bodies = function_bodies(_noise_free(code))
-    names = {"wdt_install_timeout"}
+    names = {"wdt_install_timeout", "task_wdt_add"}
     for _ in range(depth):
         names |= {
             name
@@ -135,13 +135,27 @@ def _channel_timeouts(code: str) -> set[int | str]:
 
 
 
-def _fed_channels(code: str, depth: int = 2) -> set[str]:
-    """Distinct channel expressions passed to ``wdt_feed`` along the flow.
+def _thread_entry_args(clean: str) -> dict[str, list[list[str]]]:
+    """p1..p3 arguments of every K_THREAD_DEFINE / k_thread_create, by entry."""
+    out: dict[str, list[list[str]]] = {}
+    for api, entry, first in (("K_THREAD_DEFINE", 2, 3), ("k_thread_create", 3, 4)):
+        for args in _call_args(clean, api):
+            if len(args) >= first + 3:
+                name = re.sub(r"[^\w]", "", args[entry])
+                out.setdefault(name, []).append(args[first : first + 3])
+    return out
 
-    A feed inside a helper whose channel argument is one of its parameters
-    resolves to the arguments at that helper's call sites (up to ``depth``
-    levels). An array slot indexed by a variable (``ids[i]`` in a loop)
-    counts as two channels.
+
+def _fed_channels(code: str, depth: int = 2) -> set[str]:
+    """Distinct channel expressions fed along the flow.
+
+    ``wdt_feed(dev, ch)`` and Zephyr's task watchdog ``task_wdt_feed(ch)``
+    both count. A feed inside a helper whose channel argument is one of its
+    parameters resolves to the arguments at that helper's call sites (up to
+    ``depth`` levels). A feed of ``task->channel_id`` in a thread entry whose
+    ``task`` comes from a thread parameter resolves to the objects passed to
+    each thread (``&fast_task`` -> ``fast_task.channel_id``). An array slot
+    indexed by a variable (``ids[i]`` in a loop) counts as two channels.
     """
     clean = _noise_free(code)
     sigs = {}
@@ -152,6 +166,27 @@ def _fed_channels(code: str, depth: int = 2) -> set[str]:
             for p in (sig.group(1).split(",") if sig else [])
         ]
     bodies = dict(function_bodies(clean))
+    thread_args = _thread_entry_args(clean)
+
+    def via_thread_arg(func: str, expr: str) -> set[str]:
+        m = re.fullmatch(r"(\w+)(?:->|\.)(.+)", expr)
+        if not m or func not in thread_args:
+            return set()
+        root, rest = m.group(1), m.group(2)
+        params = sigs.get(func, [])
+        if root not in params:
+            alias = re.search(
+                rf"\b{re.escape(root)}\s*=\s*(?:\([^()]*\)\s*)?(\w+)\s*;", bodies[func]
+            )
+            root = alias.group(1) if alias else root
+        if root not in params or params.index(root) > 2:
+            return set()
+        k = params.index(root)
+        out = set()
+        for targs in thread_args[func]:
+            arg = re.sub(r"\s+", "", targs[k])
+            out.add(f"{arg[1:]}.{rest}" if arg.startswith("&") else f"{arg}->{rest}")
+        return out
 
     def resolve(func: str, arg_index: int, budget: int) -> set[str]:
         out: set[str] = set()
@@ -163,13 +198,123 @@ def _fed_channels(code: str, depth: int = 2) -> set[str]:
                 ident = expr.lstrip("&*")
                 if budget > 0 and name != "main" and ident in sigs.get(name, []):
                     out |= resolve(name, sigs[name].index(ident), budget - 1)
+                elif via_thread_arg(name, expr):
+                    out |= via_thread_arg(name, expr)
                 elif re.search(r"\[[A-Za-z_]\w*\]", expr):
                     out |= {expr + "#0", expr + "#1"}
                 else:
                     out.add(expr)
         return out
 
-    return resolve("wdt_feed", 1, depth)
+    return resolve("wdt_feed", 1, depth) | resolve("task_wdt_feed", 0, depth)
+
+
+def _value_of(clean: str, expr: str) -> int | str:
+    """``_timeout_value`` that also reads ``obj.field`` from a designated
+    initialiser (``static struct t fast = { .timeout_ms = FAST_MS };``)."""
+    expr = expr.strip()
+    member = re.fullmatch(r"&?(\w+)\s*(?:\.|->)\s*(\w+)", expr)
+    if member:
+        init = re.search(
+            rf"\b{re.escape(member.group(1))}\s*=\s*\{{(.*?)\}}\s*;", clean, re.DOTALL
+        )
+        field = init and re.search(
+            rf"\.\s*{re.escape(member.group(2))}\s*=\s*([^,}}]+)", init.group(1)
+        )
+        if field:
+            return _timeout_value(clean, field.group(1))
+    return _timeout_value(clean, expr)
+
+
+def _task_wdt_timeouts(code: str) -> set[int | str]:
+    """Reload periods passed to task_wdt_add(), resolved where possible."""
+    clean = _noise_free(code)
+    calls = _call_args(clean, "task_wdt_add")
+    return {_value_of(clean, args[0]) for args in calls if args}
+
+
+def _task_wdt_channels_reset(code: str) -> bool:
+    """Two task watchdog channels whose expiry resets the system.
+
+    task_wdt_add(period, NULL, ...) resets via the task watchdog itself; a
+    callback must reach sys_reboot() (or a helper that does).
+    """
+    clean = _noise_free(code)
+    if not api_called_repeatedly(code, "task_wdt_add"):
+        return False
+    bodies = dict(function_bodies(clean))
+
+    def reboots(name: str, budget: int = 2) -> bool:
+        body = bodies.get(name, "")
+        if re.search(r"\bsys_reboot\s*\(", body):
+            return True
+        return budget > 0 and any(
+            reboots(c, budget - 1)
+            for c in re.findall(r"\b(\w+)\s*\(", body)
+            if c in bodies
+        )
+
+    for args in _call_args(clean, "task_wdt_add"):
+        cb = re.sub(r"[\s&()]", "", args[1]) if len(args) > 1 else ""
+        if cb not in ("NULL", "0") and not reboots(cb):
+            return False
+    return True
+
+
+def _if_blocks(text: str) -> list[tuple[str, str]]:
+    """(condition, block) of every ``if`` in ``text``."""
+    out = []
+    for m in re.finditer(r"\bif\s*\(", text):
+        depth, i = 1, m.end()
+        while i < len(text) and depth:
+            depth += {"(": 1, ")": -1}.get(text[i], 0)
+            i += 1
+        cond = text[m.end() : i - 1]
+        rest = text[i:].lstrip()
+        if rest.startswith("{"):
+            depth, j = 0, 0
+            for j, ch in enumerate(rest):
+                depth += {"{": 1, "}": -1}.get(ch, 0)
+                if depth == 0:
+                    break
+            out.append((cond, rest[: j + 1]))
+        else:
+            out.append((cond, rest.split(";", 1)[0]))
+    return out
+
+
+def _software_deadline(code: str) -> bool:
+    """Software gives one hardware channel a deadline of its own.
+
+    Either a reset when an elapsed count passes a limit (``if (age_ms >=
+    task->timeout_ms) sys_reboot(...)``), or a feed withheld unless a
+    variable written by another function (the supervised thread's check-in)
+    says it may (``if (atomic_get(&slow_budget) > 0) feed(slow)``). A feed
+    gated only on the feeding function's own loop counter is not one.
+    """
+    clean = _noise_free(code)
+    bodies = dict(function_bodies(clean))
+    feeders = {"wdt_feed"}
+    for _ in range(2):
+        feeders |= {
+            n for n, b in bodies.items()
+            if n != "main" and any(re.search(rf"\b{f}\s*\(", b) for f in feeders)
+        }
+    for func, body in bodies.items():
+        for cond, block in _if_blocks(body):
+            reboot = re.search(r"\bsys_reboot\s*\(", block)
+            if reboot and re.search(r"(?<![-<>])>(?!>)", cond):
+                return True
+            if not any(re.search(rf"\b{f}\s*\(", block) for f in feeders):
+                continue
+            for ident in set(re.findall(r"\b([A-Za-z_]\w*)\b(?!\s*\()", cond)):
+                writes = re.compile(
+                    rf"\b{ident}\s*(?:[-+*/|&]?=(?!=)|\+\+|--)"
+                    rf"|\batomic_(?:set|inc|dec|add|sub|or|and|clear|cas)\s*\(\s*&\s*{ident}\b"
+                )
+                if any(writes.search(b) for n, b in bodies.items() if n != func):
+                    return True
+    return False
 
 
 # --- Watchdog timing relations (feed period vs timeout) ---------------------
@@ -667,6 +812,11 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     install_pos = find_in_code(generated_code, "wdt_install_timeout")
     setup_pos = find_in_code(generated_code, "wdt_setup")
     order_ok = install_pos != -1 and setup_pos != -1 and install_pos < setup_pos
+    # Task watchdog: task_wdt_init() comes first, and the first task_wdt_add()
+    # then installs and starts the hardware WDT in that order internally.
+    order_ok = order_ok or ordered_in_call_flow(
+        generated_code, ["task_wdt_init"], ["task_wdt_add"]
+    )
     details.append(
         CheckDetail(
             check_name="install_before_setup",
@@ -681,13 +831,29 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     # AI failure: using same timeout for both channels
     # Accept both literal digits and macro identifiers (resolve via #define)
     max_values = _channel_timeouts(generated_code)
-    has_distinct_timeouts = len(max_values) >= 2
+    task_timeouts = _task_wdt_timeouts(generated_code)
+    # nRF52840's WDT (the prompt's target board) has a single reload value:
+    # its driver rejects a second channel with a different window.max. Two
+    # hardware channels sharing one window then have different timeouts only
+    # if software enforces the other deadline (see _software_deadline).
+    shared_window = (
+        len(max_values) == 1
+        and api_called_repeatedly(generated_code, "wdt_install_timeout")
+        and _software_deadline(generated_code)
+    )
+    has_distinct_timeouts = (
+        len(max_values) >= 2 or len(task_timeouts) >= 2 or shared_window
+    )
     details.append(
         CheckDetail(
             check_name="distinct_channel_timeouts",
             passed=has_distinct_timeouts,
             expected="At least 2 distinct .max timeout values for different channels",
-            actual=f"found {len(max_values)} distinct value(s): {sorted(map(str, max_values))}",
+            actual=(
+                f"window.max values: {sorted(map(str, max_values))}; "
+                f"task_wdt_add timeouts: {sorted(map(str, task_timeouts))}; "
+                f"shared window + software deadline: {shared_window}"
+            ),
             check_type="exact_match",
         )
     )
@@ -735,6 +901,7 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     has_reset_flags = (
         reset_flag_count >= 2
         or (reset_flag_count >= 1 and installs_repeat)
+        or _task_wdt_channels_reset(generated_code)
     )
     details.append(
         CheckDetail(

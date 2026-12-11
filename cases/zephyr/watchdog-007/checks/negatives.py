@@ -33,6 +33,26 @@ NEGATIVES = [
         "must_fail": ["all_threads_set_flags"],
     },
     {
+        "name": "flag_only_logged_in_nested_call",
+        "description": (
+            "Worker 0 reports through a pointer helper; worker 2 only logs its "
+            "flag from inside printk(..., atomic_get(&flag)) and never sets it"
+        ),
+        "mutation": lambda code: code.replace(
+            "static void worker0(",
+            "static void mark(atomic_t *flag)\n{\n\tatomic_set(flag, 1);\n}\n\n"
+            "static void worker0(",
+            1,
+        )
+        .replace("atomic_set(&thread0_healthy, 1);", "mark(&thread0_healthy);", 1)
+        .replace(
+            "atomic_set(&thread2_healthy, 1);",
+            'printk("t2=%ld\\n", (long)atomic_get(&thread2_healthy));',
+            1,
+        ),
+        "must_fail": ["all_threads_set_flags"],
+    },
+    {
         "name": "feed_if_any_flag",
         "description": "Supervisor feeds when any one flag is set",
         "mutation": lambda code: code.replace("if (h0 && h1 && h2) {", "if (h0 || h1 || h2) {", 1),

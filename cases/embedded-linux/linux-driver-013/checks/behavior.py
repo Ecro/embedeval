@@ -13,6 +13,7 @@ from embedeval.check_utils import (
     extract_function_body,
     extract_module_exit_body,
     extract_module_init_body,
+    has_any_api_call,
     has_api_call,
     has_is_err_guard,
     has_manual_free_paired_with_devm,
@@ -175,9 +176,19 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     )
 
     # 2. Register bank mapped via devm_platform_ioremap_resource
-    uses_devm_ioremap = has_api_call(
-        init_body, "devm_platform_ioremap_resource"
-    ) or has_api_call(init_body, "devm_ioremap_resource")
+    # Any managed mapping counts: the _byname and get_and_ variants and
+    # devm_ioremap_resource/devm_ioremap are released by devres like
+    # devm_platform_ioremap_resource.
+    uses_devm_ioremap = has_any_api_call(
+        init_body,
+        [
+            "devm_platform_ioremap_resource",
+            "devm_platform_ioremap_resource_byname",
+            "devm_platform_get_and_ioremap_resource",
+            "devm_ioremap_resource",
+            "devm_ioremap",
+        ],
+    )
     details.append(
         CheckDetail(
             check_name="devm_ioremap_used",

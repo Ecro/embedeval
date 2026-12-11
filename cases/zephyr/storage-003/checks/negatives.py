@@ -82,3 +82,35 @@ NEGATIVES += [
         "must_fail": ["read_result_checked"],
     },
 ]
+
+
+def _flag_guarded_close(set_flag: bool):
+    """Final fs_close() under `if (is_open)`; the flag is set after fs_open()
+    only when ``set_flag``."""
+
+    def mutate(code: str) -> str:
+        code = code.replace(
+            "int main(void)\n{\n", "int main(void)\n{\n\tbool is_open = false;\n", 1
+        )
+        if set_flag:
+            code = code.replace(
+                "\tbytes = fs_write(", "\tis_open = true;\n\n\tbytes = fs_write(", 1
+            )
+        return code.replace(
+            "\tfs_close(&file);\n\n\tif (strncmp",
+            "\tif (is_open) {\n\t\tfs_close(&file);\n\t}\n\n\tif (strncmp",
+            1,
+        )
+
+    return mutate
+
+
+# A close guarded by an "is open" flag counts only if the flag is ever set.
+NEGATIVES += [
+    {
+        "name": "close_guard_flag_never_set",
+        "description": "the final fs_close() sits under a flag nothing ever sets",
+        "mutation": _flag_guarded_close(False),
+        "must_fail": ["file_closed_on_every_path"],
+    },
+]

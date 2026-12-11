@@ -271,4 +271,22 @@ NEGATIVES = [
         ),
         "must_fail": ["unregister_before_cancel_work"],
     },
+    {
+        "name": "hook_ops_only_extern_with_attribute",
+        "description": (
+            "only an extern declaration (with a section attribute, no initialiser) — "
+            "the attribute-tolerant pattern must still require '= {...}'"
+        ),
+        "mutation": lambda code: code.replace(
+            "static struct nf_hook_ops nf_ops = {\n"
+            "\t.hook     = embedeval_nf_hookfn,\n"
+            "\t.hooknum  = NF_INET_PRE_ROUTING,\n"
+            "\t.pf       = PF_INET,\n"
+            "\t.priority = NF_IP_PRI_FIRST,\n"
+            "};",
+            "extern struct nf_hook_ops nf_ops __read_mostly;",
+            1,
+        ),
+        "must_fail": ["nf_hook_ops_struct_declared"],
+    },
 ]

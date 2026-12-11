@@ -167,4 +167,32 @@ NEGATIVES = [
         "mutation": lambda code: code.replace("\tif (priv->irq < 0)\n\t\treturn priv->irq;\n", "", 1),
         "must_fail": ["platform_get_irq_error_propagated"],
     },
+    {
+        "name": "plain_ioremap_of_resource",
+        "description": (
+            "unmanaged ioremap() of the platform resource — must not be taken for "
+            "the newly accepted devm_ioremap()"
+        ),
+        "mutation": lambda code: code.replace(
+            "\tpriv->regs = devm_platform_ioremap_resource(pdev, 0);\n"
+            "\tif (IS_ERR(priv->regs))\n"
+            "\t\treturn PTR_ERR(priv->regs);",
+            "\tpriv->regs = ioremap("
+            "platform_get_resource(pdev, IORESOURCE_MEM, 0)->start, 0x100);\n"
+            "\tif (!priv->regs)\n"
+            "\t\treturn -ENOMEM;",
+        ),
+        "must_fail": ["devm_ioremap_used"],
+    },
+    {
+        "name": "no_of_device_id_header",
+        "description": (
+            "none of mod_devicetable.h / of.h / of_device.h included — "
+            "of_device_id undeclared"
+        ),
+        "mutation": lambda code: code.replace("#include <linux/of.h>\n", "")
+        .replace("#include <linux/of_device.h>\n", "")
+        .replace("#include <linux/mod_devicetable.h>\n", ""),
+        "must_fail": ["mod_devicetable_header_included"],
+    },
 ]

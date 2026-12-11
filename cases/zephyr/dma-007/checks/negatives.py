@@ -108,4 +108,16 @@ NEGATIVES = [
         ),
         "must_fail": ["different_priority_values"],
     },
+    {
+        "name": "single_completion_wait",
+        "description": "only the high channel's completion is awaited (one wait site)",
+        "mutation": lambda code: code.replace(
+            "\tret = k_sem_take(&sem_lo, K_SECONDS(1));\n\tif (ret < 0) {\n"
+            "\t\tprintk(\"Low priority channel timed out\\n\");\n"
+            "\t\tdma_stop(dma_dev, CH_LOW);\n\t\treturn ret;\n\t}\n",
+            "",
+            1,
+        ),
+        "must_fail": ["completion_sync_for_both_channels"],
+    },
 ]
