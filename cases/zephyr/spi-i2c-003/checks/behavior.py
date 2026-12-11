@@ -252,10 +252,23 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
 
     # Check 3: Little-endian axis reconstruction (low byte | high byte shifted)
     # Correct: (raw[1] << 8) | raw[0], etc.
-    has_little_endian = bool(re.search(r'<<\s*8', generated_code)) and bool(re.search(r'\|', generated_code))
-    # Also accept explicit byte swapping functions
-    has_little_endian = has_little_endian or bool(
-        re.search(r'__bswap|bswap|htole|letoh|le16_to_cpu', generated_code)
+    # Judged on code (comments/strings blanked). Accepts Zephyr's
+    # sys_get_le16()/sys_le16_to_cpu() and the shift-or idiom; a shift-or
+    # pair with literal indices that puts the lower-addressed byte in the
+    # high half (`(raw[0] << 8) | raw[1]`) is big-endian and fails.
+    le_code = re.sub(r'"(?:[^"\\\n]|\\.)*"', '""', blank_comments(generated_code))
+    has_shift_or = bool(re.search(r'<<\s*8', le_code)) and '|' in le_code
+    be_pair = re.search(
+        r'\b(\w+)\[\s*(\d+)\s*\]\s*\)?\s*<<\s*8\s*\)?\s*\|\s*\(?\s*(?:\(\s*\w+\s*\)\s*)?\1\[\s*(\d+)\s*\]',
+        le_code,
+    )
+    be_pair_ok = not (be_pair and int(be_pair.group(2)) < int(be_pair.group(3)))
+    has_little_endian = (has_shift_or and be_pair_ok) or bool(
+        re.search(
+            r'\b(?:sys_get_le16|sys_le16_to_cpu|le16_to_cpu|__bswap\w*|bswap\w*'
+            r'|htole\w*|letoh\w*)\s*\(',
+            le_code,
+        )
     )
     details.append(
         CheckDetail(

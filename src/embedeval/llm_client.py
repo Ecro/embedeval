@@ -66,7 +66,7 @@ def call_model(
     prompt: str,
     context_files: list[str] | None = None,
     context_pack: str | None = None,
-    timeout: float = 300.0,
+    timeout: float = 900.0,
     max_retries: int = 3,
     rate_limit_delay: float = 1.0,
 ) -> LLMResponse:

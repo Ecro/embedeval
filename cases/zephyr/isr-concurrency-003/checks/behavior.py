@@ -323,8 +323,11 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     stripped = strip_comments(generated_code)
 
     # Check 1: lock/unlock appear in pairs (balanced spinlock usage)
-    lock_count = generated_code.count("k_spin_lock")
-    unlock_count = generated_code.count("k_spin_unlock")
+    # Count call sites, not text: a comment or log string naming
+    # k_spin_lock() is not a lock.
+    calls_only = strip_string_literals(stripped)
+    lock_count = len(re.findall(r"\bk_spin_lock\s*\(", calls_only))
+    unlock_count = len(re.findall(r"\bk_spin_unlock\s*\(", calls_only))
     details.append(
         CheckDetail(
             check_name="spinlock_balanced",

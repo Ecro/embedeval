@@ -8,4 +8,6 @@ Requirements:
 5. Do NOT select EC256 image encryption (CONFIG_BOOT_ENCRYPT_EC256) — RSA and EC256 encryption are mutually exclusive
 6. Do NOT enable CONFIG_BOOT_SIGNATURE_TYPE_ECDSA_P256=y with CONFIG_BOOT_SIGNATURE_TYPE_RSA=y (signature types are mutually exclusive)
 
+Every symbol you set must actually take effect in the build.
+
 Output ONLY the Kconfig fragment as a plain text .conf file content.

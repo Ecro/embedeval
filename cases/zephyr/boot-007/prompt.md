@@ -8,4 +8,6 @@ Requirements:
 5. Enable CONFIG_UART_LINE_CTRL=y (UART line control for CDC ACM)
 6. Do NOT enable CONFIG_BOOT_SERIAL_UART=y alongside CONFIG_BOOT_SERIAL_CDC_ACM=y (transport types are mutually exclusive)
 
+Every symbol you set must actually take effect in the build.
+
 Output ONLY the Kconfig fragment as a plain text .conf file content.

@@ -88,6 +88,30 @@ NEGATIVES = [
         "must_fail": ["blocks_linked"],
     },
     {
+        "name": "helper_array_links_one_real",
+        "description": "array descriptors chained through a helper's next "
+        "parameter, but only blk_arr[0] -> blk_arr[1] is linked; blk_arr[1] "
+        "is passed NULL, so the third pair is never transferred",
+        "mutation": lambda code: _replace_all(
+            code,
+            (".next_block     = &blk_c,", ".next_block     = NULL,"),
+            (".next_block     = &blk_b,", ".next_block     = NULL,"),
+            (
+                "\tstruct dma_config cfg = {",
+                "\tlink_block(&blk_arr[0], &blk_arr[1]);\n"
+                "\tlink_block(&blk_arr[1], NULL);\n\n"
+                "\tstruct dma_config cfg = {",
+            ),
+            (
+                "int main(void)",
+                "static void link_block(struct dma_block_config *blk,\n"
+                "\t\t       struct dma_block_config *next)\n{\n"
+                "\tblk->next_block = next;\n}\n\nint main(void)",
+            ),
+        ),
+        "must_fail": ["blocks_linked"],
+    },
+    {
         "name": "array_chain_one_link",
         "description": "descriptors in an array; only blk[0] -> blk[1] is linked, "
         "blk[1] ends the chain so the third pair is never transferred",

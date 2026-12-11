@@ -9,4 +9,6 @@ Requirements:
 6. Do NOT omit signature type or key file (insecure configuration)
 7. Do NOT set CONFIG_BOOT_VALIDATE_SLOT0=n or omit it
 
+Every symbol you set must actually take effect in the build.
+
 Output ONLY the Kconfig fragment as plain text .conf file content.

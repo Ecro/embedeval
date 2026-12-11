@@ -14,6 +14,17 @@ NEGATIVES = [
         "must_fail": ["connect_error_handling"],
     },
     {
+        "name": "connect_helper_result_ignored",
+        "description": "a helper returns mqtt_connect()'s result; main() drops it",
+        "mutation": lambda code: _CONNECT_CHECKED.sub("do_connect();\n", code).replace(
+            "int main(void)\n",
+            "static int do_connect(void)\n{\n\treturn mqtt_connect(&client);\n}\n\n"
+            "int main(void)\n",
+            1,
+        ),
+        "must_fail": ["connect_error_handling"],
+    },
+    {
         "name": "connect_result_overwritten",
         "description": "the connect result is overwritten before it is tested",
         "mutation": lambda code: code.replace(

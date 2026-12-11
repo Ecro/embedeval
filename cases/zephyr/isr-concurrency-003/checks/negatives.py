@@ -62,6 +62,18 @@ NEGATIVES = [
         "must_fail": ["spinlock_balanced"],
     },
     {
+        "name": "unlock_only_in_comment",
+        "description": "the reader thread's unlock is commented out, so the comment "
+        "keeps the text count of k_spin_unlock equal to k_spin_lock but the "
+        "spinlock is never released there (call sites, not text, are counted)",
+        "mutation": lambda code: code.replace(
+            "\t\tk_spin_unlock(&counter_lock, key);",
+            "\t\t/* k_spin_unlock(&counter_lock, key); */",
+            1,
+        ),
+        "must_fail": ["spinlock_balanced"],
+    },
+    {
         "name": "printk_in_isr",
         "description": "printk() called inside ISR body — blocking I/O in interrupt context",
         # isr_handler body contains 'shared_counter++'; insert printk before it.

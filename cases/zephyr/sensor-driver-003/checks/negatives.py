@@ -30,3 +30,22 @@ NEGATIVES += [
         "must_fail": ["fetch_before_channel_get"],
     },
 ]
+
+NEGATIVES += [
+    {
+        "name": "fetch_per_channel",
+        "description": "sensor_sample_fetch() is called again before the Y and Z reads",
+        "mutation": lambda code: code.replace(
+            "\tret = sensor_channel_get(dev, SENSOR_CHAN_ACCEL_Y, &xyz[1]);\n",
+            "\t(void)sensor_sample_fetch(dev);\n"
+            "\tret = sensor_channel_get(dev, SENSOR_CHAN_ACCEL_Y, &xyz[1]);\n",
+            1,
+        ).replace(
+            "\tret = sensor_channel_get(dev, SENSOR_CHAN_ACCEL_Z, &xyz[2]);\n",
+            "\t(void)sensor_sample_fetch(dev);\n"
+            "\tret = sensor_channel_get(dev, SENSOR_CHAN_ACCEL_Z, &xyz[2]);\n",
+            1,
+        ),
+        "must_fail": ["single_fetch_per_cycle"],
+    },
+]

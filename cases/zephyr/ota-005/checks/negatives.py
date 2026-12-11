@@ -220,4 +220,17 @@ NEGATIVES = [
         ),
         "must_fail": ["no_redownload_while_unconfirmed"],
     },
+    {
+        "name": "redownload_flag_expr_unguarded",
+        "description": (
+            "the request flag takes a computed value outside any "
+            "boot_is_img_confirmed() branch, so an unconfirmed image can re-download"
+        ),
+        "mutation": lambda code: _flag_gated_idle(
+            code,
+            "\tbool update_pending = false;\n\n"
+            "\tupdate_pending = (k_uptime_get() >= 0);\n",
+        ),
+        "must_fail": ["no_redownload_while_unconfirmed"],
+    },
 ]

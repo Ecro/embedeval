@@ -8,4 +8,6 @@ Requirements:
 5. Keep swap-based upgrade mode (do NOT enable upgrade-only mode, as it disables rollback)
 6. Do NOT use single application slot (dual-slot is required for A/B updates)
 
+Every symbol you set must actually take effect in the build.
+
 Output ONLY the Kconfig fragment as plain text .conf file content.

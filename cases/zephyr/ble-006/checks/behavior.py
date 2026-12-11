@@ -122,21 +122,10 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
-    # Check 7: Bounds check on firmware buffer write (buffer overflow guard)
-    has_bounds_check = (
-        scoped_contains(generated_code, 'sizeof(firmware_buf)', scope='code_only')
-        or scoped_contains(generated_code, 'offset + len', scope='code_only')
-        or scoped_contains(generated_code, 'BT_ATT_ERR_INVALID_OFFSET', scope='code_only')
-    )
-    details.append(
-        CheckDetail(
-            check_name="firmware_buf_bounds_check",
-            passed=has_bounds_check,
-            expected="Firmware buffer write bounded (sizeof check or BT_ATT_ERR_INVALID_OFFSET)",
-            actual="present" if has_bounds_check else "missing — buffer overflow risk in DFU write",
-            check_type="constraint",
-        )
-    )
+    # Check 7 (dropped): a literal `sizeof(firmware_buf)` / `offset + len`
+    # text test rejected bounds written against a #define
+    # (`len > FIRMWARE_BUF_SIZE - firmware_len`); the structural
+    # `dfu_data_write_bounded` check below covers the same rule.
 
     # Check 8: is_authenticated reset to false on disconnect
     # LLM failure: authenticates once and never resets on disconnect
@@ -332,19 +321,58 @@ def _handlers(code: str):
     """``(src, auth, data)``: auth = (params, body, flag) of the handler that sets
     a flag true; data = [(params, body)] for the other write handlers."""
     src = _blank_noise(code)
-    auth, data = None, []
+    handlers = []
     for name in dict.fromkeys(_write_handlers(src)):
         fd = _func_def(src, name)
-        if not fd:
-            continue
-        params, b0, b1 = fd
-        body = src[b0:b1]
-        sets = re.search(r"\b(\w+)\s*=\s*true\b", body)
-        if sets and auth is None:
-            auth = (params, body, sets.group(1))
+        if fd:
+            handlers.append((fd[0], src[fd[1] : fd[2]]))
+    # The auth handler is the one that compares the PIN; any handler can set
+    # some flag true (a data handler's `transfer_complete = true` is not the
+    # auth flag). When no handler names the PIN (compare in a helper), the
+    # handler setting a flag another handler tests stands in, else the first
+    # handler that sets any flag.
+    def _sets_tested_flag(i: int) -> bool:
+        others = " ".join(b for j, (_p, b) in enumerate(handlers) if j != i)
+        return any(
+            re.search(rf"\b{f}\b", others)
+            for f in re.findall(r"\b(\w+)\s*=\s*true\b", handlers[i][1])
+        )
+
+    setters = [
+        i for i, (_p, b) in enumerate(handlers) if re.search(r"\b\w+\s*=\s*true\b", b)
+    ]
+    fallback = next(
+        (i for i in setters if _sets_tested_flag(i)), setters[0] if setters else None
+    )
+    auth_i = next(
+        (i for i in setters if _mentions_pin(code, handlers[i][1])), fallback
+    )
+    auth, data = None, []
+    for i, (params, body) in enumerate(handlers):
+        if i == auth_i:
+            flags = re.findall(r"\b(\w+)\s*=\s*true\b", body)
+            others = " ".join(b for j, (_p, b) in enumerate(handlers) if j != i)
+            # the flag another handler tests, else one named for auth, else the first
+            flag = next(
+                (f for f in flags if re.search(rf"\b{f}\b", others)),
+                next((f for f in flags if "auth" in f.lower()), flags[0]),
+            )
+            auth = (params, body, flag)
         else:
             data.append((params, body))
     return src, auth, data
+
+
+def _mentions_pin(code: str, body: str) -> bool:
+    """``body`` compares against 0xDEADBEEF (any spelling) or memcmp()s a PIN."""
+    if re.search(r"\bmemcmp\s*\(", body):
+        return True
+    return any(
+        _const_value(code, tok) == _PIN
+        for tok in re.findall(
+            r"\b(?:0[xX][0-9a-fA-F]+|\d+)[uUlL]*\b|\b[A-Za-z_]\w*\b", body
+        )
+    )
 
 
 def _negates(cond: str, flag: str) -> bool:

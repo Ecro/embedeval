@@ -7,4 +7,6 @@ Requirements:
 4. Set the log buffer size to 1024 bytes
 5. Do NOT enable immediate logging mode (it conflicts with deferred mode)
 
+Every symbol you set must actually take effect in the build.
+
 Output ONLY the Kconfig fragment as a plain text .conf file content.

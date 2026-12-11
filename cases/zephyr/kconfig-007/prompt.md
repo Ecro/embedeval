@@ -9,4 +9,6 @@ Requirements:
 6. Do NOT enable CONFIG_WIFI_BLE_COEX=y
 7. Do NOT enable CONFIG_NET_L2_WIFI_MGMT without CONFIG_WIFI=y
 
+Every symbol you set must actually take effect in the build.
+
 Output ONLY the Kconfig fragment as a plain text .conf file content.

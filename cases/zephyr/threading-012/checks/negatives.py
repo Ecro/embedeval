@@ -176,3 +176,34 @@ NEGATIVES += [
     },
 ]
 
+
+
+def _moving_threshold(step: int):
+    """Sensor thread forwards when its sample count reaches a threshold that
+    advances by ``step``; the output thread no longer sleeps 1 s."""
+
+    def mutate(code: str) -> str:
+        code = code.replace(
+            _PUT,
+            "        if (++taken >= next_send) {\n"
+            f"            next_send += {step}U;\n    {_PUT}        }}\n",
+        )
+        code = code.replace(
+            "    while (1) {\n        int32_t raw = read_sensor();",
+            f"    uint32_t taken = 0;\n    uint32_t next_send = {step}U;\n\n"
+            "    while (1) {\n        int32_t raw = read_sensor();",
+        )
+        return code.replace("        k_sleep(K_SECONDS(1));\n", "        k_yield();\n")
+
+    return mutate
+
+
+NEGATIVES += [
+    {
+        "name": "forward_at_moving_threshold_of_5",
+        "description": "a sample is forwarded each time the count reaches a "
+        "threshold advanced by 5: a 500 ms cadence",
+        "mutation": _moving_threshold(5),
+        "must_fail": ["uart_output_1s_interval"],
+    },
+]

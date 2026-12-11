@@ -4,7 +4,7 @@ import ast
 import re
 
 from embedeval.models import CheckDetail
-from embedeval.check_utils import blank_comments, ordered_in_call_flow
+from embedeval.check_utils import _loop_body_spans, blank_comments, ordered_in_call_flow
 from embedeval.check_utils import (
     api_called_repeatedly,
     check_no_cross_platform_apis,
@@ -227,10 +227,37 @@ def _value_of(clean: str, expr: str) -> int | str:
 
 
 def _task_wdt_timeouts(code: str) -> set[int | str]:
-    """Reload periods passed to task_wdt_add(), resolved where possible."""
+    """Reload periods passed to task_wdt_add(), resolved where possible.
+
+    A period that is a parameter of the enclosing helper, or a field of one
+    (``task_wdt_add(task->timeout_ms, ...)`` in ``add_channel(struct t *task)``),
+    is resolved at each call of the helper (``add_channel(&slow_task)`` ->
+    ``slow_task``'s ``.timeout_ms`` initialiser).
+    """
     clean = _noise_free(code)
-    calls = _call_args(clean, "task_wdt_add")
-    return {_value_of(clean, args[0]) for args in calls if args}
+    values: set[int | str] = set()
+    for name, body in function_bodies(clean):
+        sig = re.search(rf"\b{re.escape(name)}\s*\(([^)]*)\)\s*\{{", clean)
+        params = [
+            (re.findall(r"(\w+)\s*$", p.strip()) or [""])[0]
+            for p in (sig.group(1).split(",") if sig else [])
+        ]
+        for args in _call_args(body, "task_wdt_add"):
+            if not args:
+                continue
+            expr = args[0].strip()
+            member = re.fullmatch(r"(\w+)\s*(?:\.|->)\s*(\w+)", expr)
+            root = member.group(1) if member else expr
+            if root in params and name != "main":
+                k = params.index(root)
+                for call in _call_args(clean, name):
+                    if k < len(call):
+                        arg = re.sub(r"^&\s*", "", call[k].strip())
+                        target = f"{arg}.{member.group(2)}" if member else arg
+                        values.add(_value_of(clean, target))
+            else:
+                values.add(_value_of(clean, expr))
+    return values
 
 
 def _task_wdt_channels_reset(code: str) -> bool:
@@ -261,10 +288,10 @@ def _task_wdt_channels_reset(code: str) -> bool:
     return True
 
 
-def _if_blocks(text: str) -> list[tuple[str, str]]:
-    """(condition, block) of every ``if`` in ``text``."""
+def _if_blocks(text: str, keyword: str = "if") -> list[tuple[str, str]]:
+    """(condition, block) of every ``if`` (or ``keyword``) in ``text``."""
     out = []
-    for m in re.finditer(r"\bif\s*\(", text):
+    for m in re.finditer(rf"\b{keyword}\s*\(", text):
         depth, i = 1, m.end()
         while i < len(text) and depth:
             depth += {"(": 1, ")": -1}.get(text[i], 0)
@@ -300,8 +327,41 @@ def _software_deadline(code: str) -> bool:
             n for n, b in bodies.items()
             if n != "main" and any(re.search(rf"\b{f}\s*\(", b) for f in feeders)
         }
+    # A k_timer whose expiry reboots, re-armed by the supervised code (outside
+    # main) on every check-in, is a software watchdog with its own deadline.
+    def reboots(name: str, budget: int = 2) -> bool:
+        body = bodies.get(name, "")
+        if re.search(r"\bsys_reboot\s*\(", body):
+            return True
+        return budget > 0 and any(
+            reboots(c, budget - 1)
+            for c in re.findall(r"\b(\w+)\s*\(", body)
+            if c in bodies
+        )
+
+    for m in re.finditer(
+        r"\bK_TIMER_DEFINE\s*\(\s*(\w+)\s*,\s*(\w+)|\bk_timer_init\s*\(\s*&\s*(\w+)\s*,\s*(\w+)",
+        clean,
+    ):
+        timer, expiry = m.group(1) or m.group(3), m.group(2) or m.group(4)
+        if not (expiry in bodies and reboots(expiry)):
+            continue
+        start = re.compile(rf"\bk_timer_start\s*\(\s*&\s*{re.escape(timer)}\b")
+        rearmed = any(
+            start.search(b) for n, b in bodies.items() if n not in ("main", expiry)
+        ) or any(
+            s0 < m2.start() < e0
+            for m2 in start.finditer(clean)
+            for s0, e0 in _loop_body_spans(clean)
+        )
+        if rearmed:
+            return True
     for func, body in bodies.items():
-        for cond, block in _if_blocks(body):
+        # a feed loop that runs only while another function's check-in allows
+        # (`while (atomic_inc(&slow_age) < LIMIT) { feed(slow); ... }`) gates
+        # the feed the same way an `if` does
+        loops = [(c, b) for c, b in _if_blocks(body, "while") if re.search(r"[<>]", c)]
+        for cond, block in _if_blocks(body) + loops:
             reboot = re.search(r"\bsys_reboot\s*\(", block)
             if reboot and re.search(r"(?<![-<>])>(?!>)", cond):
                 return True

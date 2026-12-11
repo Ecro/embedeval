@@ -4,6 +4,7 @@ import re
 
 from embedeval.check_utils import (
     check_no_cross_platform_apis,
+    extract_function_body,
     function_bodies,
     strip_comments,
     strip_string_literals,
@@ -117,8 +118,47 @@ def _stores(code: str) -> list[tuple[str, str, str, str, int]]:
     return out
 
 
+def _conditions(code: str) -> list[str]:
+    """while/if conditions (``->`` read as ``.``), plus each one again with a
+    tested local copy replaced by what it was loaded from:
+    ``claimed = __atomic_compare_exchange_n(&shm.state, &exp, WRITING, ...);
+    if (!claimed)`` and ``ready = shm->ready_flag; if (ready != shm->ack)``."""
+    conditions = [
+        m.group(1).replace("->", ".")
+        for m in re.finditer(r"\b(?:while|if)\s*\(([^;{]*)\)\s*[{\w]", code)
+    ]
+    copies: dict[str, list[str]] = {}
+    for m in re.finditer(r"\b(\w+)\s*=(?!=)\s*([^;]*);", code):
+        if re.search(r"(?:\.|->)\s*\w+", m.group(2)):
+            copies.setdefault(m.group(1), []).append(m.group(2).replace("->", "."))
+    expanded = []
+    for cond in conditions:
+        for name, rhss in copies.items():
+            if re.search(rf"\b{re.escape(name)}\b", cond):
+                expanded += [
+                    re.sub(rf"\b{re.escape(name)}\b", lambda _m, r=r: f"({r})", cond)
+                    for r in rhss
+                ]
+    return conditions + expanded
+
+
+def _counter_pairs(code: str) -> set[tuple[str, str]]:
+    """Counter handshakes (ready/ack, head/tail): two shared fields, each
+    stored outside main, tested for (in)equality against each other."""
+    stored = {field for func, _r, field, _v, _p in _stores(code) if func != "main"}
+    side = r"\(?\s*(?:\w+\s*\.\s*)+(\w+)\s*\)?"
+    pairs = set()
+    for cond in _conditions(code):
+        for m in re.finditer(rf"{side}\s*(?:==|!=)\s*{side}", cond):
+            a, b = m.group(1), m.group(2)
+            if a != b and a in stored and b in stored:
+                pairs.add((a, b))
+    return pairs
+
+
 def _handshake_fields(code: str) -> set[str]:
-    """Fields stored with 2+ distinct values and tested in a while/if condition.
+    """Fields stored with 2+ distinct values and tested in a while/if condition,
+    plus counter pairs (see ``_counter_pairs``).
 
     Names and values are the model's own. The checks used to demand a field
     called flag/ready/valid set to 1/true and cleared to 0/false, which failed
@@ -132,11 +172,8 @@ def _handshake_fields(code: str) -> set[str]:
     for _func, _root, field, value, _pos in _stores(code):
         if constant.fullmatch(value):
             values.setdefault(field, set()).add(value)
-    conditions = [
-        m.group(1).replace("->", ".")
-        for m in re.finditer(r"\b(?:while|if)\s*\(([^;{]*)\)\s*[{\w]", code)
-    ]
-    return {
+    conditions = _conditions(code)
+    fields = {
         field
         for field, vals in values.items()
         if len(vals) >= 2
@@ -145,6 +182,9 @@ def _handshake_fields(code: str) -> set[str]:
             for cond in conditions
         )
     }
+    for a, b in _counter_pairs(code):
+        fields |= {a, b}
+    return fields
 
 
 def _flag_tests(body: str, handshake: set[str]) -> list[int]:
@@ -286,7 +326,8 @@ def _handshake_order(code: str) -> dict[str, list[str]]:
     stores = _stores(clean)
     roots = {root for _f, root, field, _v, _p in stores if field in handshake}
     bodies = dict(function_bodies(clean))
-    payload = _payload_fields(stores, handshake, bodies) or None
+    payload = _payload_fields(stores, handshake, bodies) - _rmw_counters(clean)
+    payload = payload or None
     problems: dict[str, list[str]] = {"producer": [], "consumer": [], "release": []}
 
     def caller_tests_first(func: str) -> bool:
@@ -300,8 +341,27 @@ def _handshake_order(code: str) -> dict[str, list[str]]:
             any(t < pos for t in _flag_tests(bodies[name], handshake)) for name, pos in callers
         )
 
+    def init_before_threads(func: str) -> bool:
+        """Every call of ``func`` is in main, before main starts a thread,
+        and no statically defined thread starts on its own."""
+        main = bodies.get("main")
+        if main is None or re.search(
+            r"\bK_THREAD_DEFINE\s*\((?:[^()]|\([^()]*\))*,\s*(?:0|K_NO_WAIT)\s*\)",
+            clean,
+        ):
+            return False
+        if any(
+            re.search(rf"\b{re.escape(func)}\s*\(", b)
+            for n, b in bodies.items()
+            if n not in ("main", func)
+        ):
+            return False
+        calls = [m.start() for m in re.finditer(rf"\b{re.escape(func)}\s*\(", main)]
+        start = re.search(r"\bk_thread_(?:create|start|resume)\s*\(", main)
+        return bool(calls) and start is not None and max(calls) < start.start()
+
     for func, body in bodies.items():
-        if func == "main":
+        if func == "main" or init_before_threads(func):
             continue
         accesses = _shared_accesses(body, roots, handshake, payload)
         writes = [pos for pos, st in accesses if st]
@@ -324,6 +384,38 @@ def _handshake_order(code: str) -> dict[str, list[str]]:
             if releases and max(reads) > max(releases):
                 problems["release"].append(func)
     return problems
+
+
+def _rmw_counters(code: str) -> set[str]:
+    """Fields changed only by atomic read-modify-write calls
+    (``__atomic_fetch_add(&shm.overruns, 1, ...)``, ``atomic_inc(&s->drops)``):
+    self-synchronised statistics, not payload published by the flag."""
+    rmw = re.compile(
+        r"\b(?:atomic_(?:inc|dec|add|sub|or|and|xor|nand)|__atomic_(?:fetch_\w+|\w+_fetch)"
+        r"|__sync_\w+)\s*\(\s*&[\w.>\s\[\]-]*?(\w+)\s*[,)]"
+    )
+    out = set()
+    for m in rmw.finditer(code):
+        f = m.group(1)
+        plain = rf"(?:\.|->)\s*{re.escape(f)}\s*(?:[-+*/|&^]?=(?!=)|\+\+|--)"
+        if not re.search(plain, code):
+            out.add(f)
+    return out
+
+
+def _atomic_accessors(code: str) -> set[str]:
+    """Functions that access their first (pointer) parameter only atomically:
+    ``static inline uint32_t shm_load(const uint32_t *p) { return
+    __atomic_load_n(p, __ATOMIC_ACQUIRE); }``."""
+    out = set()
+    sig = r"\b(\w+)\s*\(\s*(?:const\s+)?(?:volatile\s+)?[\w\s]+?\*\s*(\w+)\s*[,)]"
+    for m in re.finditer(sig, code):
+        body = extract_function_body(code, m.group(1))
+        p = re.escape(m.group(2))
+        atomic_use = rf"\b(?:atomic_\w+|__atomic_\w+)\s*\(\s*{p}\s*[,)]"
+        if body and re.search(atomic_use, body):
+            out.add(m.group(1))
+    return out
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
@@ -359,7 +451,13 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
             clean,
         )
         or re.search(rf"\batomic_t\s+{f}\b", clean)
-        or re.search(rf"\b(?:atomic_\w+|__atomic_\w+)\s*\(\s*&?[\w.>\s-]*\b{f}\b", clean)
+        or re.search(
+            rf"\b(?:atomic_\w+|__atomic_\w+)\s*\(\s*&?[\w.>\s\[\]-]*\b{f}\b", clean
+        )
+        or any(
+            re.search(rf"\b{re.escape(w)}\s*\(\s*&[\w.>\s\[\]-]*\b{f}\b", clean)
+            for w in _atomic_accessors(clean)
+        )
         for f in handshake
     ) or (bool(handshake) and bool(re.search(r"volatile\s+struct\s+\w+\s*\*", clean)))
     details.append(CheckDetail(
@@ -388,6 +486,15 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     has_flag_clear = has_flag_clear or any(
         len({func for func, _r, field, _v, _p in stores if field == f and func != "main"}) >= 2
         for f in handshake
+    )
+    # or: a counter pair whose two fields are stored by different functions
+    # (producer bumps `ready`, consumer acknowledges with `ack = ready`)
+    def _storers(f: str) -> set[str]:
+        return {fn for fn, _r, field, _v, _p in stores if field == f and fn != "main"}
+
+    has_flag_clear = has_flag_clear or any(
+        (_storers(a) - _storers(b)) and (_storers(b) - _storers(a))
+        for a, b in _counter_pairs(clean)
     )
     details.append(CheckDetail(
         check_name="flag_cleared_after_read",

@@ -94,3 +94,20 @@ NEGATIVES += [
     },
 ]
 
+
+NEGATIVES += [
+    {
+        "name": "bare_timer_wait_no_measurement",
+        "description": "the loop paces itself with a bare k_timer_status_sync() "
+        "wait and reads no time or expiration count",
+        "mutation": lambda code: code.replace(
+            "k_uptime_get()", "(int64_t)i * CONTROL_PERIOD_MS"
+        ).replace(
+            "        int64_t start = (int64_t)i * CONTROL_PERIOD_MS;\n",
+            "        k_timer_status_sync(&ctl_timer);\n"
+            "        int64_t start = (int64_t)i * CONTROL_PERIOD_MS;\n",
+            1,
+        ),
+        "must_fail": ["timing_measurement_used"],
+    },
+]

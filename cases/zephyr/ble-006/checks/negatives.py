@@ -59,6 +59,72 @@ def _unbounded_second_store_handler(code: str) -> str:
     )
 
 
+_AUTH_CHAR = (
+    "\tBT_GATT_CHARACTERISTIC(&dfu_auth_uuid.uuid,\n\t\t\t\tBT_GATT_CHRC_WRITE,\n"
+    "\t\t\t\tBT_GATT_PERM_WRITE,\n\t\t\t\tNULL, write_auth, NULL),\n"
+)
+_DATA_CHAR = (
+    "\tBT_GATT_CHARACTERISTIC(&dfu_data_uuid.uuid,\n\t\t\t\tBT_GATT_CHRC_WRITE,\n"
+    "\t\t\t\tBT_GATT_PERM_WRITE,\n\t\t\t\tNULL, write_dfu_data, NULL),\n"
+)
+
+
+def _data_first_sets_done_flag(code: str) -> str:
+    """Data characteristic listed first; its handler sets its own flag true.
+
+    The auth handler must still be the one comparing the PIN, not the first
+    handler that sets some flag.
+    """
+    if _AUTH_CHAR + _DATA_CHAR not in code:
+        return code
+    code = code.replace(_AUTH_CHAR + _DATA_CHAR, _DATA_CHAR + _AUTH_CHAR, 1)
+    code = code.replace(
+        "static size_t firmware_len;",
+        "static size_t firmware_len;\nstatic bool transfer_done;",
+        1,
+    )
+    return code.replace(
+        "\tfirmware_len = offset + len;\n",
+        "\tfirmware_len = offset + len;\n"
+        "\tif (firmware_len == sizeof(firmware_buf)) {\n"
+        "\t\ttransfer_done = true;\n\t}\n",
+        1,
+    )
+
+
+def _done_flag_and_no_auth_check(code: str) -> str:
+    """As above, and the data handler no longer checks authentication."""
+    code = _data_first_sets_done_flag(code)
+    return code.replace(
+        "\tif (!is_authenticated) {\n"
+        "\t\tprintk(\"DFU write rejected: not authenticated\\n\");\n"
+        "\t\treturn BT_GATT_ERR(BT_ATT_ERR_AUTHORIZATION);\n\t}\n",
+        "",
+        1,
+    )
+
+
+def _done_flag_and_wrong_pin_accepted(code: str) -> str:
+    """As above, and a wrong PIN returns success."""
+    code = _data_first_sets_done_flag(code)
+    return code.replace(
+        "wrong PIN\\n\");\n\treturn BT_GATT_ERR(BT_ATT_ERR_AUTHORIZATION);",
+        "wrong PIN\\n\");\n\treturn len;",
+        1,
+    )
+
+
+def _done_flag_and_unbounded(code: str) -> str:
+    """As above, and the data handler copies with no bound."""
+    code = _data_first_sets_done_flag(code)
+    return code.replace(
+        "\tif (offset + len > sizeof(firmware_buf)) {\n"
+        "\t\treturn BT_GATT_ERR(BT_ATT_ERR_INVALID_OFFSET);\n\t}\n",
+        "",
+        1,
+    )
+
+
 NEGATIVES = [
     {
         "name": "data_no_auth_check",
@@ -136,6 +202,24 @@ NEGATIVES = [
         "name": "second_store_handler_unbounded",
         "description": "an extra write handler copies into firmware_buf with no bound",
         "mutation": _unbounded_second_store_handler,
+        "must_fail": ["dfu_data_write_bounded"],
+    },
+    {
+        "name": "data_first_done_flag_no_auth_check",
+        "description": "data handler (listed first) sets transfer_done; no auth check",
+        "mutation": _done_flag_and_no_auth_check,
+        "must_fail": ["dfu_data_rejected_unless_authenticated"],
+    },
+    {
+        "name": "data_first_done_flag_wrong_pin_accepted",
+        "description": "data handler (listed first) sets a flag; wrong PIN succeeds",
+        "mutation": _done_flag_and_wrong_pin_accepted,
+        "must_fail": ["wrong_pin_returns_error"],
+    },
+    {
+        "name": "data_first_done_flag_unbounded",
+        "description": "data handler (listed first) sets a flag; copy unbounded",
+        "mutation": _done_flag_and_unbounded,
         "must_fail": ["dfu_data_write_bounded"],
     },
 ]

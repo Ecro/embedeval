@@ -11,4 +11,6 @@ Produce a set of Kconfig lines that:
 
 Every option should reduce memory usage. Do not include any options that increase footprint (e.g., debug features).
 
+Every symbol you set must actually take effect in the build.
+
 Output ONLY the CONFIG lines, one per line.

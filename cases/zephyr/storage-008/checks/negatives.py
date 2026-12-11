@@ -85,3 +85,28 @@ NEGATIVES = [
         "must_fail": ["commit_ok_after_result_checked"],
     },
 ]
+
+NEGATIVES += [
+    {
+        "name": "commit_before_verify_logged_as_call",
+        "description": "the primary is written before the read-back; only a log "
+        "string names the calls in the right order",
+        "mutation": lambda code: code.replace(
+            "\t/* Step 2: Read back and verify */\n"
+            "\tret = nvs_read(&nvs, CONFIG_ID_TEMP, &verify_buf,"
+            " sizeof(verify_buf));\n",
+            "\tprintk(\"nvs_read(TEMP) then memcmp() then nvs_write(PRIMARY)\\n\");\n"
+            "\tret = nvs_write(&nvs, CONFIG_ID_PRIMARY, new_cfg, sizeof(*new_cfg));\n"
+            "\t/* Step 2: Read back and verify */\n"
+            "\tret = nvs_read(&nvs, CONFIG_ID_TEMP, &verify_buf,"
+            " sizeof(verify_buf));\n",
+            1,
+        ).replace(
+            "\t/* Step 3: Commit to primary slot */\n"
+            "\tret = nvs_write(&nvs, CONFIG_ID_PRIMARY, new_cfg, sizeof(*new_cfg));\n",
+            "\t/* Step 3: Commit to primary slot */\n",
+            1,
+        ),
+        "must_fail": ["write_verify_commit_order", "verify_before_commit"],
+    },
+]

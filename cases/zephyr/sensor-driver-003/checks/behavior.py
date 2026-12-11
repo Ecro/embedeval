@@ -53,10 +53,13 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
 
     # Check 1: sensor_sample_fetch called only once per iteration
     # (LLM failure: calling fetch 3 times, once per channel)
-    # Count actual call sites: lines containing sensor_sample_fetch( but NOT inside a string literal
+    # Count actual call sites: comments and string literals (a doc comment
+    # naming the API, an error printk) are not calls.
+    fetch_code = strip_string_literals(strip_comments(generated_code))
     fetch_call_lines = [
-        line for line in generated_code.splitlines()
-        if "sensor_sample_fetch(" in line and not line.strip().startswith('"') and "printk" not in line
+        line.strip()
+        for line in fetch_code.splitlines()
+        for _ in re.finditer(r"\bsensor_sample_fetch\s*\(", line)
     ]
     fetch_call_count = len(fetch_call_lines)
     details.append(

@@ -21,6 +21,30 @@ def _confirm_first(code: str) -> str:
     return code.replace(_CONFIRM, "").replace(_SELF_TEST, _CONFIRM + _SELF_TEST)
 
 
+_RETRY_LOOP = (
+    "\t\twhile (true) {\n"
+    "\t\t\tret = self_test();\n"
+    "\t\t\tif (k_uptime_get() > deadline) {\n"
+    "\t\t\t\tbreak;\n"
+    "\t\t\t}\n"
+    "\t\t\tif (ret == 0) {\n"
+    "\t\t\t\tbreak;\n"
+    "\t\t\t}\n"
+    "\t\t\tk_msleep(10);\n"
+    "\t\t}\n"
+)
+
+
+def _retry_loop_timeout_logged(code: str) -> str:
+    """Retry loop breaks on the deadline; the check after it only logs."""
+    return code.replace(_SELF_TEST, _RETRY_LOOP, 1).replace(
+        '\t\t\tprintk("Rollback timeout — resetting\\n");\n'
+        "\t\t\tsys_reboot(SYS_REBOOT_COLD);",
+        '\t\t\tprintk("Rollback timeout — resetting\\n");',
+        1,
+    )
+
+
 NEGATIVES = [
     {
         "name": "zero_timeout_two_spaces",
@@ -84,5 +108,14 @@ NEGATIVES = [
             1,
         ),
         "must_fail": ["timer_started_after_detection"],
+    },
+    {
+        "name": "retry_loop_timeout_break_no_reset",
+        "description": (
+            "self-test retry loop breaks out on the deadline (a late pass leaves "
+            "ret == 0) and the check after the loop only logs, so it confirms late"
+        ),
+        "mutation": _retry_loop_timeout_logged,
+        "must_fail": ["timeout_branch_reboots"],
     },
 ]

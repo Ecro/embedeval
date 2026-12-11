@@ -35,15 +35,29 @@ def _connect_result_checked(code: str) -> bool:
     before ``rc`` is reassigned — any comparison (``< 0``, ``!= 0``, truthiness).
     """
     code = strip_string_literals(strip_comments(code))
-    if re.search(r"\b(?:if|while)\s*\([^;{]*\bmqtt_connect\s*\(", code):
+    return _result_checked(code, "mqtt_connect", depth=2)
+
+
+def _result_checked(code: str, callee: str, depth: int) -> bool:
+    """``callee``'s result is tested, directly or through a helper that returns it.
+
+    A helper ending in ``return mqtt_connect(&client);`` hands the result to
+    its caller, so the helper's own result must then be tested.
+    """
+    if re.search(rf"\b(?:if|while)\s*\([^;{{]*\b{callee}\s*\(", code):
         return True
-    for m in re.finditer(r"\b(\w+)\s*=\s*mqtt_connect\s*\(", code):
+    for m in re.finditer(rf"\b(\w+)\s*=\s*{callee}\s*\(", code):
         var = m.group(1)
         rest = code[m.end():]
         reassign = re.search(rf"\b{var}\s*=[^=]", rest)
         window = rest[: reassign.start()] if reassign else rest
         if re.search(rf"\b(?:if|while|switch)\s*\([^;{{]*\b{var}\b", window):
             return True
+    if depth > 0:
+        for name, body in function_bodies(code):
+            if name != "main" and re.search(rf"\breturn\s+{callee}\s*\(", body):
+                if _result_checked(code, name, depth - 1):
+                    return True
     return False
 
 

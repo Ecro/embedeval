@@ -6,4 +6,6 @@ Requirements:
 3. Ensure all necessary dependencies are enabled (DMA subsystem, etc.)
 4. Do NOT enable any conflicting or mutually exclusive options
 
+Every symbol you set must actually take effect in the build.
+
 Output ONLY the Kconfig fragment as a plain text .conf file content.

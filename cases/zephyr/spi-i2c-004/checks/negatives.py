@@ -61,3 +61,19 @@ NEGATIVES = [
         "must_fail": ["verify_compares_with_0xab"],
     },
 ]
+
+NEGATIVES += [
+    {
+        "name": "wip_polarity_inverted_unsigned_zero",
+        "description": "the poll keeps waiting once WIP reads `== 0U` (clear) "
+        "and stops while busy",
+        "mutation": lambda code: code.replace(
+            "\t\tif ((rx_data[1] & FLASH_WIP_BIT) == 0) {\n\t\t\treturn 0;\n\t\t}\n"
+            "\t\tk_sleep(K_MSEC(1));\n",
+            "\t\tif ((rx_data[1] & FLASH_WIP_BIT) == 0U) {\n\t\t\tk_sleep(K_MSEC(1));\n"
+            "\t\t\tcontinue;\n\t\t}\n\t\treturn 0;\n",
+            1,
+        ),
+        "must_fail": ["wip_poll_waits_while_busy"],
+    },
+]

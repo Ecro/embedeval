@@ -10,4 +10,6 @@ Requirements:
 7. Do NOT enable CONFIG_ARC_MPU=y alongside CONFIG_ARM_MPU=y (platform-specific, mutually exclusive)
 8. Do NOT enable CONFIG_USERSPACE without CONFIG_MPU=y
 
+Every symbol you set must actually take effect in the build.
+
 Output ONLY the Kconfig fragment as a plain text .conf file content.

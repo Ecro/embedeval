@@ -11,3 +11,5 @@ Requirements:
 8. Print the final statistics
 
 The abort and recovery path must be robust — the channel must be fully stopped and reconfigured before retry.
+
+Output ONLY the complete C source file.

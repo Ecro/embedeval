@@ -158,6 +158,17 @@ def _decimation_factors(code: str) -> list[int]:
             continue
         for operand in re.findall(r"(?:%|>=|==)\s*([A-Za-z_]\w*|\d+[uUlL]*)", cond):
             value = _eval_int(code, operand)
+            if value is None and re.fullmatch(r"[A-Za-z_]\w*", operand):
+                # A moving threshold: `if (periods >= next) { ...; next += N; }`
+                steps = [
+                    _eval_int(code, m.group(1))
+                    for m in re.finditer(
+                        rf"\b{re.escape(operand)}\s*(?:\+=\s*|=\s*{re.escape(operand)}\s*\+\s*)([^;]+);",
+                        code,
+                    )
+                ]
+                same = steps and all(v == steps[0] for v in steps)
+                value = steps[0] if same else None
             if value:
                 factors.append(value)
     return factors

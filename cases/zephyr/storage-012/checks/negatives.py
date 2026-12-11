@@ -63,3 +63,18 @@ NEGATIVES += [
         "must_fail": ["unsigned_counter_type"],
     },
 ]
+
+NEGATIVES += [
+    {
+        "name": "write_error_breaks_logger",
+        "description": "a failed write (through the write_sample() helper) breaks "
+        "out of the logging loop",
+        "mutation": lambda code: code.replace(
+            "        if (ret < 0 && ret != -ENOSPC) {\n"
+            "            printk(\"Write error %d — continuing\\n\", ret);\n        }",
+            "        if (ret < 0) {\n            break;\n        }",
+            1,
+        ),
+        "must_fail": ["write_error_does_not_stop_logger"],
+    },
+]

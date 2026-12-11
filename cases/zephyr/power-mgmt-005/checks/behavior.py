@@ -212,9 +212,15 @@ def _suspend_loop_trips(blanked: str, site: int) -> int | None:
     if not init:
         return None
     var = init.group(1)
+    # `for (i = N; i-- > 0;)`: the post-decrement in the condition runs the
+    # body for i = N-1 .. 0, i.e. N times.
+    post_dec = re.fullmatch(rf"\s*{var}\s*--\s*(?:>\s*0|!=\s*0)?\s*", parts[1])
     cond = re.fullmatch(
         rf"\s*{var}\s*(<=|<|>=|>|!=)\s*(.+?)\s*", parts[1], re.DOTALL
     )
+    if post_dec and not parts[2].strip():
+        start = _loop_int(blanked, best[0], init.group(2))
+        return None if start is None else _cap_by_table(blanked, site, max(start, 0))
     if not cond:
         return None
     start = _loop_int(blanked, best[0], init.group(2))
@@ -231,7 +237,11 @@ def _suspend_loop_trips(blanked: str, site: int) -> int | None:
     trips = span.get(cond.group(1))
     if trips is None:
         return None
-    trips = max(trips, 0)
+    return _cap_by_table(blanked, site, max(trips, 0))
+
+
+def _cap_by_table(blanked: str, site: int, trips: int) -> int:
+    """Cap ``trips`` at the entry count of the array the call indexes."""
     call_end = blanked.find(";", site)
     indexed = re.search(r"\b(\w+)\s*\[", blanked[site:call_end])
     if indexed:
@@ -915,7 +925,14 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         if r_body
         else 0
     )
-    has_resume_all = resume_call_count >= 3 or helper_resumes >= 3
+    # One RESUME call inside resume_all() in a loop over the three devices.
+    resume_loop_ok = any(
+        "PM_DEVICE_ACTION_RESUME" in blanked[m.end() : blanked.find(";", m.end())]
+        and _enclosing_function(blanked, m.start()) == "resume_all"
+        and (_suspend_loop_trips(blanked, m.start()) or 0) >= 3
+        for m in re.finditer(r"\bpm_device_action_run\s*\(", blanked)
+    )
+    has_resume_all = resume_call_count >= 3 or helper_resumes >= 3 or resume_loop_ok
     details.append(
         CheckDetail(
             check_name="all_three_devices_resumed",

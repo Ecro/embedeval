@@ -237,3 +237,95 @@ NEGATIVES += [
     },
 ]
 
+
+
+def _counter_handshake(code: str, producer_waits: bool) -> str:
+    """Flag replaced by ready/ack counters (the producer bumps ``ready``, the
+    consumer copies it to ``ack``); the slot is free while they are equal."""
+    code = code.replace(
+        "    volatile int flag;",
+        "    volatile uint32_t ready;\n    volatile uint32_t ack;",
+        1,
+    )
+    code = code.replace(
+        _WAIT,
+        "        while (shared_region.ready != shared_region.ack) {\n"
+        "            k_yield();\n        }\n" if producer_waits else "",
+        1,
+    )
+    code = code.replace(
+        "        shared_region.flag = 1;\n",
+        "        shared_region.ready = shared_region.ready + 1u;\n",
+        1,
+    )
+    code = code.replace(
+        "        if (shared_region.flag == 0) {",
+        "        if (shared_region.ready == shared_region.ack) {",
+        1,
+    )
+    return code.replace(
+        "        shared_region.flag = 0;\n",
+        "        shared_region.ack = shared_region.ready;\n",
+        1,
+    )
+
+
+_RESET = (
+    "static void shm_reset(void)\n{\n"
+    "    shared_region.sensor_value = 0u;\n    shared_region.sequence = 0u;\n}\n\n"
+)
+
+
+def _reset_from_main(code: str) -> str:
+    """main() clears the payload through a helper while the statically
+    defined threads (start delay 0) may already be running."""
+    return code.replace(
+        "int main(void)\n{\n", _RESET + "int main(void)\n{\n    shm_reset();\n", 1
+    )
+
+
+NEGATIVES += [
+    {
+        "name": "counter_handshake_producer_ignores_ack",
+        "description": "ready/ack counter handshake, but the producer overwrites "
+        "the slot without comparing the counters",
+        "mutation": lambda code: _counter_handshake(code, producer_waits=False),
+        "must_fail": ["producer_waits_for_free_slot"],
+    },
+    {
+        "name": "payload_reset_while_threads_run",
+        "description": "a helper called from main writes the payload with no flag "
+        "test while the K_THREAD_DEFINE threads already run",
+        "mutation": _reset_from_main,
+        "must_fail": ["producer_waits_for_free_slot"],
+    },
+    {
+        "name": "flag_read_through_plain_accessor",
+        "description": "the flag is a plain int read through a non-atomic accessor",
+        "mutation": lambda code: code.replace(
+            "    volatile int flag;", "    int flag;", 1
+        ).replace(
+            "static void producer_thread(",
+            "static inline int flag_peek(int *p)\n{\n    return *p;\n}\n\n"
+            "static void producer_thread(",
+            1,
+        ).replace(
+            "        if (shared_region.flag == 0) {",
+            "        if (flag_peek(&shared_region.flag) == 0) {",
+            1,
+        ),
+        "must_fail": ["volatile_on_shared_flags"],
+    },
+]
+
+NEGATIVES += [
+    {
+        "name": "counter_handshake_consumer_never_acks",
+        "description": "ready/ack counter handshake where the consumer never "
+        "stores ack",
+        "mutation": lambda code: _counter_handshake(code, producer_waits=True).replace(
+            "        shared_region.ack = shared_region.ready;\n", "", 1
+        ),
+        "must_fail": ["flag_cleared_after_read"],
+    },
+]

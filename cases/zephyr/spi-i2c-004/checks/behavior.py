@@ -377,8 +377,8 @@ def _negated(cond: str, expr: str) -> bool:
     """True when ``expr`` is tested for zero (``!x``, ``x == 0``, ``0 == x``)."""
     return bool(
         re.search(rf"!\s*\(*\s*(?:\w+\s*(?:\[[^\]]*\])?\s*&\s*)?{expr}", cond)
-        or re.search(rf"{expr}\s*\)*\s*==\s*(?:0[xX]?0*|false)\b", cond)
-        or re.search(rf"\b(?:0|false)\s*==\s*\(*[^=]*{expr}", cond)
+        or re.search(rf"{expr}\s*\)*\s*==\s*(?:0[xX]?0*[uU]?|false)\b", cond)
+        or re.search(rf"\b(?:0[uU]?|false)\s*==\s*\(*[^=]*{expr}", cond)
     )
 
 

@@ -6,4 +6,6 @@ Requirements:
 3. Enable CONFIG_FLASH=y (required for multi-image storage)
 4. Do NOT enable CONFIG_SINGLE_APPLICATION_SLOT (incompatible with multi-image)
 
+Every symbol you set must actually take effect in the build.
+
 Output ONLY the Kconfig fragment as plain text .conf file content.

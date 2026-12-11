@@ -6,6 +6,7 @@ from embedeval.models import CheckDetail
 from embedeval.check_utils import check_no_cross_platform_apis
 from embedeval.check_utils import scoped_contains
 from embedeval.check_utils import find_in_code
+from embedeval.check_utils import strip_comments, strip_string_literals
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
@@ -31,17 +32,16 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
 
     # Check 2: Alarm callback is assigned (not NULL)
     # AI failure: omitting callback entirely or setting callback=NULL
-    alarm_cfg_section = ""
-    cfg_match = re.search(
-        r"counter_alarm_cfg[^;]*=\s*\{([^}]*)\}", generated_code, re.DOTALL
-    )
-    if cfg_match:
-        alarm_cfg_section = cfg_match.group(1)
-    callback_assigned = (
-        ".callback" in alarm_cfg_section
-        and "NULL" not in alarm_cfg_section.split(".callback")[1].split(",")[0]
-        if ".callback" in alarm_cfg_section
-        else scoped_contains(generated_code, 'callback', scope='code_only') and scoped_contains(generated_code, 'alarm_callback', scope='code_only')
+    # Designated initializer (`.callback = cb,`) or member assignment
+    # (`alarm_cfg.callback = cb;`), on code only; NULL / 0 is not a callback.
+    cb_code = strip_string_literals(strip_comments(generated_code))
+    callback_values = [
+        v.strip()
+        for v in re.findall(r"(?:\.|->)\s*callback\s*=(?!=)\s*([^,;}\n]+)", cb_code)
+    ]
+    callback_assigned = any(
+        not re.fullmatch(r"\(?\s*(?:NULL|0|\(\s*void\s*\*\s*\)\s*0)\s*\)?", v)
+        for v in callback_values
     )
     details.append(
         CheckDetail(

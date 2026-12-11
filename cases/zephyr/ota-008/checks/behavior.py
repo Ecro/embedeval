@@ -480,12 +480,36 @@ def _timeout_branch_reboots(code: str) -> bool:
         confirm = _CONFIRM.search(body)
         if not confirm:
             continue
-        for kind, cs, ce, ts, te, end in _controls(body):
+        controls = _controls(body)
+        for kind, cs, ce, ts, te, end in controls:
             if kind != "if" or ce >= confirm.start() or not _time_guard(body, cs, ce):
                 continue
-            if not _branch_reaches(body, ts, end, _REBOOT, reboot_f):
+            if _branch_reaches(body, ts, end, _REBOOT, reboot_f):
+                continue
+            if not _breaks_to_rebooting_recheck(
+                body, controls, cs, ts, end, confirm.start(), reboot_f
+            ):
                 return False
     return True
+
+
+def _breaks_to_rebooting_recheck(
+    body, controls, cs, ts, end, confirm_at, reboot_f
+) -> bool:
+    """A time-guarded ``if (...) break;`` inside a retry loop is fine when,
+    after that loop and before the confirm call, another deadline check
+    resets: an expired deadline stays expired, so that check catches it."""
+    if not re.fullmatch(r"\{?\s*break\s*;\s*\}?", body[ts:end + 1].strip()):
+        return False
+    loops = [c for c in controls if c[0] in ("while", "for") and c[3] <= cs <= c[4]]
+    if not loops:
+        return False
+    loop_end = min(loops, key=lambda c: c[4] - c[3])[4]
+    return any(
+        k == "if" and c2 > loop_end and e2 < confirm_at and _time_guard(body, c2, e2)
+        and _branch_reaches(body, t2, n2, _REBOOT, reboot_f)
+        for k, c2, e2, t2, _t, n2 in controls
+    )
 
 
 def _confirm_failure_reboots(code: str) -> bool:

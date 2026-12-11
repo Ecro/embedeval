@@ -217,12 +217,26 @@ class _FlagModel:
         self.flags = flags
         self.bodies = dict(function_bodies(code))
         self.aliases: dict[str, list[str]] = {}
-        for m in re.finditer(r"\b([A-Za-z_]\w*)\s*(?:\[[^\]]*\])?\s*=(?!=)\s*([^;]+);", code):
-            name, rhs = m.group(1), m.group(2)
-            if name in flags:
-                continue
-            if self._flags_in(rhs):
-                self.aliases.setdefault(name, []).append(rhs)
+        assign = r"\b([A-Za-z_]\w*)\s*(?:\[[^\]]*\])?\s*=(?!=)\s*([^;]+);"
+        assigns = [
+            (m.group(1), m.group(2))
+            for m in re.finditer(assign, code)
+            if m.group(1) not in flags
+        ]
+        # transitively: `h0 = atomic_get(&f0); ... ok = (h0 != 0) && ...;`
+        changed = True
+        while changed:
+            changed = False
+            for name, rhs in assigns:
+                if rhs in self.aliases.get(name, []):
+                    continue
+                if self._flags_in(rhs) or any(
+                    re.search(rf"\b{re.escape(a)}\b", rhs)
+                    for a in self.aliases
+                    if a != name
+                ):
+                    self.aliases.setdefault(name, []).append(rhs)
+                    changed = True
 
     def _flags_in(self, text: str) -> set[str]:
         return {f for f in self.flags if re.search(rf"\b{re.escape(f)}\b", text)}

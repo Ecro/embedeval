@@ -9,4 +9,6 @@ Requirements:
 6. Do NOT enable CONFIG_SECURE_MODE=y
 7. Do NOT enable CONFIG_DEBUG_OPTIMIZATIONS=y (production must not use debug build flags)
 
+Every symbol you set must actually take effect in the build.
+
 Output ONLY the Kconfig fragment as a plain text .conf file content.

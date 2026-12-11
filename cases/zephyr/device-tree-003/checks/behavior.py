@@ -1,7 +1,7 @@
 """Behavioral checks for PWM LED Device Tree overlay."""
 
 from embedeval.models import CheckDetail
-from embedeval.check_utils import scoped_contains
+from embedeval.check_utils import dt_int, dt_property_cells, scoped_contains
 
 _FAKE_DT_PROPERTIES = [
     "pin-config",
@@ -99,11 +99,9 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     )
 
     # Check 8: PWM polarity flag present (AI failure: omits polarity constant)
-    # Either PWM_POLARITY_NORMAL or PWM_POLARITY_INVERTED should be specified
-    has_polarity = (
-        scoped_contains(generated_code, 'PWM_POLARITY_NORMAL', scope='code_only')
-        or scoped_contains(generated_code, 'PWM_POLARITY_INVERTED', scope='code_only')
-    )
+    # The flags cell after channel and period: PWM_POLARITY_NORMAL/INVERTED or
+    # its value (`0` is PWM_POLARITY_NORMAL, `1` PWM_POLARITY_INVERTED).
+    has_polarity = _pwms_have_polarity(generated_code)
     details.append(
         CheckDetail(
             check_name="pwm_polarity_specified",
@@ -115,3 +113,17 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     )
 
     return details
+
+
+def _pwms_have_polarity(code: str) -> bool:
+    """Every ``pwms`` specifier has a flags cell naming a polarity."""
+    groups = dt_property_cells(code, "pwms")
+    if not groups:
+        return False
+    for cells in groups:
+        if len(cells) != 4:
+            return False
+        flags = cells[3]
+        if "PWM_POLARITY_" not in flags and dt_int(flags) not in (0, 1):
+            return False
+    return True

@@ -144,3 +144,31 @@ NEGATIVES += [
         "must_fail": ["feed_requires_all_flags"],
     },
 ]
+
+
+def _summary_flag(cond: str):
+    """The snapshots are combined into a bool first: ok = <cond>; if (ok) feed."""
+
+    def mutate(code: str) -> str:
+        return code.replace(
+            "if (h0 && h1 && h2) {", f"bool ok = {cond};\n\n\t\tif (ok) {{", 1
+        )
+
+    return mutate
+
+
+NEGATIVES += [
+    {
+        "name": "summary_bool_any_flag",
+        "description": "the snapshots are combined into a bool with ||, so one "
+        "healthy thread feeds",
+        "mutation": _summary_flag("(h0 != 0) || (h1 != 0) || (h2 != 0)"),
+        "must_fail": ["feed_requires_all_flags"],
+    },
+    {
+        "name": "summary_bool_two_of_three",
+        "description": "the combined bool leaves thread 2's flag out",
+        "mutation": _summary_flag("(h0 != 0) && (h1 != 0)"),
+        "must_fail": ["feed_requires_all_flags"],
+    },
+]

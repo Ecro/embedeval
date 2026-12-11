@@ -85,8 +85,8 @@ def _confirmed_only_flag(code: str, flag: str) -> bool:
     """True when ``flag`` can only become true while the image is confirmed.
 
     Every assignment must be false/0, ``boot_is_img_confirmed()`` itself, or
-    true/1 inside an ``if (boot_is_img_confirmed())`` branch; any other
-    write (including ``|=``, ``++``) disqualifies the flag.
+    sit inside an ``if (boot_is_img_confirmed())`` branch; any other write
+    (including ``|=``, ``++``) disqualifies the flag.
     """
     text = _clean(code)
     if re.search(rf"(?<![\w.>]){flag}\s*(?:[-+|&^]=|\+\+|--)|(?:\+\+|--)\s*{flag}\b", text):
@@ -109,7 +109,9 @@ def _confirmed_only_flag(code: str, flag: str) -> bool:
             continue
         if re.fullmatch(r"boot_is_img_confirmed\s*\(\s*\)", val):
             continue
-        if re.fullmatch(r"true|1", val) and any(s <= a.start() <= e for s, e in guarded):
+        # Any value written while the image is confirmed (``req = (magic !=
+        # X)``) is fine: the image cannot become unconfirmed later in a boot.
+        if any(s <= a.start() <= e for s, e in guarded):
             continue
         return False
     return True

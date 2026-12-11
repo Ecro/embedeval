@@ -26,3 +26,27 @@ NEGATIVES += [
         "must_fail": ["ready_check_before_burst"],
     },
 ]
+
+NEGATIVES += [
+    {
+        "name": "big_endian_shift_or",
+        "description": "the X axis is assembled high byte first: "
+        "(raw[0] << 8) | raw[1]",
+        "mutation": lambda code: code.replace(
+            "(int16_t)((raw[1] << 8) | raw[0])", "(int16_t)((raw[0] << 8) | raw[1])", 1
+        ),
+        "must_fail": ["little_endian_reconstruction"],
+    },
+    {
+        "name": "big_endian_sys_get",
+        "description": "the axes are read with sys_get_be16() (big-endian)",
+        "mutation": lambda code: code.replace(
+            "(int16_t)((raw[1] << 8) | raw[0])", "(int16_t)sys_get_be16(&raw[0])", 1
+        ).replace(
+            "(int16_t)((raw[3] << 8) | raw[2])", "(int16_t)sys_get_be16(&raw[2])", 1
+        ).replace(
+            "(int16_t)((raw[5] << 8) | raw[4])", "(int16_t)sys_get_be16(&raw[4])", 1
+        ),
+        "must_fail": ["little_endian_reconstruction"],
+    },
+]

@@ -258,10 +258,17 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     details: list[CheckDetail] = []
 
     # Check 1: Uses timing measurement API
-    has_timing = any(api in generated_code for api in [
-        "k_uptime_get", "k_cycle_get_32", "k_cycle_get",
-        "k_uptime_ticks", "sys_clock_gettime",
-    ])
+    # A periodic k_timer's expiration count is a measurement too: reading
+    # it (`missed = k_timer_status_get(&t)`, `if (k_timer_status_sync(&t) > 1)`)
+    # tells how many periods passed. A bare k_timer_status_sync() wait is not.
+    timing_code = strip_string_literals(strip_comments(generated_code))
+    has_timing = bool(re.search(
+        r"\b(?:k_uptime_\w+|k_cycle_get\w*|sys_clock_gettime|k_timer_remaining_\w+)\s*\(",
+        timing_code,
+    )) or bool(re.search(
+        r"(?:=|[<>!]=?|\(|&&|\|\|)\s*(?:\(\s*\w+\s*\)\s*)?k_timer_status_(?:get|sync)\s*\(",
+        timing_code,
+    ))
     details.append(
         CheckDetail(
             check_name="timing_measurement_used",

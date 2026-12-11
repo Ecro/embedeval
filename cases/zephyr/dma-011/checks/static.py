@@ -196,6 +196,9 @@ def _explicit_links(code: str) -> list[str]:
             if call.start() == func.start(1):
                 continue
             args = _split_args(code[call.end() : _close_paren(code, call.end() - 1)])
-            if index < len(args) and re.fullmatch(r"&\s*\w+", args[index]):
+            # `&blk_b`, an array element `&blk[1]`, or `blk + 1` (not NULL)
+            if index < len(args) and re.fullmatch(
+                r"&\s*\w+(?:\s*\[\s*\w+\s*\])?|\w+\s*\+\s*\w+", args[index]
+            ):
                 links.append(args[index])
     return links

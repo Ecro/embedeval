@@ -247,3 +247,109 @@ NEGATIVES += [
     },
 ]
 
+
+_TASK_HELPER = (
+    "struct wd_task {\n\tuint32_t timeout_ms;\n\tint id;\n};\n\n"
+    "static struct wd_task fast_task = { .timeout_ms = {fast} };\n"
+    "static struct wd_task slow_task = { .timeout_ms = {slow} };\n\n"
+    "static int add_channel(struct wd_task *task)\n{\n"
+    "\ttask->id = task_wdt_add(task->timeout_ms, NULL, NULL);\n"
+    "\treturn task->id;\n}\n\n"
+    "int main(void)\n"
+)
+
+
+def _task_wdt_helper(fast_ms: int, slow_ms: int):
+    """Task watchdog channels added through a helper that reads the period
+    from the task struct passed to it."""
+
+    def mutate(code: str) -> str:
+        code = _task_wdt(fast_ms, slow_ms, "ch1_id")(code)
+        code = code.replace(
+            "int main(void)\n",
+            _TASK_HELPER.replace("{fast}", str(fast_ms)).replace(
+                "{slow}", str(slow_ms)
+            ),
+            1,
+        )
+        return code.replace(
+            f"\tch0_id = task_wdt_add({fast_ms}, NULL, NULL);\n"
+            f"\tch1_id = task_wdt_add({slow_ms}, NULL, NULL);\n",
+            "\tch0_id = add_channel(&fast_task);\n"
+            "\tch1_id = add_channel(&slow_task);\n",
+            1,
+        )
+
+    return mutate
+
+
+_DEADLINE_TIMER = (
+    "#include <zephyr/sys/reboot.h>\n\n"
+    "static void slow_deadline_expired(struct k_timer *t)\n{\n"
+    "\tARG_UNUSED(t);\n\tsys_reboot(SYS_REBOOT_COLD);\n}\n\n"
+    "K_TIMER_DEFINE(slow_deadline, slow_deadline_expired, NULL);\n\n"
+    "int main(void)\n"
+)
+
+
+def _shared_window_deadline_timer(rearm_in_loop: bool):
+    """Both channels share the 1000 ms window; a k_timer that reboots stands
+    for the slow channel's own deadline."""
+
+    def mutate(code: str) -> str:
+        code = code.replace(".window.max = 5000,", ".window.max = 1000,", 1)
+        code = code.replace("int main(void)\n", _DEADLINE_TIMER, 1)
+        code = code.replace(
+            "\tint iteration = 0;\n",
+            "\tk_timer_start(&slow_deadline, K_MSEC(5000), K_NO_WAIT);\n\n"
+            "\tint iteration = 0;\n",
+            1,
+        )
+        if rearm_in_loop:
+            code = code.replace(
+                "\t\t\twdt_feed(wdt, ch1_id);\n",
+                "\t\t\twdt_feed(wdt, ch1_id);\n"
+                "\t\t\tk_timer_start(&slow_deadline, K_MSEC(5000), K_NO_WAIT);\n",
+                1,
+            )
+        return code
+
+    return mutate
+
+
+def _shared_window_run_flag(code: str) -> str:
+    """Both channels share one window; the slow feed loop runs while a flag
+    another function clears is set (no deadline compared)."""
+    code = code.replace(".window.max = 5000,", ".window.max = 1000,", 1)
+    code = code.replace(
+        "int main(void)\n",
+        "static volatile bool running = true;\n\n"
+        "void stop_feeding(void)\n{\n\trunning = false;\n}\n\nint main(void)\n",
+        1,
+    )
+    return code.replace("\twhile (1) {\n", "\twhile (running) {\n", 1)
+
+
+NEGATIVES += [
+    {
+        "name": "task_wdt_helper_same_period",
+        "description": "task watchdog channels added through a helper reading "
+        "the period from task structs that both say 1000 ms",
+        "mutation": _task_wdt_helper(1000, 1000),
+        "must_fail": ["distinct_channel_timeouts"],
+    },
+    {
+        "name": "shared_window_deadline_timer_never_rearmed",
+        "description": "shared window plus a rebooting k_timer started once in "
+        "main and never re-armed: not a per-channel deadline",
+        "mutation": _shared_window_deadline_timer(rearm_in_loop=False),
+        "must_fail": ["distinct_channel_timeouts"],
+    },
+    {
+        "name": "shared_window_feed_loop_run_flag",
+        "description": "shared window; the feed loop is gated only by a run flag, "
+        "not by a deadline",
+        "mutation": _shared_window_run_flag,
+        "must_fail": ["distinct_channel_timeouts"],
+    },
+]

@@ -7,4 +7,6 @@ Requirements:
 4. Ensure no conflicting library options are enabled
 5. Add a comment explaining each setting's purpose
 
+Every symbol you set must actually take effect in the build.
+
 Output ONLY the complete prj.conf Kconfig fragment.

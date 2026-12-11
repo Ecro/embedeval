@@ -173,3 +173,11 @@ def test_runner_records_raw_response(tmp_path: Path) -> None:
             feedback_rounds=0,
         )
     assert result.raw_response == raw
+
+
+def test_default_timeout_allows_long_answers() -> None:
+    # 300 s timed out twice on one Haiku 5.5 control-dsp-038 answer (n2, n3),
+    # recording FAIL@L0 with no answer; 1500 s produced a normal 4 kB file.
+    import inspect
+
+    assert inspect.signature(call_model).parameters["timeout"].default >= 900.0

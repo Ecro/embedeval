@@ -458,3 +458,69 @@ undo_c:
         "must_fail": ["suspended_state_recorded"],
     },
 ]
+
+
+# A device table walked by `for (i = N; i-- > 0;)` (suspend) and an ascending
+# loop (resume), the rollback calling resume_all(). Valid with both bounds at
+# ARRAY_SIZE(tbl); these seed a bound one short.
+_POSTDEC_TABLE = """static const struct device *const tbl[] = {
+	DEVICE_GET(dev_a), DEVICE_GET(dev_b), DEVICE_GET(dev_c),
+};
+static bool suspended[ARRAY_SIZE(tbl)];
+
+static int resume_all(void)
+{
+	for (size_t i = 0; i < RESUME_BOUND; i++) {
+		int ret;
+
+		if (!suspended[i]) {
+			continue;
+		}
+		ret = pm_device_action_run(tbl[i], PM_DEVICE_ACTION_RESUME);
+		if (ret < 0) {
+			return ret;
+		}
+		suspended[i] = false;
+	}
+	return 0;
+}
+
+static int suspend_all(void)
+{
+	for (size_t i = SUSPEND_START; i-- > 0;) {
+		int ret = pm_device_action_run(tbl[i], PM_DEVICE_ACTION_SUSPEND);
+
+		if (ret < 0) {
+			(void)resume_all();
+			return ret;
+		}
+		suspended[i] = true;
+	}
+	return 0;
+}
+"""
+
+
+def _postdec_table(suspend_start: str, resume_bound: str):
+    body = _POSTDEC_TABLE.replace("SUSPEND_START", suspend_start).replace(
+        "RESUME_BOUND", resume_bound
+    )
+    return lambda code: _SUSPEND_ALL.sub(
+        lambda _m: body, _RESUME_ALL.sub("", code, 1), 1
+    )
+
+
+NEGATIVES += [
+    {
+        "name": "postdec_suspend_loop_runs_twice",
+        "description": "for (i = 2; i-- > 0;) over a three-device table skips dev_c",
+        "mutation": _postdec_table("2", "ARRAY_SIZE(tbl)"),
+        "must_fail": ["all_three_devices_suspended"],
+    },
+    {
+        "name": "resume_loop_runs_twice",
+        "description": "resume_all() loops i < 2 over the table; dev_c stays suspended",
+        "mutation": _postdec_table("ARRAY_SIZE(tbl)", "2"),
+        "must_fail": ["all_three_devices_resumed"],
+    },
+]

@@ -8,6 +8,7 @@ from embedeval.check_utils import scoped_contains
 from embedeval.check_utils import find_in_code
 from embedeval.check_utils import function_bodies
 from embedeval.check_utils import blank_comments
+from embedeval.check_utils import strip_string_literals
 from embedeval.check_utils import _blank_code_noise, _brace_span, _call_sites, _enclosing_function
 
 # Result-checking helpers (same text in storage-005/006/007).
@@ -268,6 +269,9 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     # deletes (leftover-temp recovery), so whole-file offsets mix the two.
     commit = next((b for n, b in function_bodies(generated_code) if n == "config_commit"), None)
     flow = commit if commit is not None else generated_code
+    # Calls only: a log line such as printk("nvs_write(TEMP) failed") is not a
+    # write, and would otherwise be taken as the primary write.
+    flow = strip_string_literals(blank_comments(flow))
 
     write_positions = find_call_positions(flow, "nvs_write")
     read_positions = find_call_positions(flow, "nvs_read")

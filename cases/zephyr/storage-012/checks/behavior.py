@@ -206,10 +206,13 @@ def _logger_aborts_on_error(code: str) -> list[str]:
 
     c = _blank_code_noise(code)
     spans = _loop_body_spans(c)
+    # Only a loop that persists (directly or through helpers) is the logger;
+    # a sleeping mount-retry loop that returns once nvs_mount() succeeds is not.
+    bodies = dict(function_bodies(_blank_noise(code)))
     bad: list[str] = []
     for s, e in spans:
         body = c[s:e]
-        if not _SLEEP_CALL.search(body):
+        if not _SLEEP_CALL.search(body) or not _reaches(body, bodies):
             continue
         for m in _re.finditer(r"\breturn\b", body):
             bad.append(f"return inside the logging loop (line {c.count(chr(10), 0, s + m.start()) + 1})")
