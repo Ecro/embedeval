@@ -36,6 +36,7 @@ def _const_value(code: str, expr: str) -> int | None:
     expr = expr.strip()
     while expr.startswith("(") and expr.endswith(")"):
         expr = expr[1:-1].strip()
+    expr = re.sub(r"(?<=[0-9a-fA-F])[uUlL]+$", "", expr)
     if re.fullmatch(r"0[xX][0-9a-fA-F]+", expr):
         return int(expr, 16)
     if expr.isdigit():
@@ -59,6 +60,10 @@ def _priority_values(code: str) -> list[int]:
         value = _const_value(code, expr)
         if value is not None:
             values.append(value)
+            continue
+        member = re.fullmatch(r"\w+(?:\s*(?:\.|->)\s*\w+)*\s*(?:\.|->)\s*(\w+)", expr)
+        if member:
+            values.extend(_member_values(code, text, member.group(1)))
             continue
         if not re.fullmatch(r"\w+", expr):
             continue
@@ -88,6 +93,22 @@ def _priority_values(code: str) -> list[int]:
                     if arg_value is not None:
                         values.append(arg_value)
             break
+    return values
+
+
+def _member_values(code: str, text: str, member: str) -> list[int]:
+    """Constant values stored in struct member ``member`` anywhere in ``text``.
+
+    Follows ``cfg.channel_priority = ctx->priority`` to the per-channel
+    context's designated initialisers (``.priority = HIGH_PRIORITY``) and
+    plain member assignments (``ctx_low.priority = 7``).
+    """
+    values = []
+    store = rf"(?:\.|->)\s*{re.escape(member)}\s*=(?!=)\s*([^;,}}\n]+)"
+    for match in re.finditer(store, text):
+        value = _const_value(code, match.group(1))
+        if value is not None:
+            values.append(value)
     return values
 
 

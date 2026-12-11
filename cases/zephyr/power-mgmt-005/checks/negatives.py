@@ -172,3 +172,113 @@ NEGATIVES += [
         "must_fail": ["rollback_on_failure", "rollback_resumes_suspended_in_reverse"],
     },
 ]
+
+
+_RESUME_ALL = re.compile(r"static int resume_all\(void\)\n\{.*?\n\}\n", re.DOTALL)
+
+
+def _precheck_resume_all(check_header: str, on_fail: str):
+    """resume_all that checks every device in one loop, then resumes them all
+    in a second loop over ``for (size_t i = 0; i < 3; i++)``."""
+    body = (
+        "static bool *const flags[] = {\n"
+        "\t&dev_a_suspended, &dev_b_suspended, &dev_c_suspended,\n};\n\n"
+        "static bool was_suspended(const struct device *dev)\n{\n"
+        "\tfor (size_t k = 0; k < 3; k++) {\n"
+        "\t\tif ((k == 0 && dev == dev_a) || (k == 1 && dev == dev_b) ||\n"
+        "\t\t    (k == 2 && dev == dev_c)) {\n"
+        "\t\t\treturn *flags[k];\n\t\t}\n\t}\n\treturn false;\n}\n\n"
+        "static int resume_all(void)\n{\n"
+        "\tconst struct device *order[] = { dev_a, dev_b, dev_c };\n\tint ret;\n\n"
+        f"\tfor ({check_header}) {{\n"
+        "\t\tif (!was_suspended(order[i])) {\n"
+        "\t\t\tprintk(\"%s not suspended\\n\", order[i]->name);\n"
+        f"{on_fail}"
+        "\t\t}\n\t}\n\n"
+        "\tfor (size_t i = 0; i < 3; i++) {\n"
+        "\t\tret = pm_device_action_run(order[i], PM_DEVICE_ACTION_RESUME);\n"
+        "\t\tif (ret < 0) {\n\t\t\treturn ret;\n\t\t}\n"
+        "\t\t*flags[i] = false;\n\t}\n\treturn 0;\n}\n"
+    )
+    return lambda code: _RESUME_ALL.sub(lambda _m: body, code, count=1)
+
+
+# State behind a query helper: the helper reads a flag nothing ever sets.
+def _guard_through_helper(flag: str):
+    def mutate(code: str) -> str:
+        code = code.replace(
+            "static bool dev_c_suspended;\n",
+            "static bool dev_c_suspended;\nstatic bool dev_b_asleep;\n\n"
+            f"static bool b_is_suspended(void)\n{{\n\treturn {flag};\n}}\n",
+            1,
+        )
+        return code.replace(
+            "\tif (dev_b_suspended) {\n", "\tif (b_is_suspended()) {\n", 1
+        )
+
+    return mutate
+
+
+NEGATIVES += [
+    {
+        "name": "precheck_loop_does_not_exit",
+        "description": (
+            "resume_all's state-check loop only logs an unsuspended device, then "
+            "the second loop resumes every device anyway"
+        ),
+        "mutation": _precheck_resume_all("size_t i = 0; i < 3; i++", ""),
+        "must_fail": ["each_resume_state_checked", "state_checked_before_resume"],
+    },
+    {
+        "name": "precheck_loop_skips_dev_a",
+        "description": (
+            "the state-check loop starts at index 1, so dev_a is resumed unchecked"
+        ),
+        "mutation": _precheck_resume_all(
+            "size_t i = 1; i < 3; i++", "\t\t\treturn -EINVAL;\n"
+        ),
+        "must_fail": ["each_resume_state_checked", "state_checked_before_resume"],
+    },
+    {
+        "name": "state_helper_reads_unset_flag",
+        "description": (
+            "resume_all guards dev_b with a helper whose flag is never set when "
+            "dev_b suspends, so dev_b is never resumed"
+        ),
+        "mutation": _guard_through_helper("dev_b_asleep"),
+        "must_fail": ["suspended_state_recorded"],
+    },
+]
+
+
+# A const-local loop bound that stops one device short.
+_CONST_BOUND_SHORT = """static int suspend_all(void)
+{
+	const struct device *tbl[] = { dev_c, dev_b, dev_a };
+	const size_t n = ARRAY_SIZE(tbl) - 1;
+	int ret;
+
+	for (size_t i = 0; i < n; i++) {
+		ret = pm_device_action_run(tbl[i], PM_DEVICE_ACTION_SUSPEND);
+		if (ret < 0) {
+			while (i-- > 0) {
+				pm_device_action_run(tbl[i], PM_DEVICE_ACTION_RESUME);
+			}
+			return ret;
+		}
+	}
+	return 0;
+}
+"""
+
+NEGATIVES += [
+    {
+        "name": "suspend_loop_const_bound_short",
+        "description": (
+            "the loop bound is a const local one short of the table, "
+            "so dev_a is never suspended"
+        ),
+        "mutation": _replace_suspend_all(_CONST_BOUND_SHORT),
+        "must_fail": ["all_three_devices_suspended"],
+    },
+]

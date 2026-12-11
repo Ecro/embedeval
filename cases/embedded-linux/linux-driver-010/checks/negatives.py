@@ -122,7 +122,30 @@ def _inject_freertos_xtaskcreate(code: str) -> str:
     """
     return code.replace(
         "platform_set_drvdata(pdev, r);",
-        "xTaskCreate(NULL, \"foo\", 256, NULL, 1, NULL);\n\tplatform_set_drvdata(pdev, r);",
+        'xTaskCreate(NULL, "foo", 256, NULL, 1, NULL);\n\tplatform_set_drvdata(pdev, r);',
+        1,
+    )
+
+
+def _helper_pop(code: str, lock: str, unlock: str) -> str:
+    """read() pops through a helper that takes the lock with ``lock``/``unlock``."""
+    helper = (
+        "static int pop_byte(struct example_ring *r, u8 *b)\n{\n\tunsigned long flags;\n\tint ok = 0;\n\n"
+        f"\t{lock};\n\tif (r->head != r->tail) {{\n\t\t*b = r->buf[r->tail];\n"
+        "\t\tWRITE_ONCE(r->tail, (r->tail + 1) % RING_SIZE);\n\t\tok = 1;\n\t}\n"
+        f"\t{unlock};\n\t(void)flags;\n\treturn ok;\n}}\n\n"
+    )
+    code = code.replace(
+        "static ssize_t example_ring_read(",
+        helper + "static ssize_t example_ring_read(",
+        1,
+    )
+    return code.replace(
+        "\t\tspin_lock_irqsave(&r->lock, flags);\n\t\tif (r->head != r->tail) {\n"
+        "\t\t\tb = r->buf[r->tail];\n\t\t\tWRITE_ONCE(r->tail, (r->tail + 1) % RING_SIZE);\n"
+        "\t\t\tspin_unlock_irqrestore(&r->lock, flags);\n\t\t\tbreak;\n\t\t}\n"
+        "\t\tspin_unlock_irqrestore(&r->lock, flags);\n",
+        "\t\t(void)flags;\n\t\tif (pop_byte(r, &b))\n\t\t\tbreak;\n",
         1,
     )
 
@@ -254,15 +277,32 @@ NEGATIVES = [
     {
         "name": "remove_free_irq_last",
         "description": "remove() frees the IRQ after iounmap/kfree (ISR may run on freed state)",
-        "mutation": lambda code: code.replace("\tfree_irq(r->irq, r);\n\tcdev_del", "\tcdev_del", 1).replace(
-            "\tkfree(r);\n\treturn 0;", "\tkfree(r);\n\tfree_irq(r->irq, r);\n\treturn 0;", 1
+        "mutation": lambda code: code.replace(
+            "\tfree_irq(r->irq, r);\n\tcdev_del", "\tcdev_del", 1
+        ).replace(
+            "\tkfree(r);\n\treturn 0;",
+            "\tkfree(r);\n\tfree_irq(r->irq, r);\n\treturn 0;",
+            1,
         ),
         "must_fail": ["free_irq_before_state_teardown"],
     },
     {
         "name": "remove_no_cdev_del",
         "description": "remove() never deletes the cdev",
-        "mutation": lambda code: code.replace("\tfree_irq(r->irq, r);\n\tcdev_del(&r->cdev);\n", "\tfree_irq(r->irq, r);\n", 1),
+        "mutation": lambda code: code.replace(
+            "\tfree_irq(r->irq, r);\n\tcdev_del(&r->cdev);\n",
+            "\tfree_irq(r->irq, r);\n",
+            1,
+        ),
         "must_fail": ["remove_deletes_cdev"],
+    },
+    {
+        "name": "helper_pop_plain_spin_lock",
+        "description": "read() pops through a helper that takes plain spin_lock() — the "
+        "read-path check follows helpers, so the same-CPU IRQ race must still fail",
+        "mutation": lambda code: _helper_pop(
+            code, "spin_lock(&r->lock)", "spin_unlock(&r->lock)"
+        ),
+        "must_fail": ["read_uses_spin_lock_irqsave", "read_no_plain_spin_lock"],
     },
 ]

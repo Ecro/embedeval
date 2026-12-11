@@ -250,10 +250,9 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
-    # Check 3: Connection-closed check (ret == 0) — scoped to recv context
-    has_closed_check = bool(re.search(
-        r'(?:ret|len|n|bytes)\s*==\s*0', generated_code
-    )) and (scoped_contains(generated_code, 'recv', scope='code_only'))
+    # Check 3: Connection-closed check (ret == 0) — on the variable that holds
+    # the zsock_recv()/recv() result, whatever it is called.
+    has_closed_check = _recv_zero_checked(generated_code)
     details.append(
         CheckDetail(
             check_name="connection_closed_check",
@@ -343,3 +342,31 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
          "server socket closed after the receive")
 
     return details
+
+
+def _recv_zero_checked(code: str) -> bool:
+    """The zsock_recv()/recv() result is tested against 0 before it is reused.
+
+    The result variable is taken from the assignment (``received =
+    zsock_recv(...)``), whatever it is called; ``x == 0``, ``0 == x`` and
+    ``!x`` count when they appear after the call and before ``x`` is
+    reassigned, inside the same function.
+    """
+    src = _fl_blank(code)
+    funcs = _fl_functions(src)
+    assign = re.compile(
+        r"\b(\w+)\s*=\s*(?:\(\s*\w+\s*\)\s*)?(?:zsock_)?recv\s*\("
+    )
+    for m in assign.finditer(src):
+        v = re.escape(m.group(1))
+        func = _fl_enclosing(funcs, m.start())
+        end = func[2] if func else len(src)
+        after = _fl_close(src, m.end() - 1) + 1
+        event = re.compile(
+            rf"(?P<test>\b{v}\s*==\s*0\b|\b0\s*==\s*{v}\b|!\s*{v}\b(?!\s*(?:=|->|\.|\[)))"
+            rf"|(?P<reassign>(?<![=!<>])\b{v}\s*=(?!=))"
+        )
+        hit = event.search(src, after, end)
+        if hit and hit.group("test"):
+            return True
+    return False

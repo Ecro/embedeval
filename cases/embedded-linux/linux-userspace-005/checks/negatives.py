@@ -98,7 +98,7 @@ NEGATIVES = [
     },
     {
         "name": "drop_systemd_tag",
-        "description": "Remove TAG+=\"systemd\" — udev does not hand off to systemd; SYSTEMD_WANTS has no effect.",
+        "description": 'Remove TAG+="systemd" — udev does not hand off to systemd; SYSTEMD_WANTS has no effect.',
         "mutation": _drop_systemd_tag,
         "must_fail": ["tag_directive_present", "tag_systemd_append_assign"],
         "factor_id": "F6.1",
@@ -150,5 +150,23 @@ NEGATIVES = [
         "mutation": _action_wrong_value,
         "must_fail": ["action_match_add"],
         "factor_id": "F6.2",
+    },
+    {
+        "name": "attr_vendor_assigned",
+        "description": "ATTR{idVendor}=\"1d6b\" — single '=' on the dual-use "
+        "ATTR key writes "
+        "sysfs instead of matching (the checks now accept ATTR{} as well as ATTRS{})",
+        "mutation": lambda code: code.replace(
+            'ATTRS{idVendor}=="1d6b"', 'ATTR{idVendor}="1d6b"', 1
+        ),
+        "must_fail": ["idvendor_match_1d6b"],
+    },
+    {
+        "name": "attr_product_assigned",
+        "description": 'ATTR{idProduct}="0002" — assignment, not a match',
+        "mutation": lambda code: code.replace(
+            'ATTRS{idProduct}=="0002"', 'ATTR{idProduct}="0002"', 1
+        ),
+        "must_fail": ["idproduct_match_0002"],
     },
 ]

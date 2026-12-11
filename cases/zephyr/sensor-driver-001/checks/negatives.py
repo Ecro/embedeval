@@ -82,4 +82,14 @@ NEGATIVES = [
         "should_fail": ["device_ready_check"],
         "bug_description": "device_is_ready() guard removed — sensor operations proceed even when driver not initialised",
     },
+    {
+        "name": "prints_raw_struct_address",
+        "description": "prints the sensor_value's address instead of converting val1/val2",
+        "mutation": lambda code: code.replace(
+            '\t\tprintk("Temperature: %.2f C\\n", sensor_value_to_double(&temp));\n',
+            '\t\tprintk("Temperature: %p (val1/val2 not read)\\n", (void *)&temp);\n',
+            1,
+        ),
+        "must_fail": ["raw_to_physical_conversion"],
+    },
 ]

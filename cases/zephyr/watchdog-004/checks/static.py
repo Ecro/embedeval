@@ -49,6 +49,69 @@ def _channel_id_targets(code: str) -> set[str]:
 
 
 
+# Same rule as behavior.py's feeds_both_channels (kept in step by hand).
+def _call_args(code: str, api: str) -> list[list[str]]:
+    """Top-level argument texts of every ``api(...)`` call site."""
+    calls: list[list[str]] = []
+    for match in re.finditer(rf"\b{re.escape(api)}\s*\(", code):
+        before = code[: match.start()].rstrip()
+        if re.search(r"[\w*]$", before) and not re.search(r"\b(?:return|else)$", before):
+            continue  # definition or prototype, not a call
+        depth, args, cur = 1, [], ""
+        for ch in code[match.end():]:
+            if ch == "(":
+                depth += 1
+            elif ch == ")":
+                depth -= 1
+                if depth == 0:
+                    args.append(cur.strip())
+                    break
+            if ch == "," and depth == 1:
+                args.append(cur.strip())
+                cur = ""
+                continue
+            cur += ch
+        calls.append(args)
+    return calls
+
+
+def _fed_channels(code: str, depth: int = 2) -> set[str]:
+    """Distinct channel expressions passed to ``wdt_feed`` along the flow.
+
+    A feed inside a helper whose channel argument is one of its parameters
+    resolves to the arguments at that helper's call sites (up to ``depth``
+    levels). An array slot indexed by a variable (``ids[i]`` in a loop)
+    counts as two channels.
+    """
+    clean = _noise_free(code)
+    sigs = {}
+    for name, _body in function_bodies(clean):
+        sig = re.search(rf"\b{re.escape(name)}\s*\(([^)]*)\)\s*\{{", clean)
+        sigs[name] = [
+            (re.findall(r"(\w+)\s*$", p.strip()) or [""])[0]
+            for p in (sig.group(1).split(",") if sig else [])
+        ]
+    bodies = dict(function_bodies(clean))
+
+    def resolve(func: str, arg_index: int, budget: int) -> set[str]:
+        out: set[str] = set()
+        for name, body in bodies.items():
+            for args in _call_args(body, func):
+                if arg_index >= len(args):
+                    continue
+                expr = re.sub(r"\s+", "", args[arg_index])
+                ident = expr.lstrip("&*")
+                if budget > 0 and name != "main" and ident in sigs.get(name, []):
+                    out |= resolve(name, sigs[name].index(ident), budget - 1)
+                elif re.search(r"\[[A-Za-z_]\w*\]", expr):
+                    out |= {expr + "#0", expr + "#1"}
+                else:
+                    out.add(expr)
+        return out
+
+    return resolve("wdt_feed", 1, depth)
+
+
 def run_checks(generated_code: str) -> list[CheckDetail]:
     """Validate dual-channel watchdog code structure and required elements."""
     details: list[CheckDetail] = []
@@ -107,15 +170,16 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
-    # Check 5: wdt_feed called at least twice (for two channels)
-    feed_count = generated_code.count("wdt_feed")
-    has_two_feeds = feed_count >= 2
+    # Check 5: wdt_feed reached for two distinct channels: one feed helper
+    # called with each channel ID counts twice, feeding one ID twice once.
+    fed_channels = _fed_channels(generated_code)
+    has_two_feeds = len(fed_channels) >= 2
     details.append(
         CheckDetail(
             check_name="both_channels_fed",
             passed=has_two_feeds,
             expected="wdt_feed() called for both channels",
-            actual=f"{feed_count} wdt_feed calls found",
+            actual=f"channel arguments fed: {sorted(fed_channels)}",
             check_type="constraint",
         )
     )

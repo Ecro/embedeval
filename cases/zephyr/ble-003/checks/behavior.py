@@ -117,22 +117,7 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
 
     # Check 7: bt_conn_unref in disconnected callback specifically
     # LLM failure: bt_conn_unref present but called in wrong place (e.g. only in main)
-    import re
-    disconnected_match = re.search(
-        r"(?:void\s+disconnected|\.disconnected\s*=)\s*[^{]*\{([^}]*(?:\{[^}]*\}[^}]*)*)\}",
-        generated_code,
-        re.DOTALL,
-    )
-    if disconnected_match:
-        disconnected_body = disconnected_match.group(1)
-        unref_in_disconnected = "bt_conn_unref" in disconnected_body
-    else:
-        # Fall back: unref must appear somewhere after disconnected definition
-        disconnected_pos = find_in_code(generated_code, "void disconnected")
-        if disconnected_pos == -1:
-            disconnected_pos = find_in_code(generated_code, ".disconnected")
-        unref_pos = find_in_code(generated_code, "bt_conn_unref", disconnected_pos) if disconnected_pos != -1 else -1
-        unref_in_disconnected = disconnected_pos != -1 and unref_pos != -1
+    unref_in_disconnected = _unref_in_disconnected(generated_code)
     details.append(
         CheckDetail(
             check_name="conn_unref_in_disconnected_cb",
@@ -292,6 +277,24 @@ def _conn_cleared_on_disconnect(code: str) -> bool:
     body = src[fd[1] : fd[2]]
     globals_ = re.findall(r"^(?:static\s+)?struct\s+bt_conn\s*\*\s*(\w+)", src, re.M)
     return any(re.search(rf"\b{g}\s*=\s*NULL\b", body) for g in globals_)
+
+
+def _disconnected_body(code: str) -> str | None:
+    """Body of the function registered as ``.disconnected`` (comments blanked).
+
+    Falls back to a function literally named ``disconnected`` when no
+    ``struct bt_conn_cb`` designator names one.
+    """
+    src = _blank_noise(code)
+    cb = re.search(r"\.disconnected\s*=\s*&?\s*(\w+)", src)
+    fd = _func_def(src, cb.group(1) if cb else "disconnected")
+    return src[fd[1] : fd[2]] if fd else None
+
+
+def _unref_in_disconnected(code: str) -> bool:
+    """The disconnected callback itself calls bt_conn_unref()."""
+    body = _disconnected_body(code)
+    return body is not None and re.search(r"\bbt_conn_unref\s*\(", body) is not None
 
 
 def _results_checked(code: str, apis: list[str]) -> bool:

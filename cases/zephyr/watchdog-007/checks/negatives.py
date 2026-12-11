@@ -93,3 +93,34 @@ NEGATIVES = [
         "must_fail": ["feed_period_below_wdt_timeout"],
     },
 ]
+
+
+def _cast_locals(code: str) -> str:
+    """Flag snapshots taken with an explicit cast: int hN = (int)atomic_get(...)."""
+    for i in range(3):
+        code = code.replace(
+            f"int h{i} = atomic_get(&thread{i}_healthy);",
+            f"int h{i} = (int)atomic_get(&thread{i}_healthy);",
+            1,
+        )
+    return code
+
+
+NEGATIVES += [
+    {
+        "name": "cast_locals_feed_if_any_flag",
+        "description": "flags snapshot into casted locals, but the feed needs only one of them",
+        "mutation": lambda code: _cast_locals(code).replace(
+            "if (h0 && h1 && h2) {", "if (h0 || h1 || h2) {", 1
+        ),
+        "must_fail": ["feed_requires_all_flags"],
+    },
+    {
+        "name": "cast_locals_two_of_three",
+        "description": "flags snapshot into casted locals; thread 2's flag is never required",
+        "mutation": lambda code: _cast_locals(code).replace(
+            "if (h0 && h1 && h2) {", "if (h0 && h1) {", 1
+        ),
+        "must_fail": ["feed_requires_all_flags"],
+    },
+]

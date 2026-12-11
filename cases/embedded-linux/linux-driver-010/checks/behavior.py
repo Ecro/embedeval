@@ -80,7 +80,11 @@ def _result_propagated(body: str, api: str) -> bool | None:
         return None
     for m in sites:
         call_end = _matching_paren(body, m.end() - 1)
-        stmt_start = max(body.rfind(";", 0, m.start()), body.rfind("{", 0, m.start()), body.rfind("}", 0, m.start()))
+        stmt_start = max(
+            body.rfind(";", 0, m.start()),
+            body.rfind("{", 0, m.start()),
+            body.rfind("}", 0, m.start()),
+        )
         prefix = body[stmt_start + 1 : m.start()]
         if re.search(r"\breturn\b", prefix):
             continue
@@ -90,7 +94,9 @@ def _result_propagated(body: str, api: str) -> bool | None:
             if _error_exit(_branch_after(body, close), None):
                 continue
             return False
-        lhs = re.search(r"([A-Za-z_][\w\.\->\[\]]*)\s*=\s*(?:\(\s*\w+\s*\*?\s*\)\s*)?$", prefix)
+        lhs = re.search(
+            r"([A-Za-z_][\w\.\->\[\]]*)\s*=\s*(?:\(\s*\w+\s*\*?\s*\)\s*)?$", prefix
+        )
         if not lhs:
             return False
         var = re.sub(r"\s+", "", lhs.group(1))
@@ -98,7 +104,10 @@ def _result_propagated(body: str, api: str) -> bool | None:
         ok = False
         for c in re.finditer(r"\bif\s*\(", rest):
             close = _matching_paren(rest, c.end() - 1)
-            if re.search(rf"(?<![\w>.]){re.escape(var)}\b", re.sub(r"\s+", "", rest[c.end() : close])):
+            if re.search(
+                rf"(?<![\w>.]){re.escape(var)}\b",
+                re.sub(r"\s+", "", rest[c.end() : close]),
+            ):
                 if _error_exit(_branch_after(rest, close), var):
                     ok = True
                     break
@@ -137,11 +146,33 @@ def _find_read_body(code: str) -> str:
     return ""
 
 
+def _with_helpers(code: str, body: str, depth: int = 2) -> str:
+    """``body`` followed by the bodies of the file's functions it calls,
+    followed recursively up to ``depth`` levels (read() popping through a
+    locked ``ring_try_pop()`` helper takes the lock on read()'s path)."""
+    stripped = strip_comments(code)
+    defined = {m.group(1) for m in re.finditer(r"\b(\w+)\s*\([^;{)]*\)\s*\{", stripped)}
+    parts, seen, frontier = [body], set(), [body]
+    for _ in range(depth):
+        nxt = []
+        for text in frontier:
+            for name in re.findall(r"\b(\w+)\s*\(", text):
+                if name in defined and name not in seen:
+                    seen.add(name)
+                    helper = extract_function_body(stripped, name)
+                    if helper:
+                        parts.append(helper)
+                        nxt.append(helper)
+        frontier = nxt
+    return "\n".join(parts)
+
+
 def run_checks(generated_code: str) -> list[CheckDetail]:
     details: list[CheckDetail] = []
     stripped = strip_comments(generated_code)
     isr_body = _find_isr_body(generated_code)
     read_body = _find_read_body(generated_code)
+    read_path = _with_helpers(generated_code, read_body) if read_body else ""
     init_body = extract_module_init_body(generated_code) or ""
 
     # 1. spinlock_t field declared (not mutex).
@@ -186,8 +217,9 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     )
 
     # 4. read() uses spin_lock_irqsave + spin_unlock_irqrestore, NOT plain spin_lock.
-    read_uses_irqsave = has_api_call(read_body, "spin_lock_irqsave")
-    read_uses_irqrestore = has_api_call(read_body, "spin_unlock_irqrestore")
+    # read() itself or a helper it calls (two levels) takes the lock.
+    read_uses_irqsave = has_api_call(read_path, "spin_lock_irqsave")
+    read_uses_irqrestore = has_api_call(read_path, "spin_unlock_irqrestore")
     details.append(
         CheckDetail(
             check_name="read_uses_spin_lock_irqsave",
@@ -199,15 +231,15 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     )
 
     # 5. read() does NOT use plain spin_lock()/spin_unlock() on the shared state.
-    read_has_plain_lock = bool(
-        re.search(r"\bspin_lock\s*\(", read_body)
-    )
+    read_has_plain_lock = bool(re.search(r"\bspin_lock\s*\(", read_path))
     details.append(
         CheckDetail(
             check_name="read_no_plain_spin_lock",
             passed=not read_has_plain_lock,
             expected="read() must NOT use plain spin_lock() — needs IRQ-disabling variant",
-            actual="clean" if not read_has_plain_lock else "WRONG: plain spin_lock on IRQ-shared data",
+            actual="clean"
+            if not read_has_plain_lock
+            else "WRONG: plain spin_lock on IRQ-shared data",
             check_type="constraint",
         )
     )
@@ -220,7 +252,9 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
             check_name="isr_no_sleepable_calls",
             passed=len(isr_sleepable) == 0,
             expected="hardirq handler body has no sleepable calls",
-            actual="clean" if not isr_sleepable else f"forbidden in ISR: {isr_sleepable}",
+            actual="clean"
+            if not isr_sleepable
+            else f"forbidden in ISR: {isr_sleepable}",
             check_type="constraint",
         )
     )
@@ -276,7 +310,9 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
             check_name="waitqueue_initialized",
             passed=probe_inits_wq,
             expected="init_waitqueue_head() called in probe",
-            actual="present" if probe_inits_wq else "missing — wake_up on uninit wq is UB",
+            actual="present"
+            if probe_inits_wq
+            else "missing — wake_up on uninit wq is UB",
             check_type="constraint",
         )
     )
@@ -303,7 +339,9 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
             check_name="no_cross_platform_apis",
             passed=len(cross_plat) == 0,
             expected="No FreeRTOS / Zephyr / Arduino / STM32 HAL APIs",
-            actual="clean" if not cross_plat else f"found: {[a for a, _ in cross_plat]}",
+            actual="clean"
+            if not cross_plat
+            else f"found: {[a for a, _ in cross_plat]}",
             check_type="constraint",
         )
     )
@@ -314,58 +352,84 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     read_body = (extract_function_body(clean, rd.group(1)) if rd else None) or ""
 
     # read() sleeps interruptibly and honours a signal (no pop from an empty ring).
-    interruptible = bool(re.search(r"\bwait_event_interruptible\w*\s*\(", read_body)) and not re.search(
-        r"\bwait_event(?:_timeout)?\s*\(", read_body
+    interruptible = bool(
+        re.search(r"\bwait_event_interruptible\w*\s*\(", read_body)
+    ) and not re.search(r"\bwait_event(?:_timeout)?\s*\(", read_body)
+    details.append(
+        CheckDetail(
+            check_name="read_waits_interruptibly",
+            passed=interruptible,
+            expected="read() blocks with wait_event_interruptible*(), not an uninterruptible wait",
+            actual="interruptible"
+            if interruptible
+            else "uninterruptible or missing wait in read()",
+            check_type="constraint",
+        )
     )
-    details.append(CheckDetail(
-        check_name="read_waits_interruptibly",
-        passed=interruptible,
-        expected="read() blocks with wait_event_interruptible*(), not an uninterruptible wait",
-        actual="interruptible" if interruptible else "uninterruptible or missing wait in read()",
-        check_type="constraint",
-    ))
-    waits = [m.group(0).rstrip("( ") for m in re.finditer(r"\bwait_event_interruptible\w*\s*\(", read_body)]
+    waits = [
+        m.group(0).rstrip("( ")
+        for m in re.finditer(r"\bwait_event_interruptible\w*\s*\(", read_body)
+    ]
     sig_ok = bool(waits) and all(_result_propagated(read_body, w) for w in set(waits))
-    details.append(CheckDetail(
-        check_name="read_returns_on_signal",
-        passed=sig_ok,
-        expected="a non-zero wait_event_interruptible() result is returned (-ERESTARTSYS)",
-        actual="propagated" if sig_ok else "signal ignored: read continues on an empty ring",
-        check_type="constraint",
-    ))
+    details.append(
+        CheckDetail(
+            check_name="read_returns_on_signal",
+            passed=sig_ok,
+            expected="a non-zero wait_event_interruptible() result is returned (-ERESTARTSYS)",
+            actual="propagated"
+            if sig_ok
+            else "signal ignored: read continues on an empty ring",
+            check_type="constraint",
+        )
+    )
 
     # Traditional IRQ lifecycle: request_irq() + explicit free_irq() in remove(),
     # before the state the handler touches is unmapped or freed.
     rm = re.search(r"\.remove(?:_new)?\s*=\s*&?\s*(\w+)", clean)
     rm_body = (extract_function_body(clean, rm.group(1)) if rm else None) or ""
-    non_devm = bool(re.search(r"(?<!devm_)\brequest_(?:threaded_)?irq\s*\(", clean)) and not re.search(
-        r"\bdevm_request_(?:threaded_)?irq\s*\(", clean
-    )
+    non_devm = bool(
+        re.search(r"(?<!devm_)\brequest_(?:threaded_)?irq\s*\(", clean)
+    ) and not re.search(r"\bdevm_request_(?:threaded_)?irq\s*\(", clean)
     fi = re.search(r"\bfree_irq\s*\(", rm_body)
-    details.append(CheckDetail(
-        check_name="irq_non_devm_freed_in_remove",
-        passed=non_devm and bool(fi),
-        expected="request_irq() (non-devm) and free_irq() in remove()",
-        actual=f"non_devm={non_devm}, free_irq_in_remove={bool(fi)}",
-        check_type="constraint",
-    ))
-    teardown = [m.start() for m in re.finditer(r"\b(?:iounmap|kfree|put_device|kref_put|vfree)\s*\(", rm_body)]
+    details.append(
+        CheckDetail(
+            check_name="irq_non_devm_freed_in_remove",
+            passed=non_devm and bool(fi),
+            expected="request_irq() (non-devm) and free_irq() in remove()",
+            actual=f"non_devm={non_devm}, free_irq_in_remove={bool(fi)}",
+            check_type="constraint",
+        )
+    )
+    teardown = [
+        m.start()
+        for m in re.finditer(
+            r"\b(?:iounmap|kfree|put_device|kref_put|vfree)\s*\(", rm_body
+        )
+    ]
     irq_first = bool(fi) and all(fi.start() < t for t in teardown)
-    details.append(CheckDetail(
-        check_name="free_irq_before_state_teardown",
-        passed=irq_first,
-        expected="free_irq() before iounmap()/kfree() of the state the handler uses",
-        actual="IRQ freed first" if irq_first else "state torn down while the IRQ can still fire",
-        check_type="constraint",
-    ))
+    details.append(
+        CheckDetail(
+            check_name="free_irq_before_state_teardown",
+            passed=irq_first,
+            expected="free_irq() before iounmap()/kfree() of the state the handler uses",
+            actual="IRQ freed first"
+            if irq_first
+            else "state torn down while the IRQ can still fire",
+            check_type="constraint",
+        )
+    )
     cdev_added = bool(re.search(r"\bcdev(?:_device)?_add\s*\(", clean))
-    cdev_gone = not cdev_added or bool(re.search(r"\bcdev(?:_device)?_del\s*\(", rm_body))
-    details.append(CheckDetail(
-        check_name="remove_deletes_cdev",
-        passed=cdev_gone,
-        expected="remove() deletes the cdev that probe added",
-        actual="deleted" if cdev_gone else "cdev left registered after remove()",
-        check_type="constraint",
-    ))
+    cdev_gone = not cdev_added or bool(
+        re.search(r"\bcdev(?:_device)?_del\s*\(", rm_body)
+    )
+    details.append(
+        CheckDetail(
+            check_name="remove_deletes_cdev",
+            passed=cdev_gone,
+            expected="remove() deletes the cdev that probe added",
+            actual="deleted" if cdev_gone else "cdev left registered after remove()",
+            check_type="constraint",
+        )
+    )
 
     return details

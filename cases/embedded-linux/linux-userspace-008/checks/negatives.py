@@ -8,7 +8,7 @@ def _drop_vmlinux_h(code: str) -> str:
 
 
 def _drop_license_section(code: str) -> str:
-    return re.sub(r'\nchar LICENSE\[\][^;]+;\n', "\n", code, count=1)
+    return re.sub(r"\nchar LICENSE\[\][^;]+;\n", "\n", code, count=1)
 
 
 def _license_non_gpl(code: str) -> str:
@@ -20,9 +20,7 @@ def _drop_kprobe_sec(code: str) -> str:
 
 
 def _swap_ringbuf_to_hash_map(code: str) -> str:
-    return code.replace(
-        "BPF_MAP_TYPE_RINGBUF", "BPF_MAP_TYPE_HASH"
-    )
+    return code.replace("BPF_MAP_TYPE_RINGBUF", "BPF_MAP_TYPE_HASH")
 
 
 def _raw_task_comm_deref(code: str) -> str:
@@ -56,9 +54,7 @@ def _drop_null_check_on_reserve(code: str) -> str:
 
 
 def _drop_ringbuf_submit(code: str) -> str:
-    return re.sub(
-        r"\n\s*bpf_ringbuf_submit\([^;]+;", "", code, count=1
-    )
+    return re.sub(r"\n\s*bpf_ringbuf_submit\([^;]+;", "", code, count=1)
 
 
 def _drop_bpf_core_read_include(code: str) -> str:
@@ -74,6 +70,17 @@ def _use_legacy_trace_printk(code: str) -> str:
     return code.replace(
         "bpf_ringbuf_submit(e, 0);",
         'bpf_trace_printk("unlink\\n", 8);\n\tbpf_ringbuf_submit(e, 0);',
+    )
+
+
+def _probe_read_kernel_comm(code: str) -> str:
+    """Copy comm with the non-CO-RE bpf_probe_read_kernel_str() and a raw
+    ``&task->comm`` offset (bpf_core_read() is accepted, this is not)."""
+    return re.sub(
+        r"BPF_CORE_READ_STR_INTO\s*\([^)]+\);",
+        "bpf_probe_read_kernel_str(&e->comm, sizeof(e->comm), &task->comm);",
+        code,
+        count=1,
     )
 
 
@@ -161,5 +168,13 @@ NEGATIVES = [
         "mutation": _use_legacy_trace_printk,
         "must_fail": ["no_bcc_legacy_markers"],
         "factor_id": "F4.2",
+    },
+    {
+        "name": "probe_read_kernel_comm",
+        "description": "comm copied with bpf_probe_read_kernel_str(&task->comm): "
+        "no CO-RE "
+        "relocation (only BPF_CORE_READ* and bpf_core_read* count as CO-RE)",
+        "mutation": _probe_read_kernel_comm,
+        "must_fail": ["bpf_core_read_used", "no_raw_task_struct_deref"],
     },
 ]

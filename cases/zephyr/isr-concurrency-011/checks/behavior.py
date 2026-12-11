@@ -57,9 +57,13 @@ def _sk_args(code: str, open_paren: int) -> list[str]:
 def _sk_value(expr: str, defines: dict[str, str]) -> int | None:
     """Integer value of a constant size expression; None if it does not resolve."""
     for _ in range(8):
-        new = re.sub(r"\b[A-Za-z_]\w*\b",
-                     lambda m: f"({defines[m.group(0)]})" if m.group(0) in defines else m.group(0),
-                     expr)
+        new = re.sub(
+            r"\b[A-Za-z_]\w*\b",
+            lambda m: (
+                f"({defines[m.group(0)]})" if m.group(0) in defines else m.group(0)
+            ),
+            expr,
+        )
         if new == expr:
             break
         expr = new
@@ -118,7 +122,11 @@ def _sk_prints(entry: str, bodies: dict[str, str], depth: int = 2) -> bool:
         return True
     if depth > 0:
         for callee in set(re.findall(r"\b(\w+)\s*\(", body)):
-            if callee != entry and callee in bodies and _sk_prints(callee, bodies, depth - 1):
+            if (
+                callee != entry
+                and callee in bodies
+                and _sk_prints(callee, bodies, depth - 1)
+            ):
                 return True
     return False
 
@@ -132,7 +140,9 @@ def undersized_printing_stacks(code: str) -> list[str]:
     """
     b = _sk_noise_blanked(code)
     defines = dict(
-        re.findall(r"^[ \t]*#[ \t]*define[ \t]+(\w+)(?![\w(])[ \t]+(.+?)[ \t]*$", b, re.M)
+        re.findall(
+            r"^[ \t]*#[ \t]*define[ \t]+(\w+)(?![\w(])[ \t]+(.+?)[ \t]*$", b, re.M
+        )
     )
     bodies = dict(function_bodies(code))
     creates: dict[str, str] = {}
@@ -188,7 +198,7 @@ def _args(code: str, api: str) -> list[list[str]]:
     calls = []
     for match in re.finditer(rf"\b{re.escape(api)}\s*\(", code):
         depth, args, cur = 1, [], ""
-        for ch in code[match.end():]:
+        for ch in code[match.end() :]:
             if ch == "(":
                 depth += 1
             elif ch == ")":
@@ -210,15 +220,19 @@ def _interrupt_source(code: str) -> str | None:
 
     Accepted: a GPIO pin interrupt (callback added + pin interrupt
     configured), a connected IRQ, or a started k_timer / irq_offload() whose
-    handler runs the GPIO callback in interrupt context. Calling the callback
-    directly from main() or a thread configures no interrupt.
+    handler runs the GPIO callback in interrupt context (directly, or through
+    the ``handler`` member of the gpio_callback it was registered in).
+    Calling the callback directly from main() or a thread configures no
+    interrupt.
     """
     text = strip_string_literals(strip_comments(code))
     if re.search(r"\bgpio_add_callback(?:_dt)?\s*\(", text) and re.search(
         r"\bgpio_pin_interrupt_configure(?:_dt)?\s*\(", text
     ):
         return "gpio pin interrupt"
-    if re.search(r"\b(?:IRQ_CONNECT|IRQ_DIRECT_CONNECT|irq_connect_dynamic)\s*\(", text):
+    if re.search(
+        r"\b(?:IRQ_CONNECT|IRQ_DIRECT_CONNECT|irq_connect_dynamic)\s*\(", text
+    ):
         return "connected IRQ"
     bodies = dict(function_bodies(text))
     callbacks = {a[1] for a in _args(text, "gpio_init_callback") if len(a) > 1}
@@ -227,11 +241,23 @@ def _interrupt_source(code: str) -> str | None:
         for name in bodies
         if re.search(r"(?:callback|_cb|isr|irq|handler)$", name, re.IGNORECASE)
     }
+    # struct gpio_callback objects set up by gpio_init_callback(&cb, fn, ...):
+    # calling ``cb.handler(...)`` / ``cb->handler(...)`` dispatches to fn.
+    cb_structs = {
+        re.sub(r"[&\s()]", "", a[0])
+        for a in _args(text, "gpio_init_callback")
+        if len(a) > 1
+    }
 
     def runs_callback(name: str, depth: int = 2) -> bool:
         if name in callbacks:
             return True
         body = bodies.get(name, "")
+        if any(
+            m.group(1) in cb_structs
+            for m in re.finditer(r"\b(\w+)\s*(?:\.|->)\s*handler\s*\(", body)
+        ):
+            return True
         return depth > 0 and any(
             runs_callback(call, depth - 1)
             for call in re.findall(r"\b(\w+)\s*\(", body)
@@ -240,9 +266,14 @@ def _interrupt_source(code: str) -> str | None:
 
     timers = {a[1] for a in _args(text, "K_TIMER_DEFINE") if len(a) > 1}
     timers |= {a[1] for a in _args(text, "k_timer_init") if len(a) > 1}
-    if re.search(r"\bk_timer_start\s*\(", text) and any(runs_callback(t) for t in timers):
+    if re.search(r"\bk_timer_start\s*\(", text) and any(
+        runs_callback(t) for t in timers
+    ):
         return "timer interrupt"
-    if any(a and runs_callback(re.sub(r"[&\s]", "", a[0])) for a in _args(text, "irq_offload")):
+    if any(
+        a and runs_callback(re.sub(r"[&\s]", "", a[0]))
+        for a in _args(text, "irq_offload")
+    ):
         return "irq_offload"
     return None
 
@@ -252,20 +283,33 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     details: list[CheckDetail] = []
 
     # Check 1: Stack size explicitly defined (not default)
-    has_stack_define = bool(re.search(
-        r'K_THREAD_STACK_DEFINE\s*\(', generated_code,
-    )) or bool(re.search(
-        r'#define\s+\w*(?:STACK|stack)\w*\s+\d+', generated_code,
-    )) or bool(re.search(
-        r'K_THREAD_DEFINE\s*\([^,]+,\s*(?:\d+|[A-Z_]+)',
-        generated_code,
-    ))
+    has_stack_define = (
+        bool(
+            re.search(
+                r"K_THREAD_STACK_DEFINE\s*\(",
+                generated_code,
+            )
+        )
+        or bool(
+            re.search(
+                r"#define\s+\w*(?:STACK|stack)\w*\s+\d+",
+                generated_code,
+            )
+        )
+        or bool(
+            re.search(
+                r"K_THREAD_DEFINE\s*\([^,]+,\s*(?:\d+|[A-Z_]+)",
+                generated_code,
+            )
+        )
+    )
     details.append(
         CheckDetail(
             check_name="stack_size_explicitly_defined",
             passed=has_stack_define,
             expected="Thread stack size explicitly defined (not relying on default)",
-            actual="present" if has_stack_define
+            actual="present"
+            if has_stack_define
             else "MISSING (stack size not explicitly set)",
             check_type="constraint",
         )
@@ -274,21 +318,25 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     # Check 2: CONFIG_STACK_SENTINEL or stack canary protection mentioned/configured
     # Comments and string literals excluded: "/* CONFIG_STACK_SENTINEL=y */" or
     # printk("... K_THREAD_STACK_SIZEOF ...") configures nothing.
-    has_stack_protection = any(scoped_contains(generated_code, s, scope="stripped") for s in [
-        "CONFIG_STACK_SENTINEL",
-        "CONFIG_STACK_CANARIES",
-        "CONFIG_HW_STACK_PROTECTION",
-        "CONFIG_MPU_STACK_GUARD",
-        "K_THREAD_STACK_SIZEOF",
-        "k_thread_stack_space_get",
-        "CONFIG_THREAD_STACK_INFO",
-    ])
+    has_stack_protection = any(
+        scoped_contains(generated_code, s, scope="stripped")
+        for s in [
+            "CONFIG_STACK_SENTINEL",
+            "CONFIG_STACK_CANARIES",
+            "CONFIG_HW_STACK_PROTECTION",
+            "CONFIG_MPU_STACK_GUARD",
+            "K_THREAD_STACK_SIZEOF",
+            "k_thread_stack_space_get",
+            "CONFIG_THREAD_STACK_INFO",
+        ]
+    )
     details.append(
         CheckDetail(
             check_name="stack_overflow_protection_configured",
             passed=has_stack_protection,
             expected="Stack overflow protection configured (SENTINEL, canary, or MPU guard)",
-            actual="present" if has_stack_protection
+            actual="present"
+            if has_stack_protection
             else "MISSING (no stack overflow detection mechanism)",
             check_type="constraint",
         )
@@ -305,7 +353,8 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
             check_name="isr_signals_via_semaphore",
             passed=has_sem_give_in_callback,
             expected="ISR/callback uses k_sem_give (not mutex) to signal thread",
-            actual="present" if has_sem_give_in_callback
+            actual="present"
+            if has_sem_give_in_callback
             else "MISSING (ISR should use k_sem_give for thread signaling)",
             check_type="constraint",
         )
@@ -322,7 +371,9 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     clean = strip_string_literals(strip_comments(generated_code))
     waited = {
         m.group(1)
-        for m in re.finditer(r"\bk_sem_take\s*\(\s*&?\s*([\w.\->]+)\s*,\s*([^)]*\)?)", clean)
+        for m in re.finditer(
+            r"\bk_sem_take\s*\(\s*&?\s*([\w.\->]+)\s*,\s*([^)]*\)?)", clean
+        )
         if not re.match(r"\s*K_NO_WAIT\b", m.group(2))
     }
     thread_waits = bool(given & waited)
@@ -331,14 +382,23 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
             check_name="thread_waits_on_isr_semaphore",
             passed=thread_waits,
             expected="processing thread blocks in k_sem_take() on the semaphore the ISR gives",
-            actual="present" if thread_waits else "semaphore given by the ISR is never waited on",
+            actual="present"
+            if thread_waits
+            else "semaphore given by the ISR is never waited on",
             check_type="constraint",
         )
     )
 
     # Check 4: No forbidden APIs in ISR (no malloc, no mutex lock, no sleep)
     # Same callback bodies as check 3 (brace-matched, comments/strings blanked)
-    forbidden_in_isr = ["k_mutex_lock", "k_sleep", "k_msleep", "malloc", "k_malloc", "printk"]
+    forbidden_in_isr = [
+        "k_mutex_lock",
+        "k_sleep",
+        "k_msleep",
+        "malloc",
+        "k_malloc",
+        "printk",
+    ]
     has_forbidden = any(
         re.search(rf"\b{api}\s*\(", body)
         for body in isr_bodies
@@ -350,23 +410,34 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
             check_name="no_forbidden_apis_in_isr",
             passed=not has_forbidden,
             expected="No blocking/allocating calls in ISR body",
-            actual="clean" if not has_forbidden
+            actual="clean"
+            if not has_forbidden
             else "FORBIDDEN API in ISR (mutex/sleep/malloc/printk)",
             check_type="constraint",
         )
     )
 
     # Check 5: Ring buffer or bounded buffer for ISR data
-    has_ring_buf = any(s in generated_code for s in [
-        "ring_buf", "RING_BUF", "head", "tail",
-        "write_idx", "read_idx", "wr_idx", "rd_idx",
-    ])
+    has_ring_buf = any(
+        s in generated_code
+        for s in [
+            "ring_buf",
+            "RING_BUF",
+            "head",
+            "tail",
+            "write_idx",
+            "read_idx",
+            "wr_idx",
+            "rd_idx",
+        ]
+    )
     details.append(
         CheckDetail(
             check_name="bounded_buffer_for_isr_data",
             passed=has_ring_buf,
             expected="Ring buffer or bounded buffer for ISR data collection",
-            actual="present" if has_ring_buf
+            actual="present"
+            if has_ring_buf
             else "MISSING (ISR data needs bounded buffer)",
             check_type="constraint",
         )
@@ -387,14 +458,20 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     )
 
     # Check: No cross-platform API contamination
-    cross_plat = check_no_cross_platform_apis(generated_code, skip_platforms=["Linux_Userspace"])
-    details.append(CheckDetail(
-        check_name="no_cross_platform_apis",
-        passed=len(cross_plat) == 0,
-        expected="No FreeRTOS/Arduino/STM32_HAL/POSIX APIs",
-        actual="clean" if not cross_plat else f"found: {[a for a, _ in cross_plat]}",
-        check_type="constraint",
-    ))
+    cross_plat = check_no_cross_platform_apis(
+        generated_code, skip_platforms=["Linux_Userspace"]
+    )
+    details.append(
+        CheckDetail(
+            check_name="no_cross_platform_apis",
+            passed=len(cross_plat) == 0,
+            expected="No FreeRTOS/Arduino/STM32_HAL/POSIX APIs",
+            actual="clean"
+            if not cross_plat
+            else f"found: {[a for a, _ in cross_plat]}",
+            check_type="constraint",
+        )
+    )
 
     # Safety rule: a printing thread needs a real stack (see _STACK_FLOOR)
     small_stacks = undersized_printing_stacks(generated_code)

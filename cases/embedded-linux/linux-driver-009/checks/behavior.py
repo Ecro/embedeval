@@ -74,7 +74,11 @@ def _result_propagated(body: str, api: str) -> bool | None:
         return None
     for m in sites:
         call_end = _matching_paren(body, m.end() - 1)
-        stmt_start = max(body.rfind(";", 0, m.start()), body.rfind("{", 0, m.start()), body.rfind("}", 0, m.start()))
+        stmt_start = max(
+            body.rfind(";", 0, m.start()),
+            body.rfind("{", 0, m.start()),
+            body.rfind("}", 0, m.start()),
+        )
         prefix = body[stmt_start + 1 : m.start()]
         if re.search(r"\breturn\b", prefix):
             continue
@@ -84,7 +88,9 @@ def _result_propagated(body: str, api: str) -> bool | None:
             if _error_exit(_branch_after(body, close), None):
                 continue
             return False
-        lhs = re.search(r"([A-Za-z_][\w\.\->\[\]]*)\s*=\s*(?:\(\s*\w+\s*\*?\s*\)\s*)?$", prefix)
+        lhs = re.search(
+            r"([A-Za-z_][\w\.\->\[\]]*)\s*=\s*(?:\(\s*\w+\s*\*?\s*\)\s*)?$", prefix
+        )
         if not lhs:
             return False
         var = re.sub(r"\s+", "", lhs.group(1))
@@ -92,7 +98,10 @@ def _result_propagated(body: str, api: str) -> bool | None:
         ok = False
         for c in re.finditer(r"\bif\s*\(", rest):
             close = _matching_paren(rest, c.end() - 1)
-            if re.search(rf"(?<![\w>.]){re.escape(var)}\b", re.sub(r"\s+", "", rest[c.end() : close])):
+            if re.search(
+                rf"(?<![\w>.]){re.escape(var)}\b",
+                re.sub(r"\s+", "", rest[c.end() : close]),
+            ):
                 if _error_exit(_branch_after(rest, close), var):
                     ok = True
                     break
@@ -105,6 +114,10 @@ def _result_propagated(body: str, api: str) -> bool | None:
 
 _LOCK_RE = re.compile(r"\bspin_lock(?:_irqsave|_irq|_bh)?\s*\(")
 _UNLOCK_RE = re.compile(r"\bspin_unlock(?:_irqrestore|_irq|_bh)?\s*\(")
+# Lock pairs valid inside a hardirq handler.
+_ISR_LOCK_RE = re.compile(r"\b(?:raw_)?spin_lock(?:_irqsave)?\s*\(")
+_ISR_UNLOCK_RE = re.compile(r"\b(?:raw_)?spin_unlock(?:_irqrestore)?\s*\(")
+_IRQ_ENABLING_UNLOCK_RE = re.compile(r"\b(?:raw_)?spin_unlock_(?:irq|bh)\s*\(")
 
 
 def _under_lock(body: str, pos: int) -> bool:
@@ -189,7 +202,9 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
             check_name="isr_no_sleepable_calls",
             passed=len(isr_sleepable) == 0,
             expected="ISR body has no sleepable calls (except GFP_ATOMIC allocations)",
-            actual="clean" if not isr_sleepable else f"forbidden in ISR: {isr_sleepable}",
+            actual="clean"
+            if not isr_sleepable
+            else f"forbidden in ISR: {isr_sleepable}",
             check_type="constraint",
         )
     )
@@ -247,7 +262,9 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
             check_name="isr_null_checks_alloc_result",
             passed=isr_null_checks,
             expected="ISR null-checks the kmalloc result before dereferencing",
-            actual="present" if isr_null_checks else "missing — dereferences NULL on OOM",
+            actual="present"
+            if isr_null_checks
+            else "missing — dereferences NULL on OOM",
             check_type="constraint",
         )
     )
@@ -266,16 +283,32 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
-    # 8. ISR's list_add is spinlock-protected (spin_lock_irqsave paired).
-    isr_locks = has_api_call(isr_body, "spin_lock_irqsave") and has_api_call(
-        isr_body, "spin_unlock_irqrestore"
+    # 8. ISR's list_add is spinlock-protected. A hardirq handler already runs
+    # with local interrupts off, so plain spin_lock() is the canonical form
+    # there and spin_lock_irqsave() is merely redundant; the _irq/_bh unlock
+    # variants are wrong (spin_unlock_irq() re-enables interrupts inside the
+    # handler). The check name predates this and is kept for per-check history.
+    isr_adds = [m.start() for m in re.finditer(r"\blist_add(?:_tail)?\s*\(", isr_body)]
+    isr_add_locked = any(
+        any(m.start() < pos for m in _ISR_LOCK_RE.finditer(isr_body))
+        and any(m.start() > pos for m in _ISR_UNLOCK_RE.finditer(isr_body))
+        for pos in isr_adds
     )
+    isr_reenables = bool(_IRQ_ENABLING_UNLOCK_RE.search(isr_body))
+    isr_locks = isr_add_locked and not isr_reenables
     details.append(
         CheckDetail(
             check_name="isr_uses_spin_lock_irqsave",
             passed=isr_locks,
-            expected="ISR guards list with spin_lock_irqsave / _irqrestore",
-            actual="present" if isr_locks else "missing",
+            expected="ISR appends to the list between spin_lock/spin_unlock "
+            "(or the _irqsave/_irqrestore pair); no _irq/_bh unlock in hardirq",
+            actual="present"
+            if isr_locks
+            else (
+                "unlock re-enables IRQs/BH in the handler"
+                if isr_reenables
+                else "list_add not under the spinlock"
+            ),
             check_type="constraint",
         )
     )
@@ -323,7 +356,9 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
             check_name="no_cross_platform_apis",
             passed=len(cross_plat) == 0,
             expected="No FreeRTOS / Zephyr / Arduino / STM32 HAL APIs",
-            actual="clean" if not cross_plat else f"found: {[a for a, _ in cross_plat]}",
+            actual="clean"
+            if not cross_plat
+            else f"found: {[a for a, _ in cross_plat]}",
             check_type="constraint",
         )
     )
@@ -337,44 +372,61 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         body = extract_function_body(clean, isr) or ""
         for a in re.finditer(r"([A-Za-z_][\w\.\->]*)\s*=\s*k[mz]alloc\w*\s*\(", body):
             var = re.escape(re.sub(r"\s+", "", a.group(1)))
-            for c in re.finditer(r"\bif\s*\(", body[a.end():]):
+            for c in re.finditer(r"\bif\s*\(", body[a.end() :]):
                 start = a.end() + c.end() - 1
                 close = _matching_paren(body, start)
                 cond = re.sub(r"\s+", "", body[start:close])
                 if re.search(rf"!{var}\b|\b{var}==NULL|NULL=={var}\b", cond):
                     none_ok = "IRQ_NONE" in _branch_after(body, close)
                     break
-    details.append(CheckDetail(
-        check_name="isr_alloc_failure_returns_irq_none",
-        passed=none_ok,
-        expected="ISR returns IRQ_NONE when the record allocation fails",
-        actual="IRQ_NONE on failure" if none_ok else "allocation failure not answered with IRQ_NONE",
-        check_type="constraint",
-    ))
+    details.append(
+        CheckDetail(
+            check_name="isr_alloc_failure_returns_irq_none",
+            passed=none_ok,
+            expected="ISR returns IRQ_NONE when the record allocation fails",
+            actual="IRQ_NONE on failure"
+            if none_ok
+            else "allocation failure not answered with IRQ_NONE",
+            check_type="constraint",
+        )
+    )
 
     # remove() drains the list under the spinlock and unmaps the registers.
     rm = re.search(r"\.remove(?:_new)?\s*=\s*&?\s*(\w+)", clean)
     rm_body = extract_function_body(clean, rm.group(1)) if rm else None
     rb = rm_body or ""
-    drain = [m.start() for m in re.finditer(
-        r"\blist_for_each_entry_safe\w*\s*\(|\blist_splice\w*\s*\(|\blist_replace_init\s*\(|\blist_cut\w*\s*\(", rb)]
+    drain = [
+        m.start()
+        for m in re.finditer(
+            r"\blist_for_each_entry_safe\w*\s*\(|\blist_splice\w*\s*\(|\blist_replace_init\s*\(|\blist_cut\w*\s*\(",
+            rb,
+        )
+    ]
     drained_locked = any(_under_lock(rb, p) for p in drain)
-    details.append(CheckDetail(
-        check_name="remove_drains_list_under_lock",
-        passed=drained_locked,
-        expected="remove() walks/detaches the record list between spin_lock and spin_unlock",
-        actual="locked drain" if drained_locked else "list drained without the spinlock",
-        check_type="constraint",
-    ))
+    details.append(
+        CheckDetail(
+            check_name="remove_drains_list_under_lock",
+            passed=drained_locked,
+            expected="remove() walks/detaches the record list between spin_lock and spin_unlock",
+            actual="locked drain"
+            if drained_locked
+            else "list drained without the spinlock",
+            check_type="constraint",
+        )
+    )
 
     manual_map = bool(re.search(r"(?<!devm_)\bioremap\w*\s*\(", clean))
     unmapped = not manual_map or bool(re.search(r"\biounmap\s*\(", rb))
-    details.append(CheckDetail(
-        check_name="remove_unmaps_registers",
-        passed=unmapped,
-        expected="remove() iounmap()s a register window mapped with ioremap()",
-        actual="unmapped" if unmapped else "ioremap() mapping never released in remove()",
-        check_type="constraint",
-    ))
+    details.append(
+        CheckDetail(
+            check_name="remove_unmaps_registers",
+            passed=unmapped,
+            expected="remove() iounmap()s a register window mapped with ioremap()",
+            actual="unmapped"
+            if unmapped
+            else "ioremap() mapping never released in remove()",
+            check_type="constraint",
+        )
+    )
 
     return details

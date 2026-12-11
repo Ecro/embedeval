@@ -174,6 +174,20 @@ NEGATIVES = [
         "factor_id": "E1.2",
     },
     {
+        "name": "register_return_discarded",
+        "description": (
+            "Init calls register_netdevice_notifier() as a bare statement and "
+            "returns 0 — the errno is never looked at."
+        ),
+        "mutation": lambda code: re.sub(
+            r"\b\w+\s*=\s*(register_netdevice_notifier\s*\()",
+            r"\1",
+            _drop_return_check(code),
+            count=1,
+        ),
+        "must_fail": ["init_checks_register_return", "register_failure_returned"],
+    },
+    {
         "name": "drop_return_check",
         "description": "Init does not check register return — errno swallowed.",
         "mutation": _drop_return_check,

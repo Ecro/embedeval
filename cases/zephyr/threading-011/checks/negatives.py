@@ -46,3 +46,20 @@ NEGATIVES = [
         "must_fail": ["overrun_rebases_schedule"],
     },
 ]
+
+NEGATIVES += [
+    {
+        "name": "busy_wait_instead_of_miss_check",
+        "description": "the miss check is replaced by a busy-wait for the next slot: a "
+        "while loop on the clock, but nothing detects or handles an overrun",
+        "mutation": lambda code: code.replace(
+            _MISS_BLOCK,
+            "        (void)elapsed;\n"
+            "        while (k_uptime_get() < next_wakeup) {\n"
+            "            k_yield();\n"
+            "        }\n",
+            1,
+        ),
+        "must_fail": ["deadline_miss_detected", "deadline_miss_action"],
+    },
+]

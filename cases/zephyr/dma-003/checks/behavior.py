@@ -50,13 +50,15 @@ _WAIT_APIS = (
     "k_sem_take", "k_event_wait", "k_event_wait_all", "k_poll",
     "k_condvar_wait", "k_msgq_get", "k_fifo_get", "k_queue_get",
 )
+# Integer literals may carry U/L suffixes (``x ^ 1U``, ``x == 0U``).
+_SFX = r"[uUlL]*"
 _FLIP_ONCE = (
     r"!(?!=)",
-    r"(?<![\w.])1\s*-(?!>)",
-    r"\^\s*1\b",
-    r"(?<![\w.])1\s*\^",
-    r"==\s*0\b(?![xX.])",
-    r"\+\s*1\s*\)\s*(?:%\s*2|&\s*1)\b",
+    rf"(?<![\w.])1{_SFX}\s*-(?!>)",
+    rf"\^\s*1{_SFX}\b",
+    rf"(?<![\w.])1{_SFX}\s*\^",
+    rf"==\s*0{_SFX}\b(?![xX.])",
+    rf"\+\s*1{_SFX}\s*\)\s*(?:%\s*2{_SFX}|&\s*1{_SFX})\b",
 )
 _PATH = r"[A-Za-z_]\w*(?:\s*(?:\.|->)\s*[A-Za-z_]\w*)*"
 

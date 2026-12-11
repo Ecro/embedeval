@@ -39,3 +39,46 @@ NEGATIVES = [
         "must_fail": ["read_result_checked"],
     },
 ]
+
+NEGATIVES += [
+    {
+        "name": "helper_read_error_printed_then_used",
+        "description": "fs_read() moves into a helper that returns its result; main "
+        "prints the failure and goes on to close and compare the buffer",
+        "mutation": lambda code: code.replace(
+            "int main(void)\n",
+            "static ssize_t read_back(struct fs_file_t *f, char *b, size_t n)\n"
+            "{\n\treturn fs_read(f, b, n);\n}\n\nint main(void)\n",
+            1,
+        ).replace(
+            "\tbytes = fs_read(&file, read_buf, sizeof(read_buf) - 1);\n\tif (bytes < 0) {\n"
+            '\t\tprintk("fs_read failed: %d\\n", (int)bytes);\n\t\tfs_close(&file);\n'
+            "\t\treturn (int)bytes;\n\t}\n",
+            "\tbytes = read_back(&file, read_buf, sizeof(read_buf) - 1);\n\tif (bytes < 0) {\n"
+            '\t\tprintk("fs_read failed: %d\\n", (int)bytes);\n\t}\n',
+            1,
+        ),
+        "must_fail": ["read_result_checked"],
+    },
+]
+
+NEGATIVES += [
+    {
+        "name": "helper_swallows_read_error",
+        "description": "fs_read() moves into a helper that prints a failure and returns 0, "
+        "so main's check of the helper never sees the error",
+        "mutation": lambda code: code.replace(
+            "int main(void)\n",
+            "static int read_back(struct fs_file_t *f, char *b, size_t n)\n{\n"
+            "\tssize_t r = fs_read(f, b, n);\n\n\tif (r < 0) {\n"
+            '\t\tprintk("fs_read failed: %d\\n", (int)r);\n\t}\n\treturn 0;\n}\n\n'
+            "int main(void)\n",
+            1,
+        ).replace(
+            "\tbytes = fs_read(&file, read_buf, sizeof(read_buf) - 1);\n\tif (bytes < 0) {\n",
+            "\tbytes = read_back(&file, read_buf, sizeof(read_buf) - 1);\n\tif (bytes < 0) {\n",
+            1,
+        ),
+        "must_fail": ["read_result_checked"],
+    },
+]

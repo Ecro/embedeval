@@ -203,25 +203,7 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
 
     # Check 9: conn_cleanup_on_failed_connect (error path cleanup in connected callback)
     # LLMs often handle the happy path but forget bt_conn_unref + NULL assignment when err != 0.
-    connected_cb_pos = find_in_code(generated_code, "void connected")
-    if connected_cb_pos == -1:
-        # Resolve function name from struct assignment: .connected = fn_name
-        cb_name_match = re.search(r"\.connected\s*=\s*(\w+)", generated_code)
-        if cb_name_match:
-            fn_name = cb_name_match.group(1)
-            connected_cb_pos = find_in_code(generated_code, f"void {fn_name}")
-    conn_cleanup_ok = False
-    if connected_cb_pos != -1:
-        # Locate the error check block within the connected callback body
-        cb_slice = generated_code[connected_cb_pos:connected_cb_pos + 600]
-        err_block_match = re.search(r"if\s*\(\s*err", cb_slice)
-        if err_block_match:
-            err_block_start = err_block_match.start()
-            err_block_text = cb_slice[err_block_start:err_block_start + 400]
-            conn_cleanup_ok = (
-                "bt_conn_unref" in err_block_text
-                and "= NULL" in err_block_text
-            )
+    conn_cleanup_ok = _connect_error_path_cleans_up(generated_code)
     details.append(
         CheckDetail(
             check_name="conn_cleanup_on_failed_connect",
@@ -366,6 +348,7 @@ def _name_match_exact(code: str) -> bool:
     ]
     if not calls:
         return True
+    target_lens = _target_length_names(src)
     funcs = []
     for m in re.finditer(r"\b(\w+)\s*\([^;{)]*\)\s*\{", src):
         fd = _func_def(src, m.group(1))
@@ -376,11 +359,133 @@ def _name_match_exact(code: str) -> bool:
             continue
         span = next(((a, b) for a, b in funcs if a <= m.start() < b), (0, len(src)))
         body = src[span[0] : span[1]]
-        length_eq = re.search(
-            r"\w*len\w*(?:\s*->\s*\w+|\.\w+)?\s*(?:==|!=)\s*\(?\s*(?:strlen|sizeof|ARRAY_SIZE|[A-Z][A-Z0-9_]*LEN\b)"
-            r"|(?:strlen|sizeof|ARRAY_SIZE)\s*\([^)]*\)\s*(?:-\s*1\s*)?(?:==|!=)\s*\w+(?:\s*->\s*\w+|\.\w+)*len",
-            body,
-        )
+        length_eq = _length_compared(body, target_lens)
         if not length_eq:
             return False
     return True
+
+
+def _connect_error_path_cleans_up(code: str) -> bool:
+    """connected()'s error branch releases the stored ref and NULLs the pointer.
+
+    The callback is resolved from ``.connected = fn`` (else a function named
+    ``connected``) and its error parameter is its second parameter, whatever
+    it is called. The branch is the block of ``if (<err>)`` / ``if (<err> != 0)``
+    or the ``else`` of ``if (!<err>)`` / ``if (<err> == 0)``.
+    """
+    src = _blank_noise(code)
+    cb = re.search(r"\.connected\s*=\s*&?\s*(\w+)", src)
+    fd = _func_def(src, cb.group(1) if cb else "connected")
+    if not fd or len(fd[0]) < 2:
+        return False
+    err = re.escape(fd[0][1])
+    body_start, body_end = fd[1], fd[2]
+    positive = rf"\(\s*{err}\s*(?:!=\s*0\w*\s*)?\)"
+    negative = rf"\(\s*(?:!\s*{err}|{err}\s*==\s*0\w*)\s*\)"
+    for m in re.finditer(r"\bif\s*(\()", src[body_start:body_end]):
+        open_paren = body_start + m.start(1)
+        close_paren = _match_close(src, open_paren)
+        cond = src[open_paren : close_paren + 1]
+        block = _branch_after(src, close_paren + 1)
+        if re.fullmatch(positive, cond):
+            branch = block
+        elif re.fullmatch(negative, cond) and block is not None:
+            branch = _else_branch(src, block[1])
+        else:
+            continue
+        if branch is None:
+            continue
+        text = src[branch[0] : branch[1]]
+        if re.search(r"\bbt_conn_unref\s*\(", text) and re.search(
+            r"\b\w+\s*=\s*NULL\b", text
+        ):
+            return True
+    return False
+
+
+def _branch_after(src: str, pos: int) -> tuple[int, int] | None:
+    """Span of the statement or ``{...}`` block that starts at/after ``pos``."""
+    m = re.match(r"\s*", src[pos:])
+    start = pos + m.end()
+    if start >= len(src):
+        return None
+    if src[start] == "{":
+        return start, _match_close(src, start) + 1
+    end = src.find(";", start)
+    return (start, end + 1) if end != -1 else None
+
+
+def _else_branch(src: str, pos: int) -> tuple[int, int] | None:
+    """Span of the ``else`` branch following an if-block that ends at ``pos``."""
+    m = re.match(r"\s*else\b", src[pos:])
+    return _branch_after(src, pos + m.end()) if m else None
+
+
+_TARGET_LEN_EXPR = r"\b(?:strlen|sizeof|ARRAY_SIZE)\s*\("
+
+
+def _target_length_names(src: str) -> set[str]:
+    """Names holding the target name's length.
+
+    Locals/globals initialised or assigned from ``strlen``/``sizeof``/
+    ``ARRAY_SIZE`` and macros defined from them, plus ``*LEN`` constants.
+    """
+    names = set(
+        re.findall(rf"\b(\w+)\s*=\s*(?:\(\s*\w+\s*\)\s*)?\(?\s*{_TARGET_LEN_EXPR}", src)
+    )
+    names |= set(
+        re.findall(rf"^\s*#\s*define\s+(\w+)\s+.*{_TARGET_LEN_EXPR}", src, re.M)
+    )
+    names |= set(re.findall(r"\b([A-Z][A-Z0-9_]*LEN)\b", src))
+    return names
+
+
+def _operand(src: str, pos: int, step: int) -> str:
+    """Operand text next to a comparison operator, walking ``step`` (+1/-1).
+
+    Stops at an unbalanced bracket, ``&&``/``||``, or a statement boundary.
+    """
+    open_, close = ("(", ")") if step > 0 else (")", "(")
+    depth = 0
+    i = pos
+    while 0 <= i < len(src):
+        c = src[i]
+        if c == open_:
+            depth += 1
+        elif c == close:
+            if depth == 0:
+                break
+            depth -= 1
+        elif depth == 0 and (
+            c in ";{},?" or src[i : i + 2] in ("&&", "||") or src[i - 1 : i + 1] in ("&&", "||")
+        ):
+            break
+        i += step
+    return src[pos:i] if step > 0 else src[i + 1 : pos + 1]
+
+
+def _length_compared(body: str, target_lens: set[str]) -> bool:
+    """Some ``==``/``!=`` compares a length with the target name's length.
+
+    One side holds the target length (``strlen(NAME)``, ``sizeof(NAME) - 1``,
+    a variable initialised from one, a ``*LEN`` constant); the other side is a
+    different ``*len*`` value, possibly cast or adjusted
+    (``(size_t)(field_len - 1) == target_len``).
+    """
+
+    def is_target(side: str) -> bool:
+        return bool(re.search(_TARGET_LEN_EXPR, side)) or any(
+            re.search(rf"\b{re.escape(n)}\b", side) for n in target_lens
+        )
+
+    def is_len(side: str) -> bool:
+        side = re.sub(rf"{_TARGET_LEN_EXPR}[^)]*\)", " ", side)
+        idents = re.findall(r"\b\w*len\w*\b", side, re.I)
+        return any(i not in target_lens for i in idents)
+
+    for m in re.finditer(r"[=!]=", body):
+        lhs = _operand(body, m.start() - 1, -1)
+        rhs = _operand(body, m.end(), 1)
+        if (is_target(lhs) and is_len(rhs)) or (is_target(rhs) and is_len(lhs)):
+            return True
+    return False

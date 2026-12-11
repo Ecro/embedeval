@@ -76,6 +76,55 @@ def _drop_one_shot(idle: str, code: str) -> str:
     return out
 
 
+_DOWNLOAD_START = re.compile(r"\bOTA_DOWNLOADING\b|\b(?:ota_do_download|flash_img_init\w*)\s*\(")
+_IS_CONFIRMED_IF = re.compile(r"\bif\s*\(\s*boot_is_img_confirmed\s*\(\s*\)\s*\)")
+
+
+def _confirmed_only_flag(code: str, flag: str) -> bool:
+    """True when ``flag`` can only become true while the image is confirmed.
+
+    Every assignment must be false/0, ``boot_is_img_confirmed()`` itself, or
+    true/1 inside an ``if (boot_is_img_confirmed())`` branch; any other
+    write (including ``|=``, ``++``) disqualifies the flag.
+    """
+    text = _clean(code)
+    if re.search(rf"(?<![\w.>]){flag}\s*(?:[-+|&^]=|\+\+|--)|(?:\+\+|--)\s*{flag}\b", text):
+        return False
+    guarded = []
+    for m in _IS_CONFIRMED_IF.finditer(text):
+        ts = m.end()
+        guarded.append((ts, _stmt_end(text, ts)))
+    for a in re.finditer(rf"(?<![\w.>]){flag}\s*=(?!=)\s*([^;]+)", text):
+        val = a.group(1).strip()
+        if re.fullmatch(r"false|0", val):
+            continue
+        if re.fullmatch(r"boot_is_img_confirmed\s*\(\s*\)", val):
+            continue
+        if re.fullmatch(r"true|1", val) and any(s <= a.start() <= e for s, e in guarded):
+            continue
+        return False
+    return True
+
+
+def _download_gated_by_flag(idle: str, code: str) -> bool:
+    """Every download start in the IDLE text sits under ``if (flag ...)``
+    where ``flag`` is set true only while the image is confirmed."""
+    regions = []
+    for m in re.finditer(r"\bif\s*\(", idle):
+        ce = _close(idle, m.end() - 1, "(", ")")
+        cond = idle[m.end():ce].strip()
+        terms = [t.strip() for t in cond.split("&&")]
+        if "||" in cond or not any(re.fullmatch(r"\w+", t) for t in terms):
+            continue
+        flags = [t for t in terms if re.fullmatch(r"\w+", t)]
+        if not any(_confirmed_only_flag(code, f) for f in flags):
+            continue
+        ts = ce + 1
+        regions.append((ts, _stmt_end(idle, ts)))
+    sites = [m.start() for m in _DOWNLOAD_START.finditer(idle)]
+    return bool(sites) and all(any(s <= q <= e for s, e in regions) for q in sites)
+
+
 def _confirm_function_body(code: str) -> str | None:
     """Body of the function that calls boot_write_img_confirmed()."""
     text = strip_string_literals(blank_comments(code))
@@ -674,10 +723,12 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     idle = _idle_handler_text(generated_code)
     confirm_body = _confirm_function_body(generated_code) or ""
     confirm_reboots = bool(re.search(r"\bsys_reboot\s*\(", confirm_body))
-    idle_downloads = idle is not None and bool(
-        re.search(r"\bOTA_DOWNLOADING\b|\b(?:ota_do_download|flash_img_init\w*)\s*\(", idle)
+    idle_downloads = idle is not None and bool(_DOWNLOAD_START.search(idle))
+    # Gated directly, or through a request flag that is only ever set true
+    # under boot_is_img_confirmed() (`if (update_requested) ... DOWNLOADING`).
+    idle_gated = idle is not None and (
+        "boot_is_img_confirmed" in idle or _download_gated_by_flag(idle, generated_code)
     )
-    idle_gated = idle is not None and "boot_is_img_confirmed" in idle
     no_redownload = not idle_downloads or idle_gated or confirm_reboots
     details.append(
         CheckDetail(

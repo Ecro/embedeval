@@ -17,6 +17,20 @@ Mutation strategy
                           two descriptors exist.
 """
 
+
+def _replace_all(code: str, *pairs: tuple[str, str]) -> str:
+    """Apply every (old, new) replacement once, or none if any ``old`` is missing.
+
+    Keeps the mutation a no-op on code that lacks the reference's text, so L4
+    does not report a "missed" mutation that never seeded the bug.
+    """
+    if any(old not in code for old, _new in pairs):
+        return code
+    for old, new in pairs:
+        code = code.replace(old, new, 1)
+    return code
+
+
 NEGATIVES = [
     {
         "name": "chain_broken",
@@ -50,5 +64,27 @@ NEGATIVES = [
             "static const struct /* dma_block_config */ { uintptr_t a, b; int c; void *d; } blk_c =",
         ),
         "must_fail": ["three_block_configs"],
+    },
+    {
+        "name": "helper_links_terminate_chain",
+        "description": "descriptors chained through a helper's next parameter, but "
+        "blk_a and blk_b are both passed NULL: only the head block runs",
+        "mutation": lambda code: _replace_all(
+            code,
+            (".next_block     = &blk_c,", ".next_block     = NULL,"),
+            (".next_block     = &blk_b,", ".next_block     = NULL,"),
+            (
+                "\tstruct dma_config cfg = {",
+                "\tlink_block(&blk_a, NULL);\n\tlink_block(&blk_b, NULL);\n\n"
+                "\tstruct dma_config cfg = {",
+            ),
+            (
+                "int main(void)",
+                "static void link_block(struct dma_block_config *blk,\n"
+                "\t\t       struct dma_block_config *next)\n{\n"
+                "\tblk->next_block = next;\n}\n\nint main(void)",
+            ),
+        ),
+        "must_fail": ["blocks_linked"],
     },
 ]

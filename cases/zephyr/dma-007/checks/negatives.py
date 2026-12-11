@@ -5,6 +5,20 @@ flow (a per-channel helper called twice counts twice), and channel_priority
 values are resolved through #define and helper-parameter call sites.
 """
 
+
+def _replace_all(code: str, *pairs: tuple[str, str]) -> str:
+    """Apply every (old, new) replacement once, or none if any ``old`` is missing.
+
+    Keeps the mutation a no-op on code that lacks the reference's text, so L4
+    does not report a "missed" mutation that never seeded the bug.
+    """
+    if any(old not in code for old, _new in pairs):
+        return code
+    for old, new in pairs:
+        code = code.replace(old, new, 1)
+    return code
+
+
 NEGATIVES = [
     {
         "name": "same_priority_via_define",
@@ -76,5 +90,22 @@ NEGATIVES = [
             1,
         ),
         "must_fail": ["verifies_both_destinations"],
+    },
+    {
+        "name": "same_priority_via_context_member",
+        "description": "priorities come from per-channel context structs whose "
+        "designated initialisers give both channels 0U",
+        "mutation": lambda code: _replace_all(
+            code,
+            (
+                "#define BUF_SIZE 32\n",
+                "#define BUF_SIZE 32\n\nstruct chan_prio {\n\tuint32_t prio;\n};\n"
+                "static const struct chan_prio hi_ctx = { .prio = 0U };\n"
+                "static const struct chan_prio lo_ctx = { .prio = 0U };\n",
+            ),
+            ("\t\t.channel_priority  = 0,", "\t\t.channel_priority  = hi_ctx.prio,"),
+            ("\t\t.channel_priority  = 1,", "\t\t.channel_priority  = lo_ctx.prio,"),
+        ),
+        "must_fail": ["different_priority_values"],
     },
 ]

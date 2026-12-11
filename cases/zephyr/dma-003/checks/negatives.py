@@ -72,4 +72,13 @@ NEGATIVES = [
         ),
         "must_fail": ["dma_stopped_after_transfers"],
     },
+    {
+        "name": "reload_flips_back_with_suffixed_xor",
+        "description": "next = current_buf ^ 1U, then the reload targets next ^ 1U: "
+        "two flips, so the DMA re-fills the buffer that just completed",
+        "mutation": lambda code: code.replace(
+            "\tint next = (current_buf + 1) % 2;\n", "\tint next = current_buf ^ 1U;\n", 1
+        ).replace("(uint32_t)ping_pong[next],", "(uint32_t)ping_pong[next ^ 1U],", 1),
+        "must_fail": ["reload_targets_next_buffer"],
+    },
 ]

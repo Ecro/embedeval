@@ -53,6 +53,49 @@ def _find_enqueue_body(code: str) -> str:
     return ""
 
 
+_FREE_SKB = r"(?:kfree_skb|consume_skb|dev_kfree_skb(?:_any|_irq)?)"
+
+
+def _drain_loop_pos(body: str) -> int:
+    """Offset of a loop that dequeues every skb and frees it, else -1.
+
+    Accepts `while ((skb = skb_dequeue(&q)) [!= NULL]) <free>(skb);` with or
+    without braces; the dequeued variable must be the one freed in the loop.
+    """
+    for m in re.finditer(
+        r"\bwhile\s*\(\s*\(?\s*(\w+)\s*=\s*_{0,2}skb_dequeue(?:_tail)?\s*\(",
+        body,
+    ):
+        var = m.group(1)
+        # Skip to the end of the loop condition.
+        depth = 0
+        i = body.index("(", m.start())
+        while i < len(body):
+            if body[i] == "(":
+                depth += 1
+            elif body[i] == ")":
+                depth -= 1
+                if depth == 0:
+                    break
+            i += 1
+        rest = body[i + 1 :].lstrip()
+        if rest.startswith("{"):
+            depth = 0
+            for j, ch in enumerate(rest):
+                depth += ch == "{"
+                depth -= ch == "}"
+                if depth == 0:
+                    loop_body = rest[: j + 1]
+                    break
+            else:
+                loop_body = rest
+        else:
+            loop_body = rest.split(";", 1)[0]
+        if re.search(rf"\b{_FREE_SKB}\s*\(\s*{re.escape(var)}\s*\)", loop_body):
+            return m.start()
+    return -1
+
+
 def run_checks(generated_code: str) -> list[CheckDetail]:
     details: list[CheckDetail] = []
     stripped = strip_comments(generated_code)
@@ -213,14 +256,24 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     # skb_dequeue() both take the queue lock, the worker never re-queues, and
     # no producer can run while the exporting module unloads (its users hold a
     # module reference), so either order frees every skb.
-    cancel_pos = exit_body.find("cancel_work_sync")
-    purge_pos = exit_body.find("skb_queue_purge")
+    # Draining is skb_queue_purge() or an explicit loop that dequeues each skb
+    # and frees it (`while ((skb = skb_dequeue(&q))) kfree_skb(skb);`).
+    exit_code = strip_comments(exit_body)
+    cancel_pos = exit_code.find("cancel_work_sync")
+    purge_pos = -1
+    m_purge = re.search(r"\b_{0,2}skb_queue_purge\s*\(", exit_code)
+    if m_purge:
+        purge_pos = m_purge.start()
+    else:
+        purge_pos = _drain_loop_pos(exit_code)
     order_ok = cancel_pos != -1 and purge_pos != -1
     details.append(
         CheckDetail(
             check_name="exit_cancels_work_then_purges_queue",
             passed=order_ok,
-            expected="cancel_work_sync and skb_queue_purge in exit",
+            expected=(
+                "cancel_work_sync and skb_queue_purge (or a dequeue+free loop) in exit"
+            ),
             actual=f"cancel@{cancel_pos}, purge@{purge_pos} (-1 = missing)",
             check_type="constraint",
         )

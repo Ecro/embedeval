@@ -134,6 +134,45 @@ def _int_value(
     return _safe_arith(expr)
 
 
+def _function_window(blanked: str, pos: int) -> int:
+    """Start of the top-level function holding ``pos`` (just past the
+    previous column-0 closing brace)."""
+    return blanked.rfind("\n}", 0, pos) + 1
+
+
+def _entries_near(blanked: str, pos: int, name: str) -> int | None:
+    """Entry count of array ``name``: its declaration in the function holding
+    ``pos`` if there is one there, else the first one in the file."""
+    lo = _function_window(blanked, pos)
+    decl_re = rf"\b{re.escape(name)}\s*\[[^\]]*\]\s*=\s*\{{"
+    decls = list(re.finditer(decl_re, blanked[lo:pos]))
+    if decls:
+        return _initializer_entries(blanked[lo + decls[-1].start():], name)
+    return _initializer_entries(blanked, name)
+
+
+def _loop_int(blanked: str, pos: int, expr: str) -> int | None:
+    """``_int_value`` of a loop bound, also resolving a ``const`` local of the
+    same function (``const size_t n = ARRAY_SIZE(order);``)."""
+    val = _int_value(blanked, expr)
+    if val is not None or not re.fullmatch(r"\s*\w+\s*", expr):
+        return val
+    lo = _function_window(blanked, pos)
+    const_re = rf"\bconst\s+[\w\s]*?\b{re.escape(expr.strip())}\s*=\s*([^;]+);"
+    decls = list(re.finditer(const_re, blanked[lo:pos]))
+    if not decls:
+        return None
+    rhs = decls[-1].group(1)
+    at = lo + decls[-1].start()
+
+    def array_size(m: "re.Match[str]") -> str:
+        n = _entries_near(blanked, at, m.group(1))
+        return str(n) if n is not None else "_unresolved_"
+
+    rhs = re.sub(r"\bARRAY_SIZE\s*\(\s*(\w+)\s*\)", array_size, rhs)
+    return None if "_unresolved_" in rhs else _int_value(blanked, rhs)
+
+
 def _suspend_loop_trips(blanked: str, site: int) -> int | None:
     """Trip count of the innermost for-loop around ``site`` (None if unknown).
 
@@ -177,8 +216,8 @@ def _suspend_loop_trips(blanked: str, site: int) -> int | None:
     )
     if not cond:
         return None
-    start = _int_value(blanked, init.group(2))
-    bound = _int_value(blanked, cond.group(2))
+    start = _loop_int(blanked, best[0], init.group(2))
+    bound = _loop_int(blanked, best[0], cond.group(2))
     if start is None or bound is None:
         return None
     step = parts[2]
@@ -195,7 +234,7 @@ def _suspend_loop_trips(blanked: str, site: int) -> int | None:
     call_end = blanked.find(";", site)
     indexed = re.search(r"\b(\w+)\s*\[", blanked[site:call_end])
     if indexed:
-        entries = _initializer_entries(blanked, indexed.group(1))
+        entries = _entries_near(blanked, site, indexed.group(1))
         if entries is not None:
             trips = min(trips, entries)
     return trips
@@ -588,9 +627,47 @@ def _resume_guard_problems(body: str, sites: list[int] | None = None) -> list[st
                 r"\b(return|continue|goto|break)\b", _top_level_text(body[t0:t1])
             ):
                 gated = True
+        if not gated and _prechecked_by_loop(body, pos, ifs):
+            gated = True
         if not gated:
             problems.append(f"resume call #{k + 1}")
     return problems
+
+
+def _prechecked_by_loop(body: str, pos: int, ifs: list) -> bool:
+    """The resume at ``pos`` runs in a loop that an earlier loop with the same
+    header has already walked, leaving the function (return/goto) when a
+    device's state check fails: every device is checked before any resume.
+
+    The earlier loop must test the very device expression the resume acts on
+    (``order[i]``), and its exit must be a return/goto, not break/continue.
+    """
+    loops = []
+    for m in re.finditer(r"\bfor\s*\(", body):
+        close = _match_close(body, m.end() - 1, "(", ")")
+        b0, b1 = _block_span(body, close)
+        loops.append((re.sub(r"\s+", "", body[m.end() : close - 1]), m.start(), b0, b1))
+    inner = [lp for lp in loops if lp[2] <= pos < lp[3]]
+    if not inner:
+        return False
+    header, for_start, _b0, _b1 = max(inner, key=lambda lp: lp[2])
+    paren = body.find("(", pos)
+    dev_expr = re.sub(r"\s+", "", _first_arg(body, paren)[0])
+    if not dev_expr:
+        return False
+    for h, _s, c0, c1 in loops:
+        if h != header or c1 > for_start:
+            continue
+        for cond, _c, t0, t1, _e0, _e1 in ifs:
+            if not (c0 <= t0 and t1 <= c1) or _is_err_cond(cond):
+                continue
+            if not re.search(r"\b[a-z_]\w*\b", cond):
+                continue
+            if dev_expr not in re.sub(r"\s+", "", body[c0:t0]):
+                continue
+            if re.search(r"\b(?:return|goto)\b", _top_level_text(body[t0:t1])):
+                return True
+    return False
 
 
 def _state_guard_names(body: str) -> list[list[str]]:
@@ -607,6 +684,25 @@ def _state_guard_names(body: str) -> list[list[str]]:
         if ids:
             names.append(ids)
     return names
+
+
+def _expand_state_helpers(
+    ids: list[str], bodies: dict[str, str], depth: int = 2
+) -> list[str]:
+    """Add the identifiers a state-query helper (``is_suspended(dev)``) reads
+    in its return expressions and conditions, so the state behind the helper
+    is what must be recorded."""
+    out = list(ids)
+    for name in ids:
+        body = bodies.get(name)
+        if body is None or depth == 0 or name == "pm_device_action_run":
+            continue
+        exprs = re.findall(r"\breturn\b([^;]*);", body)
+        exprs += [cond for cond, *_ in _ifs(body)]
+        found = [i for e in exprs for i in re.findall(r"\b([a-z_]\w*)\b", e)]
+        deeper = _expand_state_helpers(found, bodies, depth - 1)
+        out += [i for i in deeper if i not in out]
+    return out
 
 
 def _sets_suspended(code_outside: str, name: str) -> bool:
@@ -869,6 +965,7 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         start = blanked.find(r_body)
         outside = blanked[:start] + blanked[start + len(r_body):]
         for ids in _state_guard_names(r_body):
+            ids = _expand_state_helpers(ids, bodies)
             if not any(_sets_suspended(outside, name) for name in ids):
                 unset.append("/".join(ids))
     details.append(CheckDetail(

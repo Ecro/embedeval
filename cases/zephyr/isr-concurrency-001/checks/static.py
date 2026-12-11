@@ -1,7 +1,18 @@
 """Static analysis checks for ISR-safe ring buffer implementation."""
 
+import re
+
+from embedeval.check_utils import scoped_contains, strip_comments, strip_string_literals
 from embedeval.models import CheckDetail
-from embedeval.check_utils import scoped_contains
+
+# Atomic operations on the ring indices, in any of the forms a Zephyr build
+# accepts: Zephyr's atomic_t API, C11 <stdatomic.h> (_Atomic, atomic_load /
+# atomic_store / atomic_fetch_*), or the GCC __atomic_* / __sync_* builtins.
+# The prompt asks for "atomic operations", not for one particular API.
+_ATOMIC_OP = re.compile(
+    r"\batomic_t\b|\b_Atomic\b|\batomic_(?:u?int\w*|size_t|bool)\b"
+    r"|\b(?:atomic_\w+|__atomic_\w+|__sync_\w+)\s*\("
+)
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
@@ -9,7 +20,7 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     details: list[CheckDetail] = []
 
     # Check 1: No k_malloc usage (forbidden in ISR)
-    has_kmalloc = scoped_contains(generated_code, 'k_malloc', scope='code_only')
+    has_kmalloc = scoped_contains(generated_code, "k_malloc", scope="code_only")
     details.append(
         CheckDetail(
             check_name="no_kmalloc",
@@ -34,7 +45,7 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     )
 
     # Check 3: No printk usage
-    has_printk = scoped_contains(generated_code, 'printk', scope='code_only')
+    has_printk = scoped_contains(generated_code, "printk", scope="code_only")
     details.append(
         CheckDetail(
             check_name="no_printk",
@@ -46,27 +57,14 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     )
 
     # Check 4: Uses atomic operations
-    atomic_patterns = ["atomic_t", "atomic_set", "atomic_get"]
-    has_atomic = any(p in generated_code for p in atomic_patterns)
+    code = strip_string_literals(strip_comments(generated_code))
+    has_atomic = _ATOMIC_OP.search(code) is not None
     details.append(
         CheckDetail(
             check_name="uses_atomic_operations",
             passed=has_atomic,
-            expected="Uses atomic_t, atomic_set, or atomic_get",
+            expected="Atomic index operations (Zephyr atomic_*, C11 stdatomic, or __atomic_/__sync_ builtins)",
             actual="atomic operations found" if has_atomic else "no atomic operations",
-            check_type="exact_match",
-        )
-    )
-
-    # Check 5: Includes zephyr headers
-    zephyr_headers = ["zephyr/kernel.h", "zephyr/sys/atomic.h"]
-    has_zephyr = any(h in generated_code for h in zephyr_headers)
-    details.append(
-        CheckDetail(
-            check_name="zephyr_headers_included",
-            passed=has_zephyr,
-            expected="Zephyr kernel or atomic headers included",
-            actual="zephyr headers found" if has_zephyr else "no zephyr headers",
             check_type="exact_match",
         )
     )

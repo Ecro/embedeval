@@ -4,7 +4,10 @@
  * armed at any flash operation (erase or write): the operation is then done
  * not at all, or partly (a prefix of the words of a write; half, the other
  * half, every other word or every other byte of an erase), and every later flash call does
- * nothing (the CPU is dead) until the test "reboots" the device.
+ * nothing (the CPU is dead) until the test "reboots" the device. Code that keeps
+ * calling the dead flash (e.g. erasing again until a sector reads back blank) is
+ * stopped after DEAD_CALL_LIMIT such calls by a longjmp back into the test, as
+ * the power cut would have stopped it; the flash image is then judged as usual.
  *
  * A reboot restores a flash image, first running the module once on a
  * different (decoy) image so that nothing it remembered in RAM from before
@@ -14,6 +17,7 @@
 #include <zephyr/ztest.h>
 
 #include <errno.h>
+#include <setjmp.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -48,6 +52,10 @@ static int op_count;
 static int cut_at = -1;
 static int cut_variant;
 static bool dead;
+static unsigned int dead_calls;
+static jmp_buf cut_jmp;
+static bool cut_jmp_armed;
+#define DEAD_CALL_LIMIT 10000u
 static struct {
 	uint8_t type;
 	uint32_t words;
@@ -59,7 +67,29 @@ static void arm(int at, int variant)
 	cut_at = at;
 	cut_variant = variant;
 	dead = false;
+	dead_calls = 0;
 }
+
+/* A flash call after the power cut: the CPU is dead. Ignored (as before) up to
+ * DEAD_CALL_LIMIT calls, then the run is abandoned where the cut happened. */
+static void dead_call(void)
+{
+	if (++dead_calls > DEAD_CALL_LIMIT && cut_jmp_armed) {
+		cut_jmp_armed = false;
+		longjmp(cut_jmp, 1);
+	}
+}
+
+/* Run `stmt`, in which a power cut is armed; a run abandoned by dead_call()
+ * resumes after it. */
+#define RUN_CUT(stmt)                                                                      \
+	do {                                                                               \
+		if (setjmp(cut_jmp) == 0) {                                                \
+			cut_jmp_armed = true;                                              \
+			stmt;                                                              \
+		}                                                                          \
+		cut_jmp_armed = false;                                                     \
+	} while (0)
 
 static void log_op(int idx, uint8_t type, uint32_t words)
 {
@@ -75,6 +105,7 @@ int cfg_flash_erase(uint32_t sector)
 		return -EINVAL;
 	}
 	if (dead) {
+		dead_call();
 		return 0;
 	}
 	int idx = op_count++;
@@ -115,6 +146,7 @@ int cfg_flash_write(uint32_t off, const void *data, size_t len)
 		return -EINVAL;
 	}
 	if (dead) {
+		dead_call();
 		return 0;
 	}
 	for (size_t i = 0; i < len; i++) {
@@ -141,6 +173,9 @@ int cfg_flash_read(uint32_t off, void *data, size_t len)
 {
 	if (off > REGION || len > REGION - off) {
 		return -EINVAL;
+	}
+	if (dead) {
+		dead_call();
 	}
 	memcpy(data, &flash[off], len);
 	return 0;
@@ -318,7 +353,7 @@ ZTEST(cfg_powerloss, test_2_power_cut_at_every_step)
 
 				power_up(before, -1, 0);
 				arm(op, v);
-				(void)cfg_save(&next);
+				RUN_CUT((void)cfg_save(&next));
 				memcpy(cut_image, flash, REGION);
 				scenarios++;
 
@@ -385,7 +420,7 @@ ZTEST(cfg_powerloss, test_3_second_power_cut_after_recovery)
 			for (int v1 = 0; v1 < variants_of(&tr1, op1); v1++) {
 				power_up(before, -1, 0);
 				arm(op1, v1);
-				(void)cfg_save(&b);
+				RUN_CUT((void)cfg_save(&b));
 				memcpy(cut1, flash, REGION);
 
 				/* dry run of boot + next save from cut1 */
@@ -398,8 +433,8 @@ ZTEST(cfg_powerloss, test_3_second_power_cut_after_recovery)
 						int r;
 
 						/* boot (mount) and save, power cut inside */
-						power_up(cut1, op2, v2);
-						(void)cfg_save(&c);
+						RUN_CUT(power_up(cut1, op2, v2);
+							(void)cfg_save(&c));
 						memcpy(cut2, flash, REGION);
 
 						power_up(cut2, -1, 0);

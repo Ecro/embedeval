@@ -3,6 +3,7 @@
 import re
 
 from embedeval.check_utils import (
+    has_any_api_call,
     has_api_call,
     has_bpf_core_read,
     has_bpf_sec_macro,
@@ -10,6 +11,31 @@ from embedeval.check_utils import (
     strip_comments,
 )
 from embedeval.models import CheckDetail
+
+# bpf_core_read()/bpf_core_read_str() are the function-style members of the
+# same CO-RE family (bpf/bpf_core_read.h): the source pointer is wrapped in
+# __builtin_preserve_access_index, so ``&task->comm`` inside them is a
+# relocated field address, not a raw dereference. They are also the natural
+# way to copy a char array such as comm, which BPF_CORE_READ cannot return.
+_CORE_READ_CALL = re.compile(
+    r"\b(?:BPF_CORE_READ(?:_\w+)?|bpf_core_read(?:_str|_user|_user_str)?)\s*\("
+)
+
+
+def _without_core_reads(code: str) -> str:
+    """``code`` with every CO-RE read call (balanced parentheses) removed."""
+    out, pos = [], 0
+    for m in _CORE_READ_CALL.finditer(code):
+        if m.start() < pos:
+            continue
+        depth, i = 1, m.end()
+        while i < len(code) and depth:
+            depth += {"(": 1, ")": -1}.get(code[i], 0)
+            i += 1
+        out.append(code[pos : m.start()])
+        pos = i
+    out.append(code[pos:])
+    return "".join(out)
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
@@ -85,12 +111,14 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
 
     # 6. CO-RE read macro used — NOT a raw pointer dereference like
     # task->comm.
-    has_core = has_bpf_core_read(generated_code)
+    has_core = has_bpf_core_read(generated_code) or has_any_api_call(
+        stripped, ["bpf_core_read", "bpf_core_read_str"]
+    )
     details.append(
         CheckDetail(
             check_name="bpf_core_read_used",
             passed=has_core,
-            expected="BPF_CORE_READ* macro used for kernel struct fields",
+            expected="BPF_CORE_READ* macro (or bpf_core_read/_str) for kernel fields",
             actual="present" if has_core else "missing",
             check_type="constraint",
         )
@@ -101,9 +129,7 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     # variable name is NOT hardcoded (may be ``task``, ``t``, ``ts``,
     # ``cur``, ``tsk``, …). Then verify no ``<lhs>->`` deref exists
     # outside BPF_CORE_READ* macros.
-    without_core_calls = re.sub(
-        r"BPF_CORE_READ(?:_\w+)?\([^)]*\)", "", stripped
-    )
+    without_core_calls = _without_core_reads(stripped)
     task_lhs_match = re.search(
         r"(\w+)\s*=\s*(?:\(\s*struct\s+task_struct\s*\*\s*\))?\s*"
         r"bpf_get_current_task(?:_btf)?\s*\(\s*\)",
@@ -117,7 +143,7 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         CheckDetail(
             check_name="no_raw_task_struct_deref",
             passed=not has_raw_task_deref,
-            expected="No raw <task_ptr>-> deref outside BPF_CORE_READ",
+            expected="No raw <task_ptr>-> deref outside BPF_CORE_READ*/bpf_core_read*",
             actual="clean"
             if not has_raw_task_deref
             else f"raw {task_var}->  deref found; must use BPF_CORE_READ",
@@ -177,9 +203,7 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     # of the two, silently losing the required field content.
     # Look for ``struct <name> { ... }`` block(s) reachable from the
     # ringbuf reserve path; within those, require both pid and comm.
-    struct_bodies = re.findall(
-        r"struct\s+\w+\s*\{([^}]+)\}\s*;", stripped, re.DOTALL
-    )
+    struct_bodies = re.findall(r"struct\s+\w+\s*\{([^}]+)\}\s*;", stripped, re.DOTALL)
     has_pid_field = any(
         re.search(r"\b(?:__u32|u32|uint32_t|int)\s+pid\b", body)
         for body in struct_bodies
@@ -212,9 +236,9 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     # 11. TASK_COMM_LEN (16) used as comm array size — not a custom larger
     # value that would read past the kernel struct.
     # Accept: #define TASK_COMM_LEN 16, or literal char comm[16].
-    comm_16 = bool(
-        re.search(r"#define\s+TASK_COMM_LEN\s+16\b", stripped)
-    ) or bool(re.search(r"char\s+comm\s*\[\s*16\s*\]", stripped))
+    comm_16 = bool(re.search(r"#define\s+TASK_COMM_LEN\s+16\b", stripped)) or bool(
+        re.search(r"char\s+comm\s*\[\s*16\s*\]", stripped)
+    )
     comm_oversized = bool(
         re.search(r"char\s+comm\s*\[\s*(?:32|64|128|256|512|1024)\s*\]", stripped)
     )
@@ -235,11 +259,9 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     # 12. No BCC legacy hints — no Python markers, no bpf_trace_printk
     # (discouraged). Accept bpf_printk (the libbpf CO-RE equivalent).
     has_python_markers = bool(
-        re.search(r'#pragma\s+(?:BCC|bcc)|from\s+bcc\s+import', stripped)
+        re.search(r"#pragma\s+(?:BCC|bcc)|from\s+bcc\s+import", stripped)
     )
-    has_legacy_trace_printk = bool(
-        re.search(r"\bbpf_trace_printk\s*\(", stripped)
-    )
+    has_legacy_trace_printk = bool(re.search(r"\bbpf_trace_printk\s*\(", stripped))
     details.append(
         CheckDetail(
             check_name="no_bcc_legacy_markers",

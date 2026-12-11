@@ -68,36 +68,45 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
             check_name="k_fifo_get_not_in_isr",
             passed=not isr_has_get,
             expected="k_fifo_get() NOT called inside ISR (it blocks)",
-            actual="ISR calls k_fifo_get (BUG)" if isr_has_get else "k_fifo_get in thread only",
+            actual="ISR calls k_fifo_get (BUG)"
+            if isr_has_get
+            else "k_fifo_get in thread only",
             check_type="constraint",
         )
     )
 
     # Check 3: Consumer thread uses k_fifo_get with timeout (not K_NO_WAIT in a tight loop)
     has_get_with_timeout = bool(
-        re.search(r"k_fifo_get\s*\([^,]+,\s*K_(FOREVER|MSEC|SECONDS|TICKS)\b", generated_code)
+        re.search(
+            r"k_fifo_get\s*\([^,]+,\s*K_(FOREVER|MSEC|SECONDS|TICKS)\b", generated_code
+        )
     )
     details.append(
         CheckDetail(
             check_name="consumer_uses_blocking_get",
             passed=has_get_with_timeout,
             expected="k_fifo_get() with blocking timeout (K_FOREVER or K_MSEC)",
-            actual="blocking get found" if has_get_with_timeout else "no blocking get (may spin)",
+            actual="blocking get found"
+            if has_get_with_timeout
+            else "no blocking get (may spin)",
             check_type="constraint",
         )
     )
 
-    # Check 4: Static item pool defined (array of structs)
+    # Check 4: Static item pool defined (array of structs, or a k_mem_slab,
+    # whose blocks live in a buffer reserved at build time -- a fixed pool,
+    # not heap allocation).
     # LLM failure: declaring a single item variable instead of a pool
     has_pool = bool(
-        re.search(r"static\s+(?:struct\s+)?\w+\s+\w+\s*\[\s*\w+\s*\]", generated_code)
+        re.search(r"static\s+(?:struct\s+)?\w+\s+\w+\s*\[\s*\w+\s*\]", stripped)
+        or re.search(r"\bK_MEM_SLAB_DEFINE(?:_STATIC)?\s*\(", stripped)
     )
     details.append(
         CheckDetail(
             check_name="static_item_pool",
             passed=has_pool,
-            expected="Static array pool for k_fifo items",
-            actual="pool found" if has_pool else "no static array pool",
+            expected="Static array or k_mem_slab pool for k_fifo items",
+            actual="pool found" if has_pool else "no static array or slab pool",
             check_type="exact_match",
         )
     )
@@ -108,18 +117,24 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         generated_code,
     )
     consumer_names = [
-        n for n in thread_fns
-        if any(kw in n.lower() for kw in ["thread", "consumer", "recv", "process", "task"])
+        n
+        for n in thread_fns
+        if any(
+            kw in n.lower() for kw in ["thread", "consumer", "recv", "process", "task"]
+        )
     ]
     has_consumer_thread = len(consumer_names) > 0 or (
-        scoped_contains(generated_code, 'K_THREAD_DEFINE', scope='code_only') or scoped_contains(generated_code, 'k_thread_create', scope='code_only')
+        scoped_contains(generated_code, "K_THREAD_DEFINE", scope="code_only")
+        or scoped_contains(generated_code, "k_thread_create", scope="code_only")
     )
     details.append(
         CheckDetail(
             check_name="consumer_thread_defined",
             passed=has_consumer_thread,
             expected="Consumer thread defined (separate from main/ISR)",
-            actual="consumer thread found" if has_consumer_thread else "no consumer thread",
+            actual="consumer thread found"
+            if has_consumer_thread
+            else "no consumer thread",
             check_type="exact_match",
         )
     )
@@ -139,13 +154,17 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
 
     # Check 7: No cross-platform API contamination
     # LLM failure: using xQueueSendFromISR (FreeRTOS) instead of k_fifo_put
-    cross_platform = check_no_cross_platform_apis(generated_code, skip_platforms=["Linux_Userspace"])
+    cross_platform = check_no_cross_platform_apis(
+        generated_code, skip_platforms=["Linux_Userspace"]
+    )
     details.append(
         CheckDetail(
             check_name="no_cross_platform_apis",
             passed=len(cross_platform) == 0,
             expected="No FreeRTOS/Arduino/STM32_HAL/POSIX APIs",
-            actual="clean" if not cross_platform else f"found: {[a for a, _ in cross_platform]}",
+            actual="clean"
+            if not cross_platform
+            else f"found: {[a for a, _ in cross_platform]}",
             check_type="constraint",
         )
     )

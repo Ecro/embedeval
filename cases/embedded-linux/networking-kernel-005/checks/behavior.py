@@ -109,8 +109,17 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
 
     # 5. Init checks register return. Extract LHS of assignment.
     lhs = re.search(r"(\w+)\s*=\s*register_netdevice_notifier\s*\(", init_body)
-    return_checked = False
-    if lhs:
+    # `return register_netdevice_notifier(&nb);` returns the errno on failure
+    # and 0 on success, which is exactly what the prompt asks of init;
+    # `if (register_netdevice_notifier(&nb))` tests it without a variable.
+    init_nc = strip_comments(init_body)
+    return_checked = bool(
+        re.search(r"\breturn\s+\(?\s*register_netdevice_notifier\s*\(", init_nc)
+        or re.search(
+            r"\bif\s*\(\s*!?\s*\(?\s*register_netdevice_notifier\s*\(", init_nc
+        )
+    )
+    if not return_checked and lhs:
         name = re.escape(lhs.group(1))
         return_checked = bool(
             re.search(

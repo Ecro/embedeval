@@ -32,11 +32,20 @@ def _drop_isr_alloc_failure_check(code: str) -> str:
     )
 
 
-def _swap_spin_lock_irqsave_to_plain_in_isr(code: str) -> str:
-    """ISR uses plain spin_lock — race with another CPU calling remove()."""
+def _isr_list_add_unlocked(code: str) -> str:
+    """ISR appends to the list without taking the spinlock."""
     return code.replace(
         "spin_lock_irqsave(&d->lock, flags);\n\tlist_add_tail(&r->node, &d->head);\n\tspin_unlock_irqrestore(&d->lock, flags);",
-        "spin_lock(&d->lock);\n\tlist_add_tail(&r->node, &d->head);\n\tspin_unlock(&d->lock);",
+        "(void)flags;\n\tlist_add_tail(&r->node, &d->head);",
+    )
+
+
+def _isr_spin_lock_irq(code: str) -> str:
+    """ISR uses spin_lock_irq/spin_unlock_irq — the unlock re-enables
+    interrupts inside the hardirq handler."""
+    return code.replace(
+        "spin_lock_irqsave(&d->lock, flags);\n\tlist_add_tail(&r->node, &d->head);\n\tspin_unlock_irqrestore(&d->lock, flags);",
+        "spin_lock_irq(&d->lock);\n\tlist_add_tail(&r->node, &d->head);\n\tspin_unlock_irq(&d->lock);",
     )
 
 
@@ -49,9 +58,7 @@ def _drop_init_list_head(code: str) -> str:
 
 
 def _drop_list_add(code: str) -> str:
-    return code.replace(
-        "\n\tlist_add_tail(&r->node, &d->head);", ""
-    )
+    return code.replace("\n\tlist_add_tail(&r->node, &d->head);", "")
 
 
 def _drop_remove_list_drain(code: str) -> str:
@@ -89,7 +96,7 @@ def _drop_slab_header(code: str) -> str:
 def _inject_freertos_xqueuesend(code: str) -> str:
     return code.replace(
         "platform_set_drvdata(pdev, d);",
-        'xQueueSend(NULL, NULL, 0);\n\tplatform_set_drvdata(pdev, d);',
+        "xQueueSend(NULL, NULL, 0);\n\tplatform_set_drvdata(pdev, d);",
     )
 
 
@@ -115,10 +122,19 @@ NEGATIVES = [
         "must_fail": ["isr_null_checks_alloc_result"],
         "factor_id": "E6.1",
     },
+    # A plain spin_lock()/spin_unlock() pair in the hardirq handler is correct
+    # (local IRQs are already off there), so it is no longer a negative.
     {
-        "name": "isr_uses_plain_spin_lock",
-        "description": "ISR uses plain spin_lock / spin_unlock instead of the _irqsave variant — races with removing CPU.",
-        "mutation": _swap_spin_lock_irqsave_to_plain_in_isr,
+        "name": "isr_list_add_unlocked",
+        "description": "ISR appends to the record list without the spinlock — races with remove().",
+        "mutation": _isr_list_add_unlocked,
+        "must_fail": ["isr_uses_spin_lock_irqsave"],
+        "factor_id": "D4.1",
+    },
+    {
+        "name": "isr_spin_unlock_irq",
+        "description": "ISR uses spin_lock_irq/spin_unlock_irq — the unlock re-enables interrupts in hardirq context.",
+        "mutation": _isr_spin_lock_irq,
         "must_fail": ["isr_uses_spin_lock_irqsave"],
         "factor_id": "D4.1",
     },
@@ -182,21 +198,33 @@ NEGATIVES = [
     {
         "name": "alloc_fail_returns_handled",
         "description": "allocation failure in the ISR returns IRQ_HANDLED",
-        "mutation": lambda code: code.replace("\tif (!r)\n\t\treturn IRQ_NONE;", "\tif (!r)\n\t\treturn IRQ_HANDLED;", 1),
+        "mutation": lambda code: code.replace(
+            "\tif (!r)\n\t\treturn IRQ_NONE;", "\tif (!r)\n\t\treturn IRQ_HANDLED;", 1
+        ),
         "must_fail": ["isr_alloc_failure_returns_irq_none"],
     },
     {
         "name": "remove_drain_without_lock",
         "description": "remove() drains the list without the spinlock",
         "mutation": lambda code: code.replace(
-            "\tspin_lock_irqsave(&d->lock, flags);\n\tlist_for_each_entry_safe", "\t(void)flags;\n\tlist_for_each_entry_safe", 1
-        ).replace("\t}\n\tspin_unlock_irqrestore(&d->lock, flags);\n\n\tiounmap", "\t}\n\n\tiounmap", 1),
+            "\tspin_lock_irqsave(&d->lock, flags);\n\tlist_for_each_entry_safe",
+            "\t(void)flags;\n\tlist_for_each_entry_safe",
+            1,
+        ).replace(
+            "\t}\n\tspin_unlock_irqrestore(&d->lock, flags);\n\n\tiounmap",
+            "\t}\n\n\tiounmap",
+            1,
+        ),
         "must_fail": ["remove_drains_list_under_lock"],
     },
     {
         "name": "remove_no_iounmap",
         "description": "remove() never iounmaps the registers",
-        "mutation": lambda code: code.replace("\tiounmap(d->regs);\n\tkfree(d);\n\treturn 0;", "\tkfree(d);\n\treturn 0;", 1),
+        "mutation": lambda code: code.replace(
+            "\tiounmap(d->regs);\n\tkfree(d);\n\treturn 0;",
+            "\tkfree(d);\n\treturn 0;",
+            1,
+        ),
         "must_fail": ["remove_unmaps_registers"],
     },
 ]

@@ -130,4 +130,17 @@ NEGATIVES = [
         ),
         "must_fail": ["callback_error_not_counted_as_completion"],
     },
+    {
+        "name": "every_wait_forever_via_define",
+        "description": "both completion waits use a #define that expands to K_FOREVER: "
+        "no timeout can ever fire",
+        "mutation": lambda code: code.replace(
+            "#define TIMEOUT_MS     500\n",
+            "#define TIMEOUT_MS     500\n#define XFER_WAIT      K_FOREVER\n",
+            1,
+        ).replace("K_MSEC(TIMEOUT_MS)", "XFER_WAIT")
+        if "#define TIMEOUT_MS     500\n" in code
+        else code,
+        "must_fail": ["timeout_mechanism_present", "completion_wait_bounded"],
+    },
 ]

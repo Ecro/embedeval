@@ -693,15 +693,17 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     )
 
     # Check 3: Both channel IDs used in wdt_feed (not just one)
-    # AI failure: feeding only one channel
-    feed_count = generated_code.count("wdt_feed")
-    feeds_both = feed_count >= 2
+    # AI failure: feeding only one channel. Counted as distinct channel
+    # arguments along the call flow, so one feed helper called with each
+    # channel ID counts twice and two feeds of the same ID count once.
+    fed_channels = _fed_channels(generated_code)
+    feeds_both = len(fed_channels) >= 2
     details.append(
         CheckDetail(
             check_name="feeds_both_channels",
             passed=feeds_both,
-            expected="wdt_feed() called for both channels (at least 2 calls)",
-            actual=f"{feed_count} wdt_feed calls found",
+            expected="wdt_feed() reached for both channels (two distinct channel IDs)",
+            actual=f"channel arguments fed: {sorted(fed_channels)}",
             check_type="constraint",
         )
     )

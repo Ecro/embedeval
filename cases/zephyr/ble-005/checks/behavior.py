@@ -8,6 +8,7 @@ from embedeval.check_utils import blank_comments
 from embedeval.check_utils import scoped_contains
 from embedeval.check_utils import find_in_code
 from embedeval.check_utils import has_api_call
+from embedeval.check_utils import ordered_in_call_flow
 from embedeval.check_utils import strip_comments
 
 _BLE_HALLUCINATED_APIS = [
@@ -47,12 +48,11 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
-    # Check 2: bt_enable before auth callbacks and advertising
-    enable_pos = find_in_code(generated_code, "bt_enable")
-    auth_pos = find_in_code(generated_code, "bt_conn_auth_cb_register")
-    adv_pos = find_in_code(generated_code, "bt_le_adv_start")
-    enable_before_auth = (
-        enable_pos != -1 and auth_pos != -1 and enable_pos < auth_pos
+    # Check 2: bt_enable before auth callbacks and advertising.
+    # Followed through the call flow: a disconnected() callback that restarts
+    # advertising sits above main() and inverted a whole-file offset test.
+    enable_before_auth = ordered_in_call_flow(
+        generated_code, ["bt_enable"], ["bt_conn_auth_cb_register"]
     )
     details.append(
         CheckDetail(
@@ -65,7 +65,9 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     )
 
     # Check 3: Auth callbacks registered BEFORE advertising starts (critical ordering)
-    auth_before_adv = auth_pos != -1 and adv_pos != -1 and auth_pos < adv_pos
+    auth_before_adv = ordered_in_call_flow(
+        generated_code, ["bt_conn_auth_cb_register"], ["bt_le_adv_start"]
+    )
     details.append(
         CheckDetail(
             check_name="auth_cb_before_advertising",

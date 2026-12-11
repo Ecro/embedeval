@@ -34,3 +34,42 @@ NEGATIVES = [
         "must_fail": ["main_derives_32_byte_key"],
     },
 ]
+
+
+def _abort_only_on_success(code: str) -> str:
+    """hkdf_sha256 chains its steps on `status == PSA_SUCCESS` and aborts
+    only when every step succeeded, so a failed step leaks the operation."""
+    salt_step = (
+        "\tstatus = psa_key_derivation_input_bytes(&op, PSA_KEY_DERIVATION_INPUT_SALT,"
+    )
+    tail = "\tpsa_key_derivation_abort(&op);\n\treturn 0;\n}"
+    start = code.index(salt_step)
+    end = code.index(tail, start) + len(tail)
+    chained = (
+        salt_step + "\n"
+        "\t\t\t\t\t\tsalt_in, salt_len);\n"
+        "\tif (status == PSA_SUCCESS) {\n"
+        "\t\tstatus = psa_key_derivation_input_bytes(&op,\n"
+        "\t\t\t\tPSA_KEY_DERIVATION_INPUT_SECRET, ikm, ikm_len);\n\t}\n"
+        "\tif (status == PSA_SUCCESS) {\n"
+        "\t\tstatus = psa_key_derivation_input_bytes(&op,\n"
+        "\t\t\t\tPSA_KEY_DERIVATION_INPUT_INFO, info_in, info_len);\n\t}\n"
+        "\tif (status == PSA_SUCCESS) {\n"
+        "\t\tstatus = psa_key_derivation_output_bytes(&op, okm, okm_len);\n\t}\n"
+        "\tif (status == PSA_SUCCESS) {\n\t\tpsa_key_derivation_abort(&op);\n\t}\n"
+        "\treturn status == PSA_SUCCESS ? 0 : -1;\n}"
+    )
+    return code[:start] + chained + code[end:]
+
+
+NEGATIVES += [
+    {
+        "name": "abort_only_on_success",
+        "description": (
+            "steps chained on status == PSA_SUCCESS; the abort sits under the same "
+            "success test, so a failed step returns with the operation still active"
+        ),
+        "mutation": _abort_only_on_success,
+        "must_fail": ["abort_in_error_paths"],
+    },
+]

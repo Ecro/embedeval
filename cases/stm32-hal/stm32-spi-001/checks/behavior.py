@@ -276,8 +276,14 @@ def _rc_stmt_prefix(body: str, pos: int) -> str:
     return body[i:pos]
 
 
-def _rc_var_use(rest: str, var: str) -> str | None:
-    """How ``var`` is first used decisively in ``rest``."""
+def _rc_var_use(rest: str, var: str, depth: int = 2) -> str | None:
+    """How ``var`` is first used decisively in ``rest``.
+
+    A stored status handed to a function is treated like the call itself
+    handed to one (``CHECK(api(...))``): passed bare it counts as tested;
+    when that function's result is stored (``status = map(st);``) the new
+    variable must in turn be tested.
+    """
     for m in re.finditer(rf"(?<![\w.>]){re.escape(var)}\b(?!\s*\()", rest):
         if re.match(r"\s*=(?!=)", rest[m.end():]):
             return None  # overwritten before anything looked at it
@@ -286,6 +292,21 @@ def _rc_var_use(rest: str, var: str) -> str | None:
             return "checked"
         if re.search(r"\breturn\b", pre):
             return "returned"
+        arg_of = re.search(r"\b(\w+)\s*\([^()]*$", pre)
+        if arg_of and arg_of.group(1) not in ("sizeof", "for") and not re.search(
+            r"\(\s*void\s*\)\s*\w+\s*\([^()]*$", pre
+        ):
+            assign = re.search(
+                r"([A-Za-z_]\w*(?:(?:\.|->)\w+|\[[^\]]*\])*)\s*(?:\|=|=)\s*"
+                r"(?:\([\w\s\*]+\)\s*)?\w+\s*\([^()]*$",
+                pre,
+            )
+            if not assign:
+                return "checked"
+            if depth <= 0:
+                return None
+            end = rest.find(";", m.end())
+            return _rc_var_use(rest[end + 1 :] if end != -1 else "", assign.group(1), depth - 1)
     return None
 
 

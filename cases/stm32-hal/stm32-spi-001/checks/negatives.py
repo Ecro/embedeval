@@ -115,3 +115,26 @@ NEGATIVES = [
         "must_fail": ["software_nss_used"],
     },
 ]
+
+_RX_CHECK = (
+    "    SPI_CS_Deassert();\n\n    if (status != HAL_OK) {\n"
+    "        /* Handle error */\n        while (1);\n    }\n"
+)
+
+NEGATIVES += [
+    {
+        "name": "rx_status_mapped_never_tested",
+        "description": "the receive status is passed through a mapping helper whose result "
+        "is stored and never tested",
+        "mutation": lambda code: code.replace(
+            "int main(void)\n",
+            "static volatile int spi_err;\n\n"
+            "static int spi_status_code(HAL_StatusTypeDef s)\n{\n    return (int)s;\n}\n\n"
+            "int main(void)\n",
+            1,
+        ).replace(
+            _RX_CHECK, "    SPI_CS_Deassert();\n    spi_err = spi_status_code(status);\n", 1
+        ),
+        "must_fail": ["spi_transfer_status_checked"],
+    },
+]

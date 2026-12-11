@@ -52,12 +52,14 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
 
     # Descriptors chained through next_block: either >=2 explicit links to
     # another descriptor, or a link assigned inside a loop over an array
-    # (blocks[i].next_block = &blocks[i + 1] / blocks + i + 1).
-    explicit_links = re.findall(
-        r"\.next_block\s*=\s*&\s*\w+\s*[,;]", code
-    )
+    # (blocks[i].next_block = &blocks[i + 1] / blocks + i + 1). Explicit links
+    # are counted in designated initialisers (`{ .next_block = &blk_c }`),
+    # member assignments (`blk_b.next_block = &blk_c;`), and at the call
+    # sites of a helper that stores its parameter (`blk->next_block = next;`
+    # called with `&blk_b`).
+    explicit_links = _explicit_links(code)
     indexed_link = re.search(
-        r"\.next_block\s*=[^;]*?(?:&\s*\w+\s*\[|\b\w+\s*\+\s*\w)", code
+        r"(?:\.|->)\s*next_block\s*=[^;]*?(?:&\s*\w+\s*\[|\b\w+\s*\+\s*\w)", code
     )
     in_loop = bool(indexed_link) and bool(
         re.search(r"\b(?:for|while)\s*\(", code[: indexed_link.start()])
@@ -115,3 +117,54 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     )
 
     return details
+
+
+def _close_paren(text: str, open_pos: int) -> int:
+    """Index of the ``)`` matching the ``(`` at ``open_pos`` (or len(text))."""
+    depth = 0
+    for i in range(open_pos, len(text)):
+        depth += {"(": 1, ")": -1}.get(text[i], 0)
+        if depth == 0:
+            return i
+    return len(text)
+
+
+def _split_args(text: str) -> list[str]:
+    """Top-level comma-separated pieces of ``text``."""
+    parts, depth, cur = [], 0, ""
+    for ch in text:
+        depth += {"(": 1, "[": 1, "{": 1, ")": -1, "]": -1, "}": -1}.get(ch, 0)
+        if ch == "," and depth == 0:
+            parts.append(cur.strip())
+            cur = ""
+        else:
+            cur += ch
+    parts.append(cur.strip())
+    return parts
+
+
+def _explicit_links(code: str) -> list[str]:
+    """Descriptor addresses stored into some ``next_block`` (one per link)."""
+    links = re.findall(r"(?:\.|->)\s*next_block\s*=\s*(&\s*\w+)\s*[,;}]", code)
+    sig = re.compile(r"\b(\w+)\s*\(([^;{()]*)\)\s*\{")
+    for m in re.finditer(r"->\s*next_block\s*=\s*(\w+)\s*;", code):
+        value = m.group(1)
+        func = None
+        for f in sig.finditer(code, 0, m.start()):
+            if f.group(1) not in ("if", "while", "for", "switch"):
+                func = f
+        if func is None:
+            continue
+        params = [
+            (re.findall(r"\w+", p) or [""])[-1] for p in _split_args(func.group(2))
+        ]
+        if value not in params:
+            continue
+        index = params.index(value)
+        for call in re.finditer(rf"\b{re.escape(func.group(1))}\s*\(", code):
+            if call.start() == func.start(1):
+                continue
+            args = _split_args(code[call.end() : _close_paren(code, call.end() - 1)])
+            if index < len(args) and re.fullmatch(r"&\s*\w+", args[index]):
+                links.append(args[index])
+    return links

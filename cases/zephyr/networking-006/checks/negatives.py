@@ -55,4 +55,19 @@ NEGATIVES = [
         ),
         "must_fail": ['accept_result_checked'],
     },
+    {
+        "name": "closed_check_on_other_result",
+        "description": "the recv() == 0 branch is gone; the only == 0 test is on "
+        "zsock_listen()'s result in the same variable, before recv runs",
+        "mutation": lambda code: code.replace(
+            '\t\tif (ret == 0) {\n\t\t\tprintk("Connection closed by client\\n");\n\t\t\tbreak;\n\t\t}\n',
+            "",
+            1,
+        ).replace(
+            "\tret = zsock_listen(serv_sock, 1);\n",
+            "\tret = zsock_listen(serv_sock, 1);\n\tif (ret == 0) {\n\t\tprintk(\"Listening\\n\");\n\t}\n",
+            1,
+        ),
+        "must_fail": ["connection_closed_check"],
+    },
 ]

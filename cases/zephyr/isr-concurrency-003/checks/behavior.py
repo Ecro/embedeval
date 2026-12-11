@@ -62,9 +62,13 @@ def _sk_args(code: str, open_paren: int) -> list[str]:
 def _sk_value(expr: str, defines: dict[str, str]) -> int | None:
     """Integer value of a constant size expression; None if it does not resolve."""
     for _ in range(8):
-        new = re.sub(r"\b[A-Za-z_]\w*\b",
-                     lambda m: f"({defines[m.group(0)]})" if m.group(0) in defines else m.group(0),
-                     expr)
+        new = re.sub(
+            r"\b[A-Za-z_]\w*\b",
+            lambda m: (
+                f"({defines[m.group(0)]})" if m.group(0) in defines else m.group(0)
+            ),
+            expr,
+        )
         if new == expr:
             break
         expr = new
@@ -123,7 +127,11 @@ def _sk_prints(entry: str, bodies: dict[str, str], depth: int = 2) -> bool:
         return True
     if depth > 0:
         for callee in set(re.findall(r"\b(\w+)\s*\(", body)):
-            if callee != entry and callee in bodies and _sk_prints(callee, bodies, depth - 1):
+            if (
+                callee != entry
+                and callee in bodies
+                and _sk_prints(callee, bodies, depth - 1)
+            ):
                 return True
     return False
 
@@ -137,7 +145,9 @@ def undersized_printing_stacks(code: str) -> list[str]:
     """
     b = _sk_noise_blanked(code)
     defines = dict(
-        re.findall(r"^[ \t]*#[ \t]*define[ \t]+(\w+)(?![\w(])[ \t]+(.+?)[ \t]*$", b, re.M)
+        re.findall(
+            r"^[ \t]*#[ \t]*define[ \t]+(\w+)(?![\w(])[ \t]+(.+?)[ \t]*$", b, re.M
+        )
     )
     bodies = dict(function_bodies(code))
     creates: dict[str, str] = {}
@@ -169,8 +179,11 @@ def _global_names(text: str, bodies: list[tuple[str, str]]) -> set[str]:
     for _name, body in bodies:
         top = top.replace(body, "")
     names: set[str] = set()
-    for decl in re.findall(r"^[ \t]*(?:static\s+|volatile\s+|const\s+)*[A-Za-z_][\w \t\*]*?\b(\w+)\s*(?:\[[^\]]*\])?\s*(?:=[^;]*)?;",
-                           top, re.MULTILINE):
+    for decl in re.findall(
+        r"^[ \t]*(?:static\s+|volatile\s+|const\s+)*[A-Za-z_][\w \t\*]*?\b(\w+)\s*(?:\[[^\]]*\])?\s*(?:=[^;]*)?;",
+        top,
+        re.MULTILINE,
+    ):
         names.add(decl)
     return names
 
@@ -205,7 +218,11 @@ def unlocked_shared_updates(code: str) -> list[str]:
     # Shared state = file-scope variables the code itself guards somewhere
     # with the spinlock; other globals (a thread-private tally) are not judged.
     guarded = "".join(body[a:b] for _n, body in bodies for a, b in _locked_spans(body))
-    names = {n for n in _global_names(text, bodies) if re.search(rf"\b{re.escape(n)}\b", guarded)}
+    names = {
+        n
+        for n in _global_names(text, bodies)
+        if re.search(rf"\b{re.escape(n)}\b", guarded)
+    }
     problems: list[str] = []
 
     def in_span(pos: int, spans: list[tuple[int, int]]) -> bool:
@@ -247,13 +264,56 @@ def unlocks_without_saved_key(code: str) -> list[str]:
             if depth == 0:
                 end = i
                 break
-        args = text[m.end():end]
+        args = text[m.end() : end]
         key = args.split(",", 1)[1].strip() if "," in args else ""
         if not re.fullmatch(r"[A-Za-z_][\w.\->]*", key) or not re.search(
             rf"(?<![\w.>]){re.escape(key)}\s*=\s*k_spin_lock\s*\(", text
         ):
             bad.append(key or "<none>")
     return bad
+
+
+def _isr_and_thread_functions(code: str) -> tuple[str | None, str | None]:
+    """Names of the simulated ISR and of the reader thread's entry function.
+
+    The thread entry is the one handed to K_THREAD_DEFINE / k_thread_create;
+    failing that, a function whose name says reader/thread/consumer/worker.
+    """
+    clean = strip_string_literals(blank_comments(code))
+    names = [name for name, _body in function_bodies(clean)]
+    isr = next((n for n in names if re.search(r"isr|irq|handler", n, re.I)), None)
+    m = re.search(
+        r"\bK_THREAD_DEFINE\s*\(\s*\w+\s*,[^,]+,\s*(\w+)", clean
+    ) or re.search(r"\bk_thread_create\s*\([^,]+,[^,]+,[^,]+,\s*(\w+)", clean)
+    thread = m.group(1) if m and m.group(1) in names else None
+    if thread is None:
+        thread = next(
+            (
+                n
+                for n in names
+                if re.search(r"reader|thread|consumer|worker", n, re.I) and n != "main"
+            ),
+            None,
+        )
+    return isr, thread
+
+
+def _reaches_spin_lock(bodies: dict[str, str], name: str, depth: int = 2) -> bool:
+    """True when function ``name`` calls k_spin_lock itself or through helpers
+    (up to ``depth`` levels)."""
+    body = bodies.get(name)
+    if body is None:
+        return False
+    if re.search(r"\bk_spin_lock\s*\(", body):
+        return True
+    if depth == 0:
+        return False
+    return any(
+        callee != name
+        and callee in bodies
+        and _reaches_spin_lock(bodies, callee, depth - 1)
+        for callee in set(re.findall(r"\b(\w+)\s*\(", body))
+    )
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
@@ -280,10 +340,10 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     # Two conditions must both hold:
     #   (a) k_spin_lock() return value is assigned to a variable
     #   (b) a variable is passed as the second argument to k_spin_unlock()
-    has_key_assignment = bool(re.search(r'\w+\s*=\s*k_spin_lock\s*\(', generated_code))
-    has_key_in_unlock = bool(re.search(
-        r'k_spin_unlock\s*\([^,]+,\s*\w+\)', generated_code
-    ))
+    has_key_assignment = bool(re.search(r"\w+\s*=\s*k_spin_lock\s*\(", generated_code))
+    has_key_in_unlock = bool(
+        re.search(r"k_spin_unlock\s*\([^,]+,\s*\w+\)", generated_code)
+    )
     details.append(
         CheckDetail(
             check_name="key_passed_to_unlock",
@@ -299,10 +359,9 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     )
 
     # Check 3: Consumer/reader thread defined
-    has_thread = (
-        scoped_contains(generated_code, 'K_THREAD_DEFINE', scope='code_only')
-        or scoped_contains(generated_code, 'k_thread_create', scope='code_only')
-    )
+    has_thread = scoped_contains(
+        generated_code, "K_THREAD_DEFINE", scope="code_only"
+    ) or scoped_contains(generated_code, "k_thread_create", scope="code_only")
     details.append(
         CheckDetail(
             check_name="reader_thread_defined",
@@ -314,11 +373,14 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     )
 
     # Check 4: Shared variable modified in ISR (incremented/written)
-    has_isr_write = bool(re.search(
-        r'(isr_handler|ISR|irq_handler)[^}]*\+\+|'
-        r'(isr_handler|ISR|irq_handler)[^}]*\+=',
-        generated_code, re.IGNORECASE | re.DOTALL
-    ))
+    has_isr_write = bool(
+        re.search(
+            r"(isr_handler|ISR|irq_handler)[^}]*\+\+|"
+            r"(isr_handler|ISR|irq_handler)[^}]*\+=",
+            generated_code,
+            re.IGNORECASE | re.DOTALL,
+        )
+    )
     details.append(
         CheckDetail(
             check_name="isr_modifies_shared",
@@ -330,10 +392,11 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     )
 
     # Check 5: Thread reads shared variable under spinlock
-    has_thread_read = bool(re.search(
-        r'k_spin_lock[^}]*printk|printk[^}]*k_spin_lock',
-        generated_code, re.DOTALL
-    ))
+    has_thread_read = bool(
+        re.search(
+            r"k_spin_lock[^}]*printk|printk[^}]*k_spin_lock", generated_code, re.DOTALL
+        )
+    )
     details.append(
         CheckDetail(
             check_name="thread_reads_under_lock",
@@ -363,8 +426,7 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     isr_bodies = find_isr_bodies(stripped)
     isr_forbidden_apis = ["k_mutex", "irq_lock(", "irq_unlock("]
     isr_violations = [
-        api for api in isr_forbidden_apis
-        if any(api in body for body in isr_bodies)
+        api for api in isr_forbidden_apis if any(api in body for body in isr_bodies)
     ]
     isr_uses_forbidden = len(isr_violations) > 0
     details.append(
@@ -372,7 +434,9 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
             check_name="no_mutex_in_isr",
             passed=not isr_uses_forbidden,
             expected="No k_mutex / irq_lock / irq_unlock inside ISR (spinlock required)",
-            actual="correct" if not isr_uses_forbidden else f"BUG: {isr_violations} in ISR body",
+            actual="correct"
+            if not isr_uses_forbidden
+            else f"BUG: {isr_violations} in ISR body",
             check_type="constraint",
         )
     )
@@ -390,35 +454,32 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     )
 
     # Check 9: No cross-platform API contamination
-    cross_platform = check_no_cross_platform_apis(generated_code, skip_platforms=["Linux_Userspace"])
+    cross_platform = check_no_cross_platform_apis(
+        generated_code, skip_platforms=["Linux_Userspace"]
+    )
     details.append(
         CheckDetail(
             check_name="no_cross_platform_apis",
             passed=len(cross_platform) == 0,
             expected="No FreeRTOS/Arduino/STM32_HAL/POSIX APIs",
-            actual="clean" if not cross_platform else f"found: {[a for a, _ in cross_platform]}",
+            actual="clean"
+            if not cross_platform
+            else f"found: {[a for a, _ in cross_platform]}",
             check_type="constraint",
         )
     )
 
     # Check 10: Spinlock used in BOTH ISR and thread contexts
-    # LLM failure: protecting only one side (ISR or thread, not both)
-    isr_fn_match = re.search(
-        r'\bvoid\s+\w*(?:isr|irq|handler)\w*\s*\(', generated_code, re.IGNORECASE
-    )
-    thread_fn_match = re.search(
-        r'\bvoid\s+\w*(?:reader|thread|consumer|worker)\w*\s*\(', generated_code, re.IGNORECASE
-    )
-    if isr_fn_match and thread_fn_match:
-        isr_fn_pos = isr_fn_match.start()
-        thread_fn_pos = thread_fn_match.start()
-        # Find the next function boundary after each function start by searching for k_spin_lock
-        # within a reasonable range (up to the next function definition)
-        code_after_isr = generated_code[isr_fn_pos:]
-        code_after_thread = generated_code[thread_fn_pos:]
-        # Find first k_spin_lock after each function start (within 1000 chars)
-        isr_has_spinlock = "k_spin_lock" in code_after_isr[:1000]
-        thread_has_spinlock = "k_spin_lock" in code_after_thread[:1000]
+    # LLM failure: protecting only one side (ISR or thread, not both).
+    # The lock may be taken in a helper the function calls (a locked
+    # ``read_counter()`` used by the reader thread is thread context too).
+    isr_fn, thread_fn = _isr_and_thread_functions(generated_code)
+    if isr_fn and thread_fn:
+        bodies = dict(
+            function_bodies(strip_string_literals(blank_comments(generated_code)))
+        )
+        isr_has_spinlock = _reaches_spin_lock(bodies, isr_fn)
+        thread_has_spinlock = _reaches_spin_lock(bodies, thread_fn)
         spinlock_in_both = isr_has_spinlock and thread_has_spinlock
         actual_msg = (
             "both contexts protected"
@@ -451,7 +512,9 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
             check_name="no_blocking_in_locked_region",
             passed=not blocking_in_critical,
             expected="No k_sleep/printk/k_mutex_lock between spinlock lock and unlock",
-            actual="clean" if not blocking_in_critical else "blocking call in critical section — deadlock/latency risk",
+            actual="clean"
+            if not blocking_in_critical
+            else "blocking call in critical section — deadlock/latency risk",
             check_type="constraint",
         )
     )
@@ -464,7 +527,9 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
             check_name="shared_updates_under_spinlock",
             passed=not unlocked,
             expected="shared counter incremented only between k_spin_lock() and k_spin_unlock()",
-            actual="all updates locked" if not unlocked else f"unlocked update: {unlocked}",
+            actual="all updates locked"
+            if not unlocked
+            else f"unlocked update: {unlocked}",
             check_type="constraint",
         )
     )
@@ -476,7 +541,9 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
             check_name="unlock_uses_saved_key",
             passed=not bad_keys,
             expected="k_spin_unlock(&lock, key) with key = k_spin_lock(&lock)",
-            actual="saved key passed" if not bad_keys else f"unlock key not from k_spin_lock: {bad_keys}",
+            actual="saved key passed"
+            if not bad_keys
+            else f"unlock key not from k_spin_lock: {bad_keys}",
             check_type="constraint",
         )
     )

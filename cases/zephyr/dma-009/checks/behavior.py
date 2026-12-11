@@ -137,6 +137,29 @@ def completion_wait_bounded(code: str) -> bool:
     return True
 
 
+_DURATIONS = re.compile(
+    r"\(?\s*(?:K_(?:MSEC|SECONDS|USEC|NSEC|TICKS|MINUTES|HOURS|CYC)|Z_TIMEOUT_\w+"
+    r"|K_TIMEOUT_ABS_\w+|SYS_TIMEOUT_MS)\s*\("
+)
+
+
+def bounded_wait_present(code: str) -> bool:
+    """Some wait call is given a finite duration (#defines resolved)."""
+    text = _clean(code)
+    for m in re.finditer(r"\b(%s)\s*\(" % "|".join(_WAITS), text):
+        args = _args(text, m.end() - 1)
+        timeout = args[-1].strip() if args else ""
+        for _ in range(4):
+            d = re.search(rf"^\s*#\s*define\s+{re.escape(timeout)}\s+(.+?)\s*$",
+                          text, re.MULTILINE) if re.fullmatch(r"\w+", timeout) else None
+            if not d:
+                break
+            timeout = d.group(1).strip()
+        if _DURATIONS.match(timeout):
+            return True
+    return False
+
+
 def _strip_nested(text: str) -> str:
     """Top-level statements only: nested {...} blocks and the bodies of
     brace-less if/else/loops are dropped (a `return` there is conditional)."""
@@ -355,13 +378,10 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
-    # Check 3: Timeout mechanism present (k_sem_take with timeout OR k_poll OR timer)
-    has_sem_timeout = bool(
-        re.search(
-            r"k_sem_take\s*\([^)]*K_MSEC|k_sem_take\s*\([^)]*K_SECONDS",
-            generated_code,
-        )
-    )
+    # Check 3: Timeout mechanism present (a bounded wait OR k_poll OR timer).
+    # The timeout argument is resolved through #defines
+    # (`#define XFER_TIMEOUT K_MSEC(500)`).
+    has_sem_timeout = bounded_wait_present(generated_code)
     has_k_poll = scoped_contains(generated_code, 'k_poll', scope='code_only')
     has_timer = scoped_contains(generated_code, 'k_timer', scope='code_only')
     has_timeout = has_sem_timeout or has_k_poll or has_timer

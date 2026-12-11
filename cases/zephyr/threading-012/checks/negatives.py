@@ -80,3 +80,22 @@ NEGATIVES = [
         "must_fail": ["sensor_send_non_blocking"],
     },
 ]
+
+NEGATIVES += [
+    {
+        "name": "filter_window_5",
+        "description": "the moving average runs over the last 5 samples, not 10",
+        "mutation": lambda code: code.replace(
+            "#define FILTER_LEN         10", "#define FILTER_LEN         5", 1
+        ),
+        "must_fail": ["circular_buffer_filter"],
+    },
+    {
+        "name": "filter_window_100",
+        "description": "the window macro is 100: a modulo by 100 is not a 10-sample window",
+        "mutation": lambda code: code.replace(
+            "#define FILTER_LEN         10", "#define FILTER_LEN         100", 1
+        ),
+        "must_fail": ["circular_buffer_filter"],
+    },
+]

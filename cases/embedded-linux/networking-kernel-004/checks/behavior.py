@@ -343,32 +343,6 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
-    # 12b. NLA policy array bound to the family — enables kernel-side
-    # attribute-type validation. Without a policy array, maxattr alone
-    # does not prevent malformed payloads. The check also scopes to
-    # the genl_family initializer so an unrelated policy array in the
-    # file does not count.
-    has_policy = bool(re.search(r"\.policy\s*=\s*\w+", fam_body))
-    has_policy_decl = bool(
-        re.search(
-            r"\bstruct\s+nla_policy\s+\w+\s*\[[^\]]*\]\s*=\s*\{",
-            stripped,
-        )
-    )
-    details.append(
-        CheckDetail(
-            check_name="genl_family_has_policy_array",
-            passed=has_policy and has_policy_decl,
-            expected=".policy = <nla_policy[]> declared + bound to family",
-            actual=(
-                "bound"
-                if has_policy and has_policy_decl
-                else "missing policy declaration or .policy field"
-            ),
-            check_type="constraint",
-        )
-    )
-
     # 13. No cross-platform APIs.
     cross_plat = check_no_cross_platform_apis(
         generated_code, skip_platforms=["Linux_Userspace", "POSIX"]

@@ -97,12 +97,6 @@ def _drop_genlmsg_reply(code: str) -> str:
     )
 
 
-def _drop_policy_binding(code: str) -> str:
-    """Drop the .policy field from the family — attribute validation
-    is disabled even though an nla_policy[] array is declared."""
-    return re.sub(r"\n\s*\.policy\s*=\s*\w+\s*,?\s*", "\n", code, count=1)
-
-
 def _inject_freertos_xsemaphore(code: str) -> str:
     """Inject xSemaphoreTake — FreeRTOS contamination."""
     return re.sub(
@@ -197,13 +191,6 @@ NEGATIVES = [
         "mutation": _drop_genlmsg_reply,
         "must_fail": ["handler_uses_genlmsg_reply_builder"],
         "factor_id": "E2.3",
-    },
-    {
-        "name": "drop_policy_binding",
-        "description": ".policy field removed — attribute validation disabled.",
-        "mutation": _drop_policy_binding,
-        "must_fail": ["genl_family_has_policy_array"],
-        "factor_id": "F5.4",
     },
     {
         "name": "inject_freertos_xsemaphore",

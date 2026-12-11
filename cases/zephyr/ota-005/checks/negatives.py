@@ -11,6 +11,28 @@
 _IDLE = "\t\tcase OTA_IDLE:\n\t\t\tk_sleep(K_FOREVER);\n\t\t\tbreak;\n"
 
 
+_CONFIRM_FAILED = (
+    "\t\t\t\tprintk(\"Confirmation failed \u2014 MCUboot will rollback\\n\");\n"
+)
+
+
+def _flag_gated_idle(code: str, flag_setup: str) -> str:
+    """IDLE downloads only `if (update_pending)`; ``flag_setup`` declares it."""
+    idle = (
+        "\t\tcase OTA_IDLE:\n"
+        "\t\t\tif (update_pending) {\n"
+        "\t\t\t\tupdate_pending = false;\n"
+        "\t\t\t\tstate = OTA_DOWNLOADING;\n"
+        "\t\t\t} else {\n"
+        "\t\t\t\tk_sleep(K_FOREVER);\n"
+        "\t\t\t}\n"
+        "\t\t\tbreak;\n"
+    )
+    anchor = "\tint ret;\n\n\t/* After a reboot"
+    setup = "\tint ret;\n" + flag_setup + "\n\t/* After a reboot"
+    return code.replace(_IDLE, idle).replace(anchor, setup, 1)
+
+
 def _per_call_deadline(code: str) -> str:
     """The confirm window restarts on every ota_do_confirm() call."""
     return code.replace(
@@ -26,6 +48,34 @@ NEGATIVES = [
         "description": "IDLE starts a new download even while the running image is unconfirmed",
         "mutation": lambda code: code.replace(
             _IDLE, "\t\tcase OTA_IDLE:\n\t\t\tstate = OTA_DOWNLOADING;\n\t\t\tbreak;\n"
+        ),
+        "must_fail": ["no_redownload_while_unconfirmed"],
+    },
+    {
+        "name": "redownload_flag_always_set",
+        "description": (
+            "IDLE downloads under a request flag that starts true regardless of "
+            "boot_is_img_confirmed(), so an unconfirmed image re-downloads"
+        ),
+        "mutation": lambda code: _flag_gated_idle(
+            code, "\tbool update_pending = true;\n"
+        ),
+        "must_fail": ["no_redownload_while_unconfirmed"],
+    },
+    {
+        "name": "redownload_flag_rearmed_on_error",
+        "description": (
+            "the request flag is set under boot_is_img_confirmed() but the "
+            "error path re-arms it, so a failed confirmation re-downloads"
+        ),
+        "mutation": lambda code: _flag_gated_idle(
+            code,
+            "\tbool update_pending = false;\n\n"
+            "\tif (boot_is_img_confirmed()) {\n\t\tupdate_pending = true;\n\t}\n",
+        ).replace(
+            _CONFIRM_FAILED,
+            _CONFIRM_FAILED + "\t\t\t\tupdate_pending = true;\n",
+            1,
         ),
         "must_fail": ["no_redownload_while_unconfirmed"],
     },

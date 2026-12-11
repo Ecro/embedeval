@@ -41,11 +41,9 @@ NEGATIVES = [
         "description": "Modulo % used instead of bitwise & mask — slower and semantically fragile",
         # Replace the QUEUE_MASK define so it no longer looks like a mask constant,
         # then replace all '& QUEUE_MASK' usages with '% QUEUE_SIZE'.
-        "mutation": lambda code: (
-            code
-            .replace("#define QUEUE_MASK (QUEUE_SIZE - 1)", "#define QUEUE_MOD QUEUE_SIZE")
-            .replace("& QUEUE_MASK", "% QUEUE_SIZE")
-        ),
+        "mutation": lambda code: code.replace(
+            "#define QUEUE_MASK (QUEUE_SIZE - 1)", "#define QUEUE_MOD QUEUE_SIZE"
+        ).replace("& QUEUE_MASK", "% QUEUE_SIZE"),
         "must_fail": ["bitwise_mask_not_modulo"],
     },
     {
@@ -57,8 +55,14 @@ NEGATIVES = [
             .replace("\tatomic_t   write_idx;", "\tuint32_t   write_idx;")
             .replace("\tatomic_t   read_idx;", "\tuint32_t   read_idx;")
             # Replace atomic_get() reads with plain dereference
-            .replace("atomic_val_t w = atomic_get(&q->write_idx);", "uint32_t w = q->write_idx;")
-            .replace("atomic_val_t r = atomic_get(&q->read_idx);", "uint32_t r = q->read_idx;")
+            .replace(
+                "atomic_val_t w = atomic_get(&q->write_idx);",
+                "uint32_t w = q->write_idx;",
+            )
+            .replace(
+                "atomic_val_t r = atomic_get(&q->read_idx);",
+                "uint32_t r = q->read_idx;",
+            )
             # Replace atomic_set() writes with plain assignment
             .replace("atomic_set(&q->write_idx, w + 1);", "q->write_idx = w + 1;")
             .replace("atomic_set(&q->read_idx, r + 1);", "q->read_idx = r + 1;")
@@ -71,10 +75,14 @@ NEGATIVES = [
     # --- Subtle ---
     {
         "name": "volatile_instead_of_atomic",
-        "mutation": lambda code: code.replace("atomic_t", "volatile uint32_t").replace(
-            "atomic_get(&", "(").replace("atomic_set(&", "*(").replace(
-            ", w + 1)", " = w + 1)").replace(", r + 1)", " = r + 1)").replace(
-            ", 0)", " = 0)"),
+        "mutation": lambda code: (
+            code.replace("atomic_t", "volatile uint32_t")
+            .replace("atomic_get(&", "(")
+            .replace("atomic_set(&", "*(")
+            .replace(", w + 1)", " = w + 1)")
+            .replace(", r + 1)", " = r + 1)")
+            .replace(", 0)", " = 0)")
+        ),
         "should_fail": ["atomic_t_for_indices"],
         "bug_description": "volatile is NOT atomic — read-modify-write race on multi-core or with optimizing compiler",
     },
@@ -103,5 +111,30 @@ NEGATIVES = [
             1,
         ),
         "must_fail": ["slot_access_before_index_advance"],
+    },
+    {
+        "name": "barrier_after_publish",
+        "description": "spsc_push's barrier follows the write_idx advance: "
+        "it orders nothing",
+        "mutation": lambda code: code.replace(
+            "\tcompiler_barrier();\n\tatomic_set(&q->write_idx, w + 1);",
+            "\tatomic_set(&q->write_idx, w + 1);\n\tcompiler_barrier();",
+            1,
+        ),
+        "must_fail": ["barrier_between_data_and_index_update"],
+    },
+    {
+        "name": "barrier_before_data_write",
+        "description": "spsc_push's only barrier sits before the data write "
+        "(the check accepts any barrier inside the write..advance window, "
+        "not the first one)",
+        "mutation": lambda code: code.replace(
+            "\tq->buf[w & QUEUE_MASK] = val;\n\n"
+            "\t/* Ensure write is visible before advancing the index */\n"
+            "\tcompiler_barrier();\n",
+            "\tcompiler_barrier();\n\tq->buf[w & QUEUE_MASK] = val;\n\n",
+            1,
+        ),
+        "must_fail": ["barrier_between_data_and_index_update"],
     },
 ]

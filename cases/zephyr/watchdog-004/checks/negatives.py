@@ -93,3 +93,39 @@ NEGATIVES = [
         "must_fail": ["each_channel_fed_within_timeout"],
     },
 ]
+
+
+def _feed_helper(code: str) -> str:
+    """Both feeds go through one helper taking the channel ID."""
+    return code.replace(
+        "int main(void)",
+        "static void feed_channel(const struct device *dev, int id)\n{\n"
+        "\twdt_feed(dev, id);\n}\n\nint main(void)",
+        1,
+    ).replace("wdt_feed(wdt, ch0_id);", "feed_channel(wdt, ch0_id);", 1).replace(
+        "wdt_feed(wdt, ch1_id);", "feed_channel(wdt, ch1_id);", 1
+    )
+
+
+NEGATIVES += [
+    {
+        "name": "channel0_fed_twice",
+        "description": "both feed calls name channel 0; channel 1 is never fed",
+        "mutation": lambda code: code.replace(
+            "wdt_feed(wdt, ch1_id);", "wdt_feed(wdt, ch0_id);", 1
+        ),
+        "must_fail": ["both_channels_fed", "feeds_both_channels"],
+    },
+    {
+        "name": "helper_fed_channel0_twice",
+        "description": "a feed helper is called twice with channel 0; channel 1 is never fed",
+        "mutation": lambda code: _feed_helper(code).replace(
+            "feed_channel(wdt, ch1_id);", "feed_channel(wdt, ch0_id);", 1
+        ),
+        "must_fail": [
+            "both_channels_fed",
+            "feeds_both_channels",
+            "each_channel_fed_with_own_id",
+        ],
+    },
+]

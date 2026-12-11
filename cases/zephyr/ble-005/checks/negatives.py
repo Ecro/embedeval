@@ -3,6 +3,20 @@
 BTEN = "\terr = bt_enable(NULL);\n\tif (err) {\n\t\tprintk(\"Bluetooth init failed: %d\\n\", err);\n\t\treturn err;\n\t}\n"
 AUTHREG = "\terr = bt_conn_auth_cb_register(&auth_callbacks);\n\tif (err) {\n\t\tprintk(\"Failed to register auth callbacks: %d\\n\", err);\n\t\treturn err;\n\t}\n\n"
 
+
+def _replace_all(code: str, *pairs: tuple[str, str]) -> str:
+    """Apply every (old, new) replacement once, or none if any ``old`` is missing.
+
+    Keeps the mutation a no-op on code that lacks the reference's text, so L4
+    does not report a "missed" mutation that never seeded the bug.
+    """
+    if any(old not in code for old, _new in pairs):
+        return code
+    for old, new in pairs:
+        code = code.replace(old, new, 1)
+    return code
+
+
 NEGATIVES = [
     {
         "name": "bt_enable_unchecked",
@@ -27,5 +41,26 @@ NEGATIVES = [
         "description": "passkey_display not assigned (IO capability loses display, no MITM)",
         "mutation": lambda code: code.replace("\t.passkey_display = passkey_display,\n", "", 1),
         "must_fail": ["passkey_display_cb_assigned"],
+    },
+    {
+        "name": "advertise_before_auth_register",
+        "description": "auth callbacks registered only after advertising has started",
+        "mutation": lambda code: _replace_all(
+            code,
+            (AUTHREG, ""),
+            (
+                "\tprintk(\"Advertising with security\\n\");\n",
+                AUTHREG + "\tprintk(\"Advertising with security\\n\");\n",
+            ),
+        ),
+        "must_fail": ["auth_cb_before_advertising"],
+    },
+    {
+        "name": "auth_register_before_enable",
+        "description": "auth callbacks registered before bt_enable()",
+        "mutation": lambda code: _replace_all(
+            code, (BTEN, ""), (AUTHREG, AUTHREG + BTEN + "\n")
+        ),
+        "must_fail": ["enable_before_auth_register"],
     },
 ]

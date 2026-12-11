@@ -32,4 +32,15 @@ NEGATIVES = [
         ),
         "must_fail": ["fifo_reserved_field"],
     },
+    {
+        "name": "single_static_item",
+        "description": "one static item instead of a pool: the ISR reuses an item "
+        "that may still be queued (pool check now also accepts a k_mem_slab)",
+        "mutation": lambda code: code.replace(
+            "static struct data_item item_pool[POOL_SIZE];",
+            "static struct data_item item_pool;",
+            1,
+        ),
+        "must_fail": ["static_item_pool"],
+    },
 ]

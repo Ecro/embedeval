@@ -10,6 +10,23 @@ from embedeval.check_utils import strip_comments, strip_string_literals
 _TIMING_API = r"(?:k_uptime_get(?:_32)?|k_uptime_ticks|k_cycle_get(?:_32|_64)?|sys_clock_gettime)"
 
 
+def _time_is_late(cond: str, samples: set[str]) -> bool:
+    """``cond`` holds when the time sample is past the other side
+    (``now > next``, ``next <= now``, ``k_uptime_get() - t0 >= P``).
+
+    A timing-API call in the condition is "now"; otherwise any time sample is.
+    """
+    api = rf"{_TIMING_API}\s*\(\s*\)"
+    if re.search(api, cond):
+        t = api
+    else:
+        t = "|".join(re.escape(n) for n in samples) or "(?!)"
+    return bool(
+        re.search(rf"(?:\b(?:{t}))[^<>=!&|?;]*(?<![-<>])>(?![>])", cond)
+        or re.search(rf"(?<![<])<(?![<])=?[^<>=!&|?;]*\b(?:{t})", cond)
+    )
+
+
 def _timing_branches(code: str) -> list[str]:
     """Bodies of ``if`` statements that compare a time sample.
 
@@ -17,13 +34,16 @@ def _timing_branches(code: str) -> list[str]:
     expression ``k_uptime_get() - start`` itself. The variable names are the
     model's: the check used to list them (elapsed, duration, delta, ...), and
     an absolute-deadline loop (`if (now >= next_wake)`) failed both checks.
+    A ``while`` counts too when it runs only while the time is past the other
+    side (``while (now > next_slot) { next_slot += P; skipped++; }``); a
+    busy-wait ``while (now < next)`` is not overrun handling.
     """
     clean = strip_string_literals(strip_comments(code))
     samples = set(
         re.findall(rf"\b(\w+)\s*=\s*(?:\(\s*\w+\s*\)\s*)?{_TIMING_API}\s*\(", clean)
     )
     bodies = []
-    for match in re.finditer(r"\bif\s*\(", clean):
+    for match in re.finditer(r"\b(if|while)\s*\(", clean):
         depth, i = 1, match.end()
         while i < len(clean) and depth:
             depth += {"(": 1, ")": -1}.get(clean[i], 0)
@@ -33,6 +53,8 @@ def _timing_branches(code: str) -> list[str]:
             continue
         uses_sample = any(re.search(rf"\b{name}\b", cond) for name in samples)
         if not (uses_sample or re.search(rf"{_TIMING_API}\s*\(", cond)):
+            continue
+        if match.group(1) == "while" and not _time_is_late(cond, samples):
             continue
         rest = clean[i:].lstrip()
         if rest.startswith("{"):
@@ -106,6 +128,17 @@ def _schedule_not_rebased(code: str) -> list[str]:
             if not used_as_deadline:
                 continue
             branches = _block_spans(body, r"\bif\s*\(|\belse\b")
+            # a catch-up loop driven by the clock (`while (now > next)`)
+            # is a conditional branch too
+            whiles = list(re.finditer(r"\bwhile\s*\(", body))
+            for wm, span in zip(whiles, _block_spans(body, r"\bwhile\s*\(")):
+                close = wm.end()
+                depth = 1
+                while close < len(body) and depth:
+                    depth += {"(": 1, ")": -1}.get(body[close], 0)
+                    close += 1
+                if _time_is_late(body[wm.end() : close - 1], samples - {d}):
+                    branches.append(span)
             assigns = [
                 m for m in re.finditer(rf"\b{d}\s*(?:[-+]?=(?!=))\s*([^;]+);", body)
             ]

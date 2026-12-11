@@ -30,6 +30,37 @@ def _resolve_port(code: str, expr: str, depth: int = 4) -> str | None:
     return None
 
 
+def _expand_nullary_macros(text: str, depth: int = 4) -> str:
+    """Inline zero-argument function-like macros (``#define LED_CLK() ...``)
+    at their call sites, so a clock enable wrapped in a board macro is seen
+    where it is invoked. The ``#define`` lines themselves are left alone (they
+    sit outside any function, so they never count as a call)."""
+    defs = {
+        name: body
+        for name, body in re.findall(
+            r"^[ \t]*#[ \t]*define[ \t]+(\w+)\(\s*\)[ \t]*([^\n]*)$", text, re.MULTILINE
+        )
+        # single-line bodies with balanced braces only: a `do { \` opener
+        # spliced into a function would unbalance its brace matching
+        if not body.rstrip().endswith("\\") and body.count("{") == body.count("}")
+    }
+    if not defs:
+        return text
+    call = re.compile(r"\b(" + "|".join(map(re.escape, defs)) + r")\s*\(\s*\)")
+    lines = text.split("\n")
+    for _ in range(depth):
+        changed = False
+        for i, line in enumerate(lines):
+            if re.match(r"^[ \t]*#", line):
+                continue
+            new = call.sub(lambda m: f"({defs[m.group(1)]})", line)
+            if new != line:
+                lines[i], changed = new, True
+        if not changed:
+            break
+    return "\n".join(lines)
+
+
 def _ports_clocked_before_init(code: str) -> tuple[bool, list[str]]:
     """Every port passed to HAL_GPIO_Init has its clock enabled first.
 
@@ -38,7 +69,7 @@ def _ports_clocked_before_init(code: str) -> tuple[bool, list[str]]:
     Returns (ok, ports that are configured unclocked).
     """
     text = blank_comments(code)
-    marked = text
+    marked = _expand_nullary_macros(text)
     for letter in "ABCDEFGHIK":
         marked = re.sub(
             rf"\b__HAL_RCC_GPIO{letter}_CLK_ENABLE\s*\(", f"{_PORT_CLK}{letter}(", marked

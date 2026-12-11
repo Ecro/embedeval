@@ -36,7 +36,10 @@ def _first_slot_access(body: str, store: bool) -> int:
         if store:
             # ``*p = x`` as a statement, not the ``T *p = &buf[i]`` declaration
             patterns.append(
-                re.compile(rf"\b{p}\s*->\s*\w+\s*=(?!=)|(?:^|[;{{}}])\s*\*\s*{p}\s*=(?!=)", re.M)
+                re.compile(
+                    rf"\b{p}\s*->\s*\w+\s*=(?!=)|(?:^|[;{{}}])\s*\*\s*{p}\s*=(?!=)",
+                    re.M,
+                )
             )
         else:
             patterns.append(re.compile(rf"\b{p}\s*->|(?:[=(,]|\breturn)\s*\*\s*{p}\b"))
@@ -92,8 +95,16 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     )
 
     # Check 7: Atomic operations used for indices
-    atomic_patterns = ["atomic_t", "atomic_set", "atomic_get", "atomic_cas"]
-    has_atomic_indices = any(p in generated_code for p in atomic_patterns)
+    # Zephyr atomic_t, C11 stdatomic or GCC __atomic_/__sync_ builtins: the
+    # prompt asks for "atomic operations", not for one API.
+    has_atomic_indices = (
+        re.search(
+            r"\batomic_t\b|\b_Atomic\b|\batomic_(?:u?int\w*|size_t|bool)\b"
+            r"|\b(?:atomic_\w+|__atomic_\w+|__sync_\w+)\s*\(",
+            clean,
+        )
+        is not None
+    )
     details.append(
         CheckDetail(
             check_name="atomic_index_operations",
@@ -132,37 +143,41 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
 
     # Check 10: No cross-platform API contamination (FreeRTOS, Arduino, POSIX)
     # LLM failure: mixing in xQueueSend, pthread_mutex_lock, etc.
-    cross_platform = check_no_cross_platform_apis(generated_code, skip_platforms=["Linux_Userspace"])
+    cross_platform = check_no_cross_platform_apis(
+        generated_code, skip_platforms=["Linux_Userspace"]
+    )
     details.append(
         CheckDetail(
             check_name="no_cross_platform_apis",
             passed=len(cross_platform) == 0,
             expected="No FreeRTOS/Arduino/STM32_HAL/POSIX APIs",
-            actual="clean" if not cross_platform else f"found: {[a for a, _ in cross_platform]}",
+            actual="clean"
+            if not cross_platform
+            else f"found: {[a for a, _ in cross_platform]}",
             check_type="constraint",
         )
     )
 
     # Check: no dynamic allocation in callback/handler functions
-    callback_patterns = [r'void\s+\w*(?:callback|handler|cb|isr|irq)\w*\s*\(']
+    callback_patterns = [r"void\s+\w*(?:callback|handler|cb|isr|irq)\w*\s*\("]
     malloc_in_callback = False
     for pat in callback_patterns:
         for match in re.finditer(pat, stripped, re.IGNORECASE):
             # Find the function body
-            rest = stripped[match.start():]
-            brace = rest.find('{')
+            rest = stripped[match.start() :]
+            brace = rest.find("{")
             if brace == -1:
                 continue
             start = match.start() + brace + 1
             depth = 1
             for i in range(start, len(stripped)):
-                if stripped[i] == '{':
+                if stripped[i] == "{":
                     depth += 1
-                elif stripped[i] == '}':
+                elif stripped[i] == "}":
                     depth -= 1
                 if depth == 0:
                     body = stripped[start:i]
-                    if 'k_malloc' in body or 'malloc' in body:
+                    if "k_malloc" in body or "malloc" in body:
                         malloc_in_callback = True
                     break
     details.append(
@@ -170,7 +185,9 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
             check_name="no_malloc_in_callbacks",
             passed=not malloc_in_callback,
             expected="No k_malloc/malloc in callback/handler functions",
-            actual="clean" if not malloc_in_callback else "malloc found in callback — forbidden in ISR/callback context",
+            actual="clean"
+            if not malloc_in_callback
+            else "malloc found in callback — forbidden in ISR/callback context",
             check_type="constraint",
         )
     )

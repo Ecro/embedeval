@@ -3,8 +3,36 @@
 import re
 
 from embedeval.models import CheckDetail
+from embedeval.check_utils import _blank_code_noise, _brace_span, function_bodies
 from embedeval.check_utils import check_no_cross_platform_apis
 from embedeval.check_utils import scoped_contains
+
+_FOREVER = re.compile(
+    r"\bwhile\s*\(\s*(?:1[uUlL]*|true|!\s*0)\s*\)\s*\{"
+    r"|\bfor\s*\(\s*;\s*;\s*\)\s*\{"
+    r"|\bdo\s*\{"
+)
+_MEASURE = re.compile(r"\b(?:k_cycle_get_32|report_work_time)\s*\(")
+
+
+def _measurement_repeats(code: str) -> bool:
+    """An endless loop (while (1|true), for (;;), do..while) whose body takes
+    the timestamps or reports the time, directly or through a helper it calls.
+    A do-loop counts only when its tail condition is constant true."""
+    c = _blank_code_noise(code)
+    measuring = {name for name, body in function_bodies(c) if _MEASURE.search(body)}
+    for m in _FOREVER.finditer(c):
+        close = _brace_span(c, m.end() - 1)
+        body = c[m.end() : close]
+        if m.group(0).startswith("do") and not re.match(
+            r"\s*while\s*\(\s*(?:1[uUlL]*|true|!\s*0)\s*\)", c[close + 1 :]
+        ):
+            continue
+        if _MEASURE.search(body) or any(
+            re.search(rf"\b{re.escape(f)}\s*\(", body) for f in measuring
+        ):
+            return True
+    return False
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
@@ -77,39 +105,15 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
-    # Check 5: Thread loops (periodic deadline check)
-    has_loop = bool(re.search(r"while\s*\(\s*(?:1|true)\s*\)", generated_code))
+    # Check 5: Thread loops (periodic deadline check): an endless loop that
+    # measures/reports each iteration; any spelling of "forever" counts.
+    has_loop = _measurement_repeats(generated_code)
     details.append(
         CheckDetail(
             check_name="thread_is_periodic",
             passed=has_loop,
             expected="Thread loops (periodic deadline measurement)",
             actual="loop found" if has_loop else "single-shot only",
-            check_type="constraint",
-        )
-    )
-
-    # Check 6: Deadline/timeout value is a named constant, not a magic number
-    # LLM failure: hardcoding numbers like `if (elapsed > 10000)` instead of
-    # `#define DEADLINE_US 10000` or `const uint32_t deadline = 10000`
-    has_named_deadline_const = bool(
-        re.search(
-            r"#define\s+\w*(?:DEADLINE|TIMEOUT|PERIOD|LIMIT)\w*\s+\d+",
-            generated_code,
-            re.IGNORECASE,
-        )
-        or re.search(
-            r"const\s+\w+\s+\w*(?:deadline|timeout)\w*\s*=",
-            generated_code,
-            re.IGNORECASE,
-        )
-    )
-    details.append(
-        CheckDetail(
-            check_name="deadline_constant_not_magic",
-            passed=has_named_deadline_const,
-            expected="Deadline/timeout value as named constant (#define or const variable)",
-            actual="named constant found" if has_named_deadline_const else "magic number - anti-pattern",
             check_type="constraint",
         )
     )

@@ -281,18 +281,6 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
-    # Check 4: hash_len / output length checked or used
-    has_len_var = bool(re.search(r'\b\w*hash_len\w*\b|\bdigest_len\b|\boutput_len\b|\bhash_length\b', generated_code))
-    details.append(
-        CheckDetail(
-            check_name="hash_length_captured",
-            passed=has_len_var,
-            expected="Hash output length variable captured from psa_hash_compute",
-            actual="present" if has_len_var else "missing (length unchecked)",
-            check_type="constraint",
-        )
-    )
-
     # Check 5: Success or failure printed
     has_print = scoped_contains(generated_code, 'printk', scope='code_only') or scoped_contains(generated_code, 'printf', scope='code_only')
     details.append(

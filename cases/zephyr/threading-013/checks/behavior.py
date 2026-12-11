@@ -20,6 +20,87 @@ _CALL_STORE = re.compile(
 )
 
 
+_WRAPPER = re.compile(
+    r"^[ \t]*(?:static\s+)?(?:inline\s+|__always_inline\s+|ALWAYS_INLINE\s+)*"
+    r"[A-Za-z_][\w \t\*]*?\b(\w+)\s*\(([^()]*)\)\s*\{\s*(?:return\s+)?([^;{}]+);\s*\}",
+    re.MULTILINE,
+)
+
+
+def _inline_wrappers(code: str) -> str:
+    """Inline one-statement wrappers around a shared access at their call sites.
+
+    ``static inline void flag_release(uint32_t v) { __atomic_store_n(&shm.flag,
+    v, __ATOMIC_RELEASE); }`` called as ``flag_release(SHM_FLAG_FULL)`` becomes
+    ``__atomic_store_n(&shm.flag, SHM_FLAG_FULL, __ATOMIC_RELEASE)`` there
+    (parenthesised when the call sits inside an expression), so the store and
+    its constant value are seen where the handshake happens.
+    Only wrappers whose body touches a struct member are inlined.
+    """
+    wrappers = {}
+    for m in _WRAPPER.finditer(code):
+        name, params, body = m.group(1), m.group(2), m.group(3)
+        if name in ("main", "if", "while", "for", "switch") or not re.search(r"\.|->", body):
+            continue
+        names = [] if params.strip() in ("", "void") else [
+            (re.findall(r"\w+", p) or [""])[-1] for p in params.split(",")
+        ]
+        wrappers[name] = (names, body.strip(), m.start(), m.end())
+    if not wrappers:
+        return code
+
+    def args_of(text: str, open_paren: int) -> tuple[list[str], int]:
+        depth, cur, args = 0, "", []
+        for i in range(open_paren, len(text)):
+            ch = text[i]
+            if ch == "(":
+                depth += 1
+                if depth == 1:
+                    continue
+            elif ch == ")":
+                depth -= 1
+                if depth == 0:
+                    args.append(cur.strip())
+                    return [a for a in args if a], i
+            if ch == "," and depth == 1:
+                args.append(cur.strip())
+                cur = ""
+            else:
+                cur += ch
+        return [], -1
+
+    defs = sorted((v[2], v[3]) for v in wrappers.values())
+    call = re.compile(r"\b(" + "|".join(map(re.escape, wrappers)) + r")\s*\(")
+    out, pos = [], 0
+    for m in call.finditer(code):
+        if m.start() < pos or any(s <= m.start() < e for s, e in defs):
+            continue
+        names, body, _s, _e = wrappers[m.group(1)]
+        args, close = args_of(code, m.end() - 1)
+        if close == -1 or len(args) != len(names):
+            continue
+        for n, a in zip(names, args):
+            a = a if re.fullmatch(r"[\w.]+", a) else f"({a})"
+            body = re.sub(rf"\b{re.escape(n)}\b", lambda _m, a=a: a, body)
+        statement = re.search(r"(?:^|[;{}])\s*$", code[: m.start()]) and re.match(
+            r"\s*;", code[close + 1 :]
+        )
+        out.append(code[pos : m.start()] + (body if statement else f"({body})"))
+        pos = close + 1
+    out.append(code[pos:])
+    return "".join(out)
+
+
+_BARRIER_CALL = re.compile(
+    r"\b(?:barrier_\w+|compiler_barrier|__DSB|__DMB|__ISB|__COMPILER_BARRIER|k_smp_mb"
+    r"|__sync_\w+|__atomic_thread_fence|__atomic_signal_fence|atomic_thread_fence"
+    r"|atomic_signal_fence|atomic_set|atomic_store|atomic_exchange|__dmb|__dsb)\s*\("
+    r"|\b(?:__asm__|asm)\s*(?:__volatile__|volatile)\s*\("
+    r"|\b__ATOMIC_(?:RELEASE|ACQ_REL|SEQ_CST)\b"
+    r"|\bmemory_order_(?:release|acq_rel|seq_cst)\b"
+)
+
+
 def _parts(lhs: str) -> tuple[str, str]:
     names = re.findall(r"\w+", re.sub(r"\[[^\]]*\]", "", lhs))
     return names[0], names[-1]
@@ -148,7 +229,9 @@ def _handshake_order(code: str) -> dict[str, list[str]]:
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
     details: list[CheckDetail] = []
-    stripped = strip_comments(generated_code)
+    # one-line accessors (flag_release(v), flag_acquire()) are inlined so the
+    # handshake is judged where it happens
+    stripped = _inline_wrappers(strip_comments(generated_code))
     clean = strip_string_literals(stripped)
     handshake = _handshake_fields(clean)
     stores = _stores(clean)
@@ -257,11 +340,11 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         check_type="constraint",
     ))
 
-    # Check 7: Memory barrier between data write and flag set
-    has_barrier = any(kw in stripped for kw in [
-        "compiler_barrier", "__DSB", "__DMB", "barrier", "atomic_set",
-        "k_smp_mb", "__sync_synchronize", "__COMPILER_BARRIER",
-    ])
+    # Check 7: Memory barrier between data write and flag set: a barrier or
+    # fence call, a Zephyr/C11 atomic store, or an __atomic_* / *_explicit
+    # access with release (or stronger) ordering. Code only: the
+    # <zephyr/sys/barrier.h> include line or a comment is not a barrier.
+    has_barrier = bool(_BARRIER_CALL.search(re.sub(r"^\s*#.*$", "", clean, flags=re.MULTILINE)))
     details.append(CheckDetail(
         check_name="memory_barrier_present",
         passed=has_barrier,
@@ -293,7 +376,7 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     # Handshake discipline (requirements 3-5). Names and flag values are the
     # model's own: the handshake field is any shared field stored with 2+
     # constant values and tested in a condition.
-    order = _handshake_order(generated_code)
+    order = _handshake_order(stripped)
     producer_ok = bool(order) and not order["producer"]
     details.append(CheckDetail(
         check_name="producer_waits_for_free_slot",

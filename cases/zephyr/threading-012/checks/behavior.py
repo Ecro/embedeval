@@ -4,6 +4,7 @@ import ast
 import re
 
 from embedeval.check_utils import (
+    _blank_code_noise,
     check_no_cross_platform_apis,
     extract_function_body,
     function_bodies,
@@ -200,6 +201,57 @@ def _blocking_sends_in_sensor_path(code: str) -> list[str]:
     return sorted(set(bad))
 
 
+_WINDOW = 10
+_OPERAND = r"(\([^()]*\)|[A-Za-z_]\w*|\d+[uUlL]*)"
+
+
+def _window_of_ten(code: str) -> bool:
+    """The moving average keeps a window of 10 samples.
+
+    Accepted: an index taken modulo a value that resolves to 10
+    (``idx = (idx + 1) % FILTER_WINDOW``), an index wrapped to 0 at a bound of
+    10 (``if (++idx >= N) idx = 0;``, ``idx = (idx + 1 == N) ? 0 : idx + 1``),
+    or the samples of a 10-element array shifted down by one each time
+    (``memmove`` or ``buf[i] = buf[i + 1]``). Macros are resolved and string
+    literals/comments ignored, so ``% 100`` or ``"%10d"`` is not a window.
+    """
+    c = _blank_code_noise(code)
+    for m in re.finditer(rf"(?<![%=])%\s*{_OPERAND}", c):
+        if _eval_int(code, m.group(1)) == _WINDOW:
+            return True
+    wrap = re.finditer(
+        r"\bif\s*\(\s*(?:\+\+\s*)?([\w.\->]+)\s*(?:\+\+\s*)?(?:\+\s*1\s*)?(?:>=|==)\s*"
+        + _OPERAND
+        + r"\s*\)\s*\{?\s*([\w.\->]+)\s*=\s*0\b"
+        r"|([\w.\->]+)\s*(?:\+\s*1[uU]?\s*)?(?:>=|==)\s*"
+        + _OPERAND
+        + r"\s*\)?\s*\?\s*0[uU]?\s*:",
+        c,
+    )
+    for m in wrap:
+        if m.group(1) is not None:
+            if m.group(1) == m.group(3) and _eval_int(code, m.group(2)) == _WINDOW:
+                return True
+        elif _eval_int(code, m.group(5)) == _WINDOW:
+            return True
+    ten_arrays = {
+        m.group(1)
+        for m in re.finditer(r"\b(\w+)\s*\[\s*([^\[\]]+?)\s*\]\s*(?:=|;)", c)
+        if _eval_int(code, m.group(2)) == _WINDOW
+    }
+    for name in ten_arrays:
+        n = re.escape(name)
+        if re.search(
+            rf"\bmemmove\s*\(\s*&?\s*{n}\b"
+            rf"|\b{n}\s*\[\s*(\w+)\s*\]\s*=\s*{n}\s*\[\s*\1\s*\+\s*1\s*\]"
+            rf"|\b{n}\s*\[\s*(\w+)\s*-\s*1\s*\]\s*=\s*{n}\s*\[\s*\2\s*\]"
+            rf"|\b{n}\s*\[\s*(\w+)\s*\]\s*=\s*{n}\s*\[\s*\3\s*-\s*1\s*\]",
+            c,
+        ):
+            return True
+    return False
+
+
 def run_checks(generated_code: str) -> list[CheckDetail]:
     details: list[CheckDetail] = []
     stripped = strip_comments(generated_code)
@@ -255,15 +307,14 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         check_type="constraint",
     ))
 
-    # Check 5: Moving average with circular buffer (modulo index)
-    has_circular = bool(re.search(r'%\s*(?:10|WINDOW|SIZE|NUM_SAMPLES|FILTER_LEN)', stripped)) or \
-                   bool(re.search(r'idx\s*=\s*\(\s*idx\s*\+\s*1\s*\)\s*%', stripped)) or \
-                   bool(re.search(r'index\s*=\s*\(\s*index\s*\+\s*1\s*\)\s*%', stripped))
+    # Check 5: Moving average over the last 10 samples: a circular index that
+    # wraps at a value resolving to 10, or a 10-element buffer shifted down.
+    has_circular = _window_of_ten(generated_code)
     details.append(CheckDetail(
         check_name="circular_buffer_filter",
         passed=has_circular,
-        expected="Moving average uses modulo index (circular buffer)",
-        actual="circular buffer pattern found" if has_circular else "no circular buffer — may recompute from scratch",
+        expected="Moving average over a 10-sample window (index wrap at 10 or shifted buffer)",
+        actual="10-sample window found" if has_circular else "no 10-sample window (wrap/shift)",
         check_type="constraint",
     ))
 

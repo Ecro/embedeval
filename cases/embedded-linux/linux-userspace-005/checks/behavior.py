@@ -1,5 +1,7 @@
 """Behavioral checks for linux-userspace-005 (udev match/assign discipline)."""
 
+import re
+
 from embedeval.check_utils import (
     scoped_contains,
     udev_match_key_used_as_assign,
@@ -7,6 +9,11 @@ from embedeval.check_utils import (
     udev_rule_matches,
 )
 from embedeval.models import CheckDetail
+
+
+def _attr_match(rule: str, attr: str, value: str) -> bool:
+    """``ATTRS{attr}=="value"`` or ``ATTR{attr}=="value"`` (a match, not an assign)."""
+    return re.search(rf'\bATTRS?\{{{attr}\}}\s*==\s*"{value}"', rule) is not None
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:
@@ -39,29 +46,27 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     # 3. idVendor match (hex 1d6b — Linux Foundation public VID).
     vendor = udev_rule_matches(generated_code, "ATTRS")
     # udev_rule_matches returns first ATTRS{*} — may be either; check both.
-    has_vendor = scoped_contains(generated_code, "1d6b", scope="raw") and (
-        scoped_contains(generated_code, 'ATTRS{idVendor}=="1d6b"', scope="raw")
-        or scoped_contains(generated_code, 'ATTRS{idVendor} == "1d6b"', scope="raw")
-    )
+    # ATTR{} (the usb_device's own attribute) and ATTRS{} (device or parent)
+    # both select the device under SUBSYSTEM=="usb"; the operator must be
+    # ``==`` -- ``ATTR{idVendor}="1d6b"`` would write sysfs, not match.
+    has_vendor = _attr_match(generated_code, "idVendor", "1d6b")
     details.append(
         CheckDetail(
             check_name="idvendor_match_1d6b",
             passed=has_vendor,
-            expected='ATTRS{idVendor}=="1d6b"',
+            expected='ATTRS{idVendor}=="1d6b" (or ATTR{idVendor}=="1d6b")',
             actual="present" if has_vendor else f"first ATTRS matched: {vendor!r}",
             check_type="constraint",
         )
     )
 
     # 4. idProduct match (hex 0002).
-    has_product = scoped_contains(
-        generated_code, 'ATTRS{idProduct}=="0002"', scope="raw"
-    ) or scoped_contains(generated_code, 'ATTRS{idProduct} == "0002"', scope="raw")
+    has_product = _attr_match(generated_code, "idProduct", "0002")
     details.append(
         CheckDetail(
             check_name="idproduct_match_0002",
             passed=has_product,
-            expected='ATTRS{idProduct}=="0002"',
+            expected='ATTRS{idProduct}=="0002" (or ATTR{idProduct}=="0002")',
             actual="present" if has_product else "missing",
             check_type="constraint",
         )

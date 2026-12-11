@@ -204,6 +204,13 @@ def _fg_strip_parens(expr: str) -> str:
     return expr
 
 
+_FG_CAST = re.compile(
+    r"^\(\s*(?:const\s+|volatile\s+|unsigned\s+|signed\s+)*"
+    r"(?:u?int(?:8|16|32|64)?_t|int|long(?:\s+long)?|short|char|bool|_Bool|unsigned"
+    r"|atomic_val_t|atomic_t|uintptr_t|intptr_t|size_t)\s*\)\s*(?=[\w(!])"
+)
+
+
 class _FlagModel:
     def __init__(self, code: str, flags: set[str]):
         self.code = code
@@ -223,6 +230,8 @@ class _FlagModel:
     def _sense(self, atom: str) -> tuple[int, set[str]]:
         """(+1 if atom true means flags set, -1 if it means clear, 0) and the flags."""
         atom = _fg_strip_parens(atom)
+        # a leading cast does not change the truth: (int)atomic_get(&f)
+        atom = _FG_CAST.sub("", atom, count=1)
         cmp = re.fullmatch(r"(.+?)\s*(==|!=|>=|<=|(?<!-)>|<)\s*(.+)", atom, re.DOTALL)
         if cmp:
             lhs, op, rhs = cmp.groups()

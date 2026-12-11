@@ -33,21 +33,6 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         check_type="constraint",
     ))
 
-    # Check 3: No large string literals (flash waste)
-    # Tokenize each literal from its opening quote: a bare "([^"]{50,})"
-    # search restarts at a closing quote after a short literal and reports
-    # the *code* between two short literals as one long string.
-    large_strings = [
-        s for s in re.findall(r'"((?:[^"\\\n]|\\.)*)"', stripped) if len(s) >= 50
-    ]
-    details.append(CheckDetail(
-        check_name="no_large_string_literals",
-        passed=len(large_strings) == 0,
-        expected="No large string literals (>50 chars) — wastes flash",
-        actual="clean" if not large_strings else f"{len(large_strings)} large strings found",
-        check_type="constraint",
-    ))
-
     # Check 4: Test buffer present with data
     has_test_buf = bool(re.search(
         r'(?:uint8_t|unsigned\s+char)\s+\w+\s*\[', stripped

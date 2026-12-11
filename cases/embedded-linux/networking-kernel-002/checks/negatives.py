@@ -165,6 +165,21 @@ NEGATIVES = [
         "factor_id": "E3.3",
     },
     {
+        "name": "exit_drain_loop_without_free",
+        "description": (
+            "Exit dequeues every skb but never frees it — the queue is empty "
+            "yet every skb leaks."
+        ),
+        "mutation": lambda code: re.sub(
+            r"skb_queue_purge\s*\(\s*(&\w+)\s*\);",
+            r"{ struct sk_buff *skb; while ((skb = skb_dequeue(\1)) != NULL) "
+            r'pr_info("drop %p\\n", skb); }',
+            code,
+            count=1,
+        ),
+        "must_fail": ["exit_cancels_work_then_purges_queue"],
+    },
+    {
         "name": "drop_cancel_work_sync",
         "description": "Exit never cancels the worker — it can still run after the module text is gone.",
         "mutation": lambda code: re.sub(r"\n\s*cancel_work_sync\s*\([^;]*\);", "", code, count=1),

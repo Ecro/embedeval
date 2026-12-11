@@ -13,12 +13,16 @@ from embedeval.check_utils import find_in_code
 
 
 def _extract_psa_error_blocks(code: str) -> list[str]:
-    """Extract PSA-style error blocks: if (status != PSA_SUCCESS) { ... }"""
+    """Extract PSA-style error blocks: if (status != PSA_SUCCESS) { ... }
+
+    A success test (``== PSA_SUCCESS``) does not open an error block."""
     blocks = []
     for match in re.finditer(
         r"if\s*\([^)]*(?:PSA_SUCCESS|!=\s*0|<\s*0)[^)]*\)\s*\{",
         code,
     ):
+        if re.search(r"==\s*PSA_SUCCESS|PSA_SUCCESS\s*==", match.group(0)):
+            continue
         start = match.end()
         depth = 1
         for i in range(start, len(code)):
@@ -193,6 +197,35 @@ def kd_error_exits_without_abort(code: str) -> list[str]:
     return problems
 
 
+def _kd_abort_unconditional(code: str) -> bool:
+    """The function that sets up the derivation calls psa_key_derivation_abort()
+    at its top brace level, after its first derivation step."""
+    text = _code_text(code)
+    for name, _ in function_bodies(code):
+        sig = re.search(rf"\b{re.escape(name)}\s*\([^;{{]*?\)\s*\{{", text)
+        if not sig:
+            continue
+        b_start = sig.end()
+        body = text[b_start:_scope_end(text, b_start)]
+        if "psa_key_derivation_setup" not in body:
+            continue
+        first_step = _KD_ACTIVE.search(body)
+        if not first_step:
+            continue
+        for m in re.finditer(r"\bpsa_key_derivation_abort\s*\(", body):
+            if m.start() < first_step.start():
+                continue
+            pre = body[: m.start()]
+            depth = pre.count("{") - pre.count("}")
+            # `if (x) abort(...);` without braces is conditional too.
+            stmt_start = max(pre.rfind(c) for c in ";{}:") + 1
+            prefix = pre[stmt_start:].strip()
+            plain = re.fullmatch(r"(?:\w+\s*=)?\s*(?:\(\s*void\s*\))?", prefix)
+            if depth == 0 and plain:
+                return True
+    return False
+
+
 def run_checks(generated_code: str) -> list[CheckDetail]:
     """Validate HKDF key derivation ordering and behavioral properties."""
     details: list[CheckDetail] = []
@@ -286,8 +319,15 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
 
     # Check 7: Abort called in error paths (no operation leak)
     # LLM failure: returning early on error without aborting the derivation operation
+    # Either a failure branch aborts, or the derivation function aborts
+    # unconditionally at its top level after the steps, so failures that
+    # fall through (`if (status == PSA_SUCCESS) step...` chains) or jump to
+    # a cleanup label still abort. Early returns that skip the abort are
+    # judged by abort_on_every_error_exit.
     error_blocks = _extract_psa_error_blocks(generated_code)
-    error_blocks_abort = any("psa_key_derivation_abort" in block for block in error_blocks)
+    error_blocks_abort = any(
+        "psa_key_derivation_abort" in block for block in error_blocks
+    ) or _kd_abort_unconditional(generated_code)
     details.append(
         CheckDetail(
             check_name="abort_in_error_paths",

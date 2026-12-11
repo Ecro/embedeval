@@ -10,7 +10,8 @@ NEGATIVES = [
         "name": "mutex_signal_from_callback",
         "description": "the data-ready callback signals the thread by unlocking a mutex",
         "mutation": lambda code: code.replace(
-            "    k_sem_give(&data_ready_sem);\n", "    k_mutex_unlock(&data_ready_mtx);\n"
+            "    k_sem_give(&data_ready_sem);\n",
+            "    k_mutex_unlock(&data_ready_mtx);\n",
         ),
         "must_fail": ["isr_signals_via_semaphore"],
     },
@@ -19,23 +20,25 @@ NEGATIVES = [
         "description": "the interrupt callback prints each sample itself",
         "mutation": lambda code: code.replace(
             "        head = next_head;\n",
-            "        head = next_head;\n        printk(\"sample %u\\n\", sample);\n",
+            '        head = next_head;\n        printk("sample %u\\n", sample);\n',
         ),
         "must_fail": ["no_forbidden_apis_in_isr"],
     },
     {
         "name": "callback_called_directly",
         "description": "main() calls the GPIO callback itself; no interrupt is configured",
-        "mutation": lambda code: code.replace(
-            "    ret = gpio_add_callback(gpio_dev, &drdy_cb);", "    ret = 0;"
-        )
-        .replace(
-            "    ret = gpio_pin_interrupt_configure(gpio_dev, DRDY_PIN, GPIO_INT_EDGE_RISING);",
-            "    ret = 0;",
-        )
-        .replace(
-            "        gpio_emul_input_set(gpio_dev, DRDY_PIN, 1);\n",
-            "        adc_data_ready_callback(gpio_dev, &drdy_cb, BIT(DRDY_PIN));\n",
+        "mutation": lambda code: (
+            code.replace(
+                "    ret = gpio_add_callback(gpio_dev, &drdy_cb);", "    ret = 0;"
+            )
+            .replace(
+                "    ret = gpio_pin_interrupt_configure(gpio_dev, DRDY_PIN, GPIO_INT_EDGE_RISING);",
+                "    ret = 0;",
+            )
+            .replace(
+                "        gpio_emul_input_set(gpio_dev, DRDY_PIN, 1);\n",
+                "        adc_data_ready_callback(gpio_dev, &drdy_cb, BIT(DRDY_PIN));\n",
+            )
         ),
         "must_fail": ["interrupt_source_configured"],
     },
@@ -55,7 +58,9 @@ NEGATIVES = [
         "name": "thread_sleeps_not_waits",
         "description": "the processing thread sleeps 100 ms instead of waiting on the semaphore",
         "mutation": lambda code: code.replace(
-            "        k_sem_take(&data_ready_sem, K_FOREVER);\n", "        k_msleep(100);\n", 1
+            "        k_sem_take(&data_ready_sem, K_FOREVER);\n",
+            "        k_msleep(100);\n",
+            1,
         ),
         "must_fail": ["thread_waits_on_isr_semaphore"],
     },
@@ -77,5 +82,26 @@ NEGATIVES = [
             "#define PROC_STACK_SIZE  1024", "#define PROC_STACK_SIZE  128", 1
         ),
         "must_fail": ["printing_thread_stack_not_tiny"],
+    },
+    {
+        "name": "handler_member_called_from_main",
+        "description": "main() dispatches through drdy_cb.handler itself; no "
+        "interrupt is configured (the check follows cb.handler() only from a "
+        "timer/irq_offload handler)",
+        "mutation": lambda code: (
+            code.replace(
+                "    ret = gpio_add_callback(gpio_dev, &drdy_cb);", "    ret = 0;"
+            )
+            .replace(
+                "    ret = gpio_pin_interrupt_configure(gpio_dev, DRDY_PIN, "
+                "GPIO_INT_EDGE_RISING);",
+                "    ret = 0;",
+            )
+            .replace(
+                "        gpio_emul_input_set(gpio_dev, DRDY_PIN, 1);\n",
+                "        drdy_cb.handler(gpio_dev, &drdy_cb, BIT(DRDY_PIN));\n",
+            )
+        ),
+        "must_fail": ["interrupt_source_configured"],
     },
 ]

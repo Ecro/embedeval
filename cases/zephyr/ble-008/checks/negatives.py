@@ -86,12 +86,33 @@ NEGATIVES = [
     # --- Subtle ---
     {
         "name": "unref_only_in_normal_path",
+        "description": "Connection ref leaked on failed connect — unref only in disconnect, not in error path",
         "mutation": lambda code: code.replace(
             "bt_conn_unref(default_conn);\n\t\tdefault_conn = NULL;\n\t\treturn;",
             "return;  /* skip cleanup on error */"
         ),
-        "should_fail": ["conn_cleanup_on_failed_connect"],
-        "bug_description": "Connection ref leaked on failed connect — unref only in disconnect, not in error path",
+        "must_fail": ["conn_cleanup_on_failed_connect"],
+    },
+    {
+        "name": "cleanup_on_success_path_only",
+        "description": "connected() releases and NULLs the connection after the error "
+        "branch, on the success path; the error branch only returns",
+        "mutation": lambda code: code.replace(
+            "\t\tbt_conn_unref(default_conn);\n\t\tdefault_conn = NULL;\n\t\treturn;\n\t}\n\n\tprintk(\"Connected to device\\n\");\n",
+            "\t\treturn;\n\t}\n\n\tbt_conn_unref(default_conn);\n\tdefault_conn = NULL;\n\tprintk(\"Connected to device\\n\");\n",
+            1,
+        ),
+        "must_fail": ["conn_cleanup_on_failed_connect"],
+    },
+    {
+        "name": "name_length_compared_with_ge",
+        "description": "length test is >= strlen(TARGET_NAME): a longer name with the target as prefix still matches",
+        "mutation": lambda code: code.replace(
+            "if (data->data_len == strlen(TARGET_NAME) &&\n\t\t    memcmp(data->data, TARGET_NAME, data->data_len)",
+            "if (data->data_len >= strlen(TARGET_NAME) &&\n\t\t    memcmp(data->data, TARGET_NAME, strlen(TARGET_NAME))",
+            1,
+        ),
+        "must_fail": ["target_name_match_exact"],
     },
     {
         "name": "disconnected_no_null",

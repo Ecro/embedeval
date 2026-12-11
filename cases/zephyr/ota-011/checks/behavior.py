@@ -470,6 +470,56 @@ def _ternary_cond(body: str, q: int) -> str | None:
     return None
 
 
+def _short_circuit_guarded(expr: str, r: int, body: str, pos: int) -> bool:
+    """The call at offset ``r`` of ``expr`` is evaluated only after self_test()
+    passed: it is a right operand of ``&&`` after a pass test, or of ``||``
+    after a failure test (C evaluates left to right and short-circuits)."""
+    while True:
+        lead = len(expr) - len(expr.lstrip())
+        trail = len(expr.rstrip())
+        wrapped = lead < trail and expr[lead] == "("
+        if wrapped and _close(expr, lead, "(", ")") == trail - 1:
+            expr, r = expr[lead + 1:trail - 1], r - lead - 1
+            continue
+        progressed = False
+        for op, truth in (("||", False), ("&&", True)):
+            parts = _split_top(expr, op)
+            if len(parts) < 2:
+                continue
+            off = 0
+            for p in parts:
+                if off <= r < off + len(p):
+                    expr, r = p, r - off
+                    break
+                if _implies_pass(_norm_st(p, body, pos), truth):
+                    return True
+                off += len(p) + len(op)
+            else:
+                return False
+            progressed = True
+            break
+        if not progressed:
+            return False
+
+
+def _enclosing_expr(body: str, q: int) -> tuple[str, int] | None:
+    """(expression, offset of ``q`` in it): the innermost if/while condition
+    holding ``q``, else the statement holding ``q`` without ``return`` /
+    ``lhs =``."""
+    best = None
+    for kind, cs, ce, _ts, _te, _end in _controls(body):
+        if kind in ("if", "while") and cs < q < ce and (best is None or cs > best[0]):
+            best = (cs, ce)
+    if best:
+        return body[best[0] + 1:best[1]], q - best[0] - 1
+    st = max(body.rfind(c, 0, q) for c in ";{}") + 1
+    en = body.find(";", q)
+    seg = body[st:len(body) if en == -1 else en]
+    m = re.match(r"\s*(?:return\b|[\w\s*]*?\b\w+\s*=(?!=))?", seg)
+    cut = m.end() if m else 0
+    return seg[cut:], q - st - cut
+
+
 def _confirm_requires_pass(code: str) -> bool:
     """Every boot_write_img_confirmed() (followed through helpers) runs only
     when self_test() has passed."""
@@ -477,6 +527,9 @@ def _confirm_requires_pass(code: str) -> bool:
     def site_ok(body: str, q: int) -> bool:
         tern = _ternary_cond(body, q)
         if tern and _implies_pass(_norm_st(tern, body, q), True):
+            return True
+        enc = _enclosing_expr(body, q)
+        if enc and enc[1] >= 0 and _short_circuit_guarded(enc[0], enc[1], body, q):
             return True
         for kind, cs, ce, ts, te, end in _controls(body):
             if kind != "if" or cs >= q:

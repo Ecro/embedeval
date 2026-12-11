@@ -44,3 +44,34 @@ NEGATIVES += [
         "must_fail": ["irq_handler_services_peripheral"],
     },
 ]
+
+NEGATIVES += [
+    {
+        "name": "led_clock_macro_never_invoked",
+        "description": "GPIOD's clock enable is wrapped in a board macro that is defined "
+        "but never called, so PD12 is configured unclocked",
+        "mutation": lambda code: code.replace(
+            '#include "stm32f4xx_hal.h"\n',
+            '#include "stm32f4xx_hal.h"\n\n#define LED_PORT_CLK_ENABLE() __HAL_RCC_GPIOD_CLK_ENABLE()\n',
+            1,
+        ).replace("    __HAL_RCC_GPIOD_CLK_ENABLE();\n", "", 1),
+        "must_fail": ["each_port_clocked_before_init"],
+    },
+    {
+        "name": "led_clock_macro_invoked_after_init",
+        "description": "GPIOD's clock is enabled through a board macro, but only after "
+        "HAL_GPIO_Init has written the port's registers",
+        "mutation": lambda code: code.replace(
+            '#include "stm32f4xx_hal.h"\n',
+            '#include "stm32f4xx_hal.h"\n\n#define LED_PORT_CLK_ENABLE() __HAL_RCC_GPIOD_CLK_ENABLE()\n',
+            1,
+        )
+        .replace("    __HAL_RCC_GPIOD_CLK_ENABLE();\n", "", 1)
+        .replace(
+            "    HAL_GPIO_Init(GPIOD, &GPIO_InitStruct);\n",
+            "    HAL_GPIO_Init(GPIOD, &GPIO_InitStruct);\n    LED_PORT_CLK_ENABLE();\n",
+            1,
+        ),
+        "must_fail": ["each_port_clocked_before_init"],
+    },
+]

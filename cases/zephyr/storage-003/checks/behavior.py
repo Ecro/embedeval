@@ -80,9 +80,29 @@ def _later_return_uses(body: str, start: int, var: str) -> bool:
     )
 
 
-def _branch_handles(body: str, branches: str, after: int) -> bool:
-    """The failure branch aborts, or records an error that is later returned."""
+def _if_stmt_end(body: str, cond_close: int) -> int:
+    """Offset of the last character of the if statement whose ``)`` is at cond_close."""
+    _s, e = _controlled(body, cond_close + 1)
+    m = re.match(r"\s*else\b", body[e + 1 :])
+    if m:
+        _s, e = _controlled(body, e + 1 + m.end())
+    return e
+
+
+def _branch_handles(body: str, branches: str, after: int, final_ok: bool = False) -> bool:
+    """The failure branch aborts, or records an error that is later returned.
+
+    With ``final_ok`` (main() or a void function, whose result nobody checks)
+    a test that is the function's last statement before its optional final
+    ``return`` also counts: nothing runs after it on either branch, so the
+    failure ends the program the same way an explicit ``return`` would. A
+    helper that returns a value must still return or record the error.
+    """
     if _ABORT_RE.search(branches):
+        return True
+    if final_ok and re.fullmatch(
+        r"\s*(?:return\b[^;]*;\s*)?", body[_if_stmt_end(body, after) + 1 :]
+    ):
         return True
     for m in re.finditer(r"\b(\w+)\s*(?:=|\|=)(?!=)", branches):
         if _later_return_uses(body, after, m.group(1)):
@@ -105,12 +125,13 @@ def _call_ends(body: str, site: int) -> int:
     return _match_close(body, op, "(", ")")
 
 
-def _site_checked(body: str, site: int) -> str | None:
+def _site_checked(body: str, site: int, final_ok: bool = False) -> str | None:
     """'handled' / 'propagated' / None for one call site in a function body."""
     cond = _enclosing_if(body, site)
     if cond is not None:
         cc = _match_close(body, cond, "(", ")")
-        return "handled" if _branch_handles(body, _if_branches(body, cond), cc) else None
+        handled = _branch_handles(body, _if_branches(body, cond), cc, final_ok)
+        return "handled" if handled else None
     stmt_start = max(body.rfind(c, 0, site) for c in ";{}") + 1
     stmt = body[stmt_start:site]
     if re.search(r"\breturn\b", stmt):
@@ -128,7 +149,7 @@ def _site_checked(body: str, site: int) -> str | None:
         op = end + 1 + im.end() - 1
         cc = _match_close(body, op, "(", ")")
         if re.search(rf"\b{re.escape(var)}\b", body[op:cc]):
-            if _branch_handles(body, _if_branches(body, op), cc):
+            if _branch_handles(body, _if_branches(body, op), cc, final_ok):
                 return "handled"
     if re.search(rf"\breturn\b[^;]*\b{re.escape(var)}\b", window):
         return "propagated"
@@ -157,7 +178,9 @@ def call_result_checked(code: str, api: str, depth: int = 3) -> bool:
                 r"\b(?:return|else|case)$", before
             ):
                 continue  # declaration, not a call
-            verdict = _site_checked(body, m.start())
+            verdict = _site_checked(
+                body, m.start(), final_ok=name == "main" or _is_void(blanked, name)
+            )
             if verdict is None:
                 continue
             if name == "main" or _is_void(blanked, name):

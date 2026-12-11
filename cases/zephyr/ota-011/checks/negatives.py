@@ -5,6 +5,15 @@ import re
 # The reference's failure branch: if (self_test() != 0) { ...; return 0; }
 _FAIL_BRANCH = re.compile(r"\tif \(self_test\(\) != 0\) \{.*?\n\t\}\n", re.DOTALL)
 
+
+def _short_circuit(code: str, cond: str) -> str:
+    """Replace the self-test/confirm tail of main() with one ``if (cond)``."""
+    head = code[: code.index("\tif (self_test() != 0) {")]
+    return head + (
+        f"\tif ({cond}) {{\n\t\tprintk(\"confirmed ok\\n\");\n\t}} else {{\n"
+        "\t\tprintk(\"rollback pending\\n\");\n\t}\n\treturn 0;\n}\n"
+    )
+
 NEGATIVES = [
     {
         "name": "confirm_unconditional",
@@ -33,6 +42,28 @@ NEGATIVES = [
         "mutation": lambda code: code.replace(
             "\t\tprintk(\"rollback pending\\n\");\n",
             "\t\tboot_write_img_confirmed();\n\t\tprintk(\"rollback pending\\n\");\n",
+        ),
+        "must_fail": ["self_test_failure_branch"],
+    },
+    {
+        "name": "confirm_first_in_and",
+        "description": (
+            "boot_write_img_confirmed() is the left operand of &&, so it runs "
+            "before self_test() and on every boot"
+        ),
+        "mutation": lambda code: _short_circuit(
+            code, "boot_write_img_confirmed() == 0 && self_test() == 0"
+        ),
+        "must_fail": ["self_test_failure_branch"],
+    },
+    {
+        "name": "confirm_after_pass_in_or",
+        "description": (
+            "self_test() == 0 || boot_write_img_confirmed() == 0 reaches the "
+            "confirm only when the self-test failed"
+        ),
+        "mutation": lambda code: _short_circuit(
+            code, "self_test() == 0 || boot_write_img_confirmed() == 0"
         ),
         "must_fail": ["self_test_failure_branch"],
     },

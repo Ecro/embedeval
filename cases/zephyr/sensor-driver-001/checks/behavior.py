@@ -140,7 +140,12 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
 
     # Check 6: sensor value converted for display (val1/val2 extraction)
     # (LLM failure: printing the raw struct pointer or ignoring val1/val2 fields)
-    has_conversion = bool(re.search(r'\.val1|\.val2|sensor_value_to', generated_code))
+    # Field access through a struct or a pointer (`temp.val1`, `t->val1`);
+    # comments and strings do not count.
+    has_conversion = bool(re.search(
+        r"(?:\.|->)\s*val[12]\b|\bsensor_value_to_\w+\s*\(",
+        strip_string_literals(strip_comments(generated_code)),
+    ))
     details.append(CheckDetail(
         check_name="raw_to_physical_conversion",
         passed=has_conversion,

@@ -41,11 +41,17 @@ NEGATIVES = [
         "name": "mutex_instead_of_spinlock",
         "description": "k_mutex used in ISR body — will deadlock because mutex can sleep",
         "mutation": lambda code: (
-            code
-            .replace("K_SPINLOCK_DEFINE(counter_lock)", "K_MUTEX_DEFINE(counter_lock)")
+            code.replace(
+                "K_SPINLOCK_DEFINE(counter_lock)", "K_MUTEX_DEFINE(counter_lock)"
+            )
             .replace("k_spinlock_key_t key;", "int key;")
-            .replace("key = k_spin_lock(&counter_lock);", "k_mutex_lock(&counter_lock, K_FOREVER);")
-            .replace("k_spin_unlock(&counter_lock, key);", "k_mutex_unlock(&counter_lock);")
+            .replace(
+                "key = k_spin_lock(&counter_lock);",
+                "k_mutex_lock(&counter_lock, K_FOREVER);",
+            )
+            .replace(
+                "k_spin_unlock(&counter_lock, key);", "k_mutex_unlock(&counter_lock);"
+            )
         ),
         "must_fail": ["no_mutex_in_isr"],
     },
@@ -69,11 +75,11 @@ NEGATIVES = [
     # --- Subtle mutations ---
     {
         "name": "irq_lock_instead_of_spinlock",
-        "mutation": lambda code: code.replace(
-            "k_spin_lock(&counter_lock)", "irq_lock()"
-        ).replace(
-            "k_spin_unlock(&counter_lock, key)", "irq_unlock(key)"
-        ).replace("k_spinlock_key_t", "unsigned int"),
+        "mutation": lambda code: (
+            code.replace("k_spin_lock(&counter_lock)", "irq_lock()")
+            .replace("k_spin_unlock(&counter_lock, key)", "irq_unlock(key)")
+            .replace("k_spinlock_key_t", "unsigned int")
+        ),
         "should_fail": ["no_mutex_in_isr"],
         "bug_description": "irq_lock disables ALL interrupts globally — worse than spinlock but passes mutex check",
     },
@@ -81,7 +87,7 @@ NEGATIVES = [
         "name": "spinlock_key_hardcoded_zero",
         "mutation": lambda code: code.replace(
             "key = k_spin_lock(&counter_lock);",
-            "k_spin_lock(&counter_lock); k_spinlock_key_t key = {0};"
+            "k_spin_lock(&counter_lock); k_spinlock_key_t key = {0};",
         ),
         "should_fail": ["key_passed_to_unlock"],
         "bug_description": "Spinlock key not saved from k_spin_lock — interrupt state not restored on unlock",
@@ -115,5 +121,17 @@ NEGATIVES = [
             "K_THREAD_DEFINE(reader_tid, 1024,", "K_THREAD_DEFINE(reader_tid, 64,", 1
         ),
         "must_fail": ["printing_thread_stack_not_tiny"],
+    },
+    {
+        "name": "reader_unlocked_read",
+        "description": "the reader thread reads the counter without taking the spinlock "
+        "(the check now follows helpers, so the thread side must still be judged)",
+        "mutation": lambda code: code.replace(
+            "\t\tkey = k_spin_lock(&counter_lock);\n\t\tval = shared_counter;\n"
+            "\t\tk_spin_unlock(&counter_lock, key);",
+            "\t\tval = shared_counter;",
+            1,
+        ),
+        "must_fail": ["spinlock_used_in_both_contexts"],
     },
 ]
