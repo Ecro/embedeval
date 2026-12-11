@@ -1,4 +1,4 @@
-Write a Zephyr RTOS Kconfig fragment (.conf) that configures MCUboot integration for safe firmware updates with image confirmation support.
+Write a Zephyr RTOS Kconfig fragment (.conf) that configures MCUboot integration for safe firmware updates with image confirmation support. The same fragment is applied to the application and to the MCUboot image, so it may hold options of both.
 
 Requirements:
 1. Enable MCUboot bootloader integration

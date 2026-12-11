@@ -235,8 +235,12 @@ def retry_after_abort(code: str) -> bool:
     start = prog.reachers(["dma_start"])
     called = {m.group(1) for b in prog.bodies.values() for m in re.finditer(r"\b(\w+)\s*\(", b)}
     for name, body in prog.bodies.items():
-        if name in prog.callbacks or (name in stop and name in called):
+        if name in prog.callbacks:
             continue
+        # A function that is itself an aborting step (called from elsewhere)
+        # is judged by its caller, unless it holds the retry loop: a wrapper
+        # looping `while (attempt() == -EAGAIN)` retries after the abort.
+        nested_step = name in stop and name in called
         for site in prog.sites(body, stop - {name}):
             # rest of the innermost enclosing block
             depth, end = 0, len(body)
@@ -262,8 +266,11 @@ def retry_after_abort(code: str) -> bool:
                 continue
             in_loop = any(s < site <= e and prog.sites(body[s:e], start)
                           for s, e in _loops(body))
-            later = prog.sites(body[site:], start - {name})
-            if in_loop or later:
+            if in_loop:
+                return True
+            if nested_step:
+                continue
+            if prog.sites(body[site:], start - {name}):
                 return True
     return False
 
@@ -383,9 +390,46 @@ def callback_errors_not_counted(code: str) -> bool:
             tested = any(re.search(p, window) for p in pats) or any(
                 re.search(rf"\b{re.escape(n)}\s*(?:==|!=|<=|>=|<|>)|[!(]\s*{re.escape(n)}\s*[)&|]",
                           window) for n in names[len(stored):])
+            if not tested and _status_returned_and_tested(prog, name, window, stored):
+                tested = True
             if not tested:
                 return False
     return True
+
+
+def _status_returned_and_tested(prog, name: str, window: str, stored: list[str]) -> bool:
+    """The wait's function returns the stored status (`return cb_status;`) and
+    every caller tests what it returns before going on."""
+    if name == "main" or not any(re.search(
+            rf"\breturn\s*\(?\s*(?:atomic_get\s*\(\s*&\s*)?{re.escape(g)}\s*\)?\s*\)?\s*;",
+            window) for g in stored):
+        return False
+    callers = 0
+    for other, body in prog.bodies.items():
+        if other == name or other in prog.callbacks:
+            continue
+        for c in re.finditer(rf"\b{re.escape(name)}\s*\(", body):
+            callers += 1
+            before = body[max(0, c.start() - 40):c.start()]
+            close = _close_of(body, c.end() - 1)
+            after = body[close + 1:close + 12] if close != -1 else ""
+            if re.search(r"\b(?:if|while)\s*\(\s*!?\s*$", before) or re.match(
+                    r"\s*(?:==|!=|<=|>=|<|>)", after):
+                continue
+            a = re.search(r"(\w+)\s*=\s*$", before)
+            if not a:
+                return False
+            rest = body[close + 1:]
+            v = re.escape(a.group(1))
+            nxt = re.search(rf"\b{v}\s*=[^=]", rest)
+            scope = rest[:nxt.start()] if nxt else rest
+            test = re.search(rf"\b{v}\s*(?:==|!=|<=|>=|<|>)|[!(]\s*{v}\s*[)&|]"
+                             rf"|(?:==|!=|<|>)\s*{v}\b|\bswitch\s*\(\s*{v}\b", scope)
+            done = re.search(r"\w*complet\w*\s*(?:\+\+|\+=)|\+\+\s*[\w.\->]*complet",
+                             scope)
+            if not test or (done and done.start() < test.start()):
+                return False
+    return callers > 0
 
 
 def run_checks(generated_code: str) -> list[CheckDetail]:

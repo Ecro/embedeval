@@ -1,4 +1,4 @@
-Write a Zephyr Kconfig fragment for MCUboot that enables RSA image encryption with signature verification.
+Write a Zephyr Kconfig fragment for MCUboot that enables RSA image encryption with signature verification. The same fragment is applied to the application and to the MCUboot image, so it may hold options of both.
 
 Requirements:
 1. Enable CONFIG_BOOT_ENCRYPT_IMAGE=y (image encryption support)

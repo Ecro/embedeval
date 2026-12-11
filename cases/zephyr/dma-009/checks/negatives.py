@@ -26,6 +26,73 @@ def _remove_lines(code: str, pattern: str) -> str:
     return "\n".join(line for line in code.splitlines() if pattern not in line)
 
 
+# 2026-12-11: the callback status may leave the waiting helper as its return
+# value (`return cb_status;`) when every caller tests it before counting a
+# completion. These programs guard that path.
+_HELPER_PROG = """
+#include <zephyr/kernel.h>
+#include <zephyr/drivers/dma.h>
+#include <string.h>
+
+#define TIMEOUT_MS 500
+static const struct device *dma_dev = DEVICE_DT_GET(DT_NODELABEL(dma0));
+static uint8_t src[256], dst[256];
+static struct dma_block_config blk;
+static struct dma_config cfg;
+static K_SEM_DEFINE(done, 0, 1);
+static volatile int cb_status;
+static int completions, timeouts, aborts;
+
+static void cb(const struct device *dev, void *ud, uint32_t ch, int status)
+{
+	cb_status = status;
+	k_sem_give(&done);
+}
+
+static int attempt(void)
+{
+	int ret;
+
+	k_sem_reset(&done);
+	cb_status = -EINPROGRESS;
+	blk.source_address = (uintptr_t)src;
+	blk.dest_address = (uintptr_t)dst;
+	blk.block_size = sizeof(src);
+	cfg.channel_direction = MEMORY_TO_MEMORY;
+	cfg.block_count = 1;
+	cfg.head_block = &blk;
+	cfg.dma_callback = cb;
+	ret = dma_config(dma_dev, 0, &cfg);
+	if (ret < 0) {
+		return ret;
+	}
+	ret = dma_start(dma_dev, 0);
+	if (ret < 0) {
+		return ret;
+	}
+	if (k_sem_take(&done, K_MSEC(TIMEOUT_MS)) != 0) {
+		return -ETIMEDOUT;
+	}
+	return cb_status;
+}
+
+int main(void)
+{
+	int ret;
+
+	for (int i = 0; i < 3; i++) {
+		CALL_AND_COUNT
+		if (ret == -ETIMEDOUT) {
+			timeouts++;
+			dma_stop(dma_dev, 0);
+			aborts++;
+		}
+	}
+	printk("completions=%d timeouts=%d aborts=%d\\n", completions, timeouts, aborts);
+	return 0;
+}
+"""
+
 NEGATIVES = [
     {
         "name": "no_dma_stop",
@@ -168,5 +235,25 @@ NEGATIVES = [
             "(timeout_count ? K_FOREVER : K_MSEC(TIMEOUT_MS)));",
         ),
         "must_fail": ["timeout_mechanism_present"],
+    },
+    {
+        "name": "returned_status_counted_before_test",
+        "description": "the helper returns the callback status, but the caller "
+        "counts a completion before testing it",
+        "mutation": lambda code: _HELPER_PROG.replace(
+            "CALL_AND_COUNT",
+            "ret = attempt();\n\t\tif (memcmp(src, dst, sizeof(src)) == 0) {\n"
+            "\t\t\tcompletions++;\n\t\t\tprintk(\"DMA transfer OK\\n\");\n\t\t}",
+        ),
+        "must_fail": ["callback_error_not_counted_as_completion"],
+    },
+    {
+        "name": "returned_status_discarded",
+        "description": "the helper returns the callback status and the caller drops it",
+        "mutation": lambda code: _HELPER_PROG.replace(
+            "CALL_AND_COUNT",
+            "(void)attempt();\n\t\tret = 0;\n\t\tcompletions++;",
+        ),
+        "must_fail": ["callback_error_not_counted_as_completion"],
     },
 ]

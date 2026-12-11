@@ -1,4 +1,4 @@
-Write a Zephyr Kconfig fragment that configures MCUboot for a dual-core system with a main application image and a network core image.
+Write a Zephyr Kconfig fragment that configures MCUboot for a dual-core system with a main application image and a network core image. The same fragment is applied to the application and to the MCUboot image, so it may hold options of both.
 
 Requirements:
 1. Enable CONFIG_BOOTLOADER_MCUBOOT=y

@@ -1,4 +1,4 @@
-Write a Zephyr Kconfig fragment that enables MCUboot with RSA signing and slot0 validation for secure boot.
+Write a Zephyr Kconfig fragment that enables MCUboot with RSA signing and slot0 validation for secure boot. The same fragment is applied to the application and to the MCUboot image, so it may hold options of both.
 
 Requirements:
 1. Enable CONFIG_BOOTLOADER_MCUBOOT=y

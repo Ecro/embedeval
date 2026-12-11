@@ -27,7 +27,14 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     config = _parse_config(generated_code)
 
     bt_enabled = config.get("CONFIG_BT") == "y"
-    bt_hci_enabled = config.get("CONFIG_BT_HCI") == "y"
+    # BT_HCI is the default of the BT_STACK_SELECTION choice: leaving it out
+    # keeps it; only turning it off or picking BT_CUSTOM removes it.
+    bt_hci_enabled = (
+        config.get("CONFIG_BT_HCI", "y") == "y"
+        and config.get("CONFIG_BT_CUSTOM") != "y"
+        and "# CONFIG_BT_HCI is not set"
+        not in [ln.strip() for ln in generated_code.splitlines()]
+    )
     bt_mesh_enabled = config.get("CONFIG_BT_MESH") == "y"
     bt_mesh_relay_enabled = config.get("CONFIG_BT_MESH_RELAY") == "y"
     bt_mesh_friend_enabled = config.get("CONFIG_BT_MESH_FRIEND") == "y"
@@ -130,12 +137,15 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         "CONFIG_BT_MESH",
         "CONFIG_BT_MESH_RELAY",
     ]
-    all_present = all(config.get(k) == "y" for k in required_configs)
+    all_present = all(
+        bt_hci_enabled if k == "CONFIG_BT_HCI" else config.get(k) == "y"
+        for k in required_configs
+    )
     details.append(
         CheckDetail(
             check_name="all_required_configs_enabled",
             passed=all_present,
-            expected="BT, BT_HCI, BT_MESH, BT_MESH_RELAY all =y",
+            expected="BT, BT_MESH, BT_MESH_RELAY =y; BT_HCI selected (default)",
             actual=str({k: config.get(k, "missing") for k in required_configs}),
             check_type="exact_match",
         )

@@ -1,4 +1,4 @@
-Write a Zephyr Kconfig fragment for MCUboot that enables serial recovery mode over USB CDC ACM.
+Write a Zephyr Kconfig fragment for MCUboot that enables serial recovery mode over USB CDC ACM. The same fragment is applied to the application and to the MCUboot image, so it may hold options of both.
 
 Requirements:
 1. Enable CONFIG_MCUBOOT_SERIAL=y (MCUboot serial recovery protocol)

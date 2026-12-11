@@ -1,4 +1,4 @@
-Write a Zephyr Kconfig fragment that enables MCUboot swap-move mode with automatic revert capability.
+Write a Zephyr Kconfig fragment that enables MCUboot swap-move mode with automatic revert capability. The same fragment is applied to the application and to the MCUboot image, so it may hold options of both.
 
 Requirements:
 1. Enable CONFIG_BOOTLOADER_MCUBOOT=y

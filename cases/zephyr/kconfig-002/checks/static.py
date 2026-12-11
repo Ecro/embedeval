@@ -38,14 +38,21 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
-    # Check 3: CONFIG_BT_HCI=y present (dependency for BT)
-    has_bt_hci = any("CONFIG_BT_HCI=y" in line for line in lines)
+    # Check 3: the HCI stack stays selected. BT_HCI is the default of the
+    # BT_STACK_SELECTION choice, so leaving it out keeps it; only turning it
+    # off or choosing BT_CUSTOM removes the HCI layer.
+    hci_off = any(
+        line.strip()
+        in ("CONFIG_BT_HCI=n", "# CONFIG_BT_HCI is not set", "CONFIG_BT_CUSTOM=y")
+        for line in generated_code.splitlines()
+    )
+    has_bt_hci = not hci_off
     details.append(
         CheckDetail(
             check_name="bt_hci_enabled",
             passed=has_bt_hci,
-            expected="CONFIG_BT_HCI=y",
-            actual="present" if has_bt_hci else "missing",
+            expected="HCI stack selected (CONFIG_BT_HCI=y or left at its default)",
+            actual="selected" if has_bt_hci else "HCI turned off / custom stack",
             check_type="exact_match",
         )
     )
