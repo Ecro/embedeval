@@ -670,5 +670,53 @@
     "passed": 295,
     "failed": 14,
     "pass_at_1": 0.9546925566343042
+  },
+  {
+    "timestamp": "2026-12-11",
+    "model": "claude-code://claude-sonnet-5-5",
+    "total": 309,
+    "passed": 304,
+    "failed": 5,
+    "pass_at_1": 0.9838187702265372
+  },
+  {
+    "timestamp": "2026-12-11",
+    "model": "claude-code://claude-sonnet-5-5",
+    "total": 309,
+    "passed": 304,
+    "failed": 5,
+    "pass_at_1": 0.9838187702265372
+  },
+  {
+    "timestamp": "2026-12-11",
+    "model": "claude-code://claude-sonnet-5-5",
+    "total": 309,
+    "passed": 301,
+    "failed": 8,
+    "pass_at_1": 0.9741100323624595
+  },
+  {
+    "timestamp": "2026-12-11",
+    "model": "claude-code://claude-haiku-5-5",
+    "total": 309,
+    "passed": 266,
+    "failed": 43,
+    "pass_at_1": 0.86084142394822
+  },
+  {
+    "timestamp": "2026-12-11",
+    "model": "claude-code://claude-haiku-5-5",
+    "total": 309,
+    "passed": 269,
+    "failed": 40,
+    "pass_at_1": 0.8705501618122977
+  },
+  {
+    "timestamp": "2026-12-11",
+    "model": "claude-code://claude-haiku-5-5",
+    "total": 309,
+    "passed": 269,
+    "failed": 40,
+    "pass_at_1": 0.8705501618122977
   }
 ]

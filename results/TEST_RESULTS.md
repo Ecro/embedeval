@@ -1,23 +1,126 @@
 # EmbedEval Test Results
 
-*Last updated: 2026-12-10 10:22 UTC*
+*Last updated: 2026-12-11 10:04 UTC*
 
 ## Summary
 
-> **975 case(s) need retesting** — run `/test <model> --retest-only`
+> **1004 case(s) need retesting** — run `/test <model> --retest-only`
 
 | Model | Cases | Passed | Failed | pass@1 | Retest |
 |-------|-------|--------|--------|--------|--------|
-| claude-code://claude-opus-5 | 267 | 187 | 80 | 70.0% | 251 |
-| claude-code://claude-sonnet-5 | 263 | 177 | 86 | 67.3% | 250 |
-| claude-code://claude-sonnet-5-5 | 309 | 295 | 14 | 95.5% | - |
+| claude-code://claude-haiku-5-5 | 309 | 269 | 40 | 87.1% | - |
+| claude-code://claude-opus-5 | 267 | 187 | 80 | 70.0% | 267 |
+| claude-code://claude-sonnet-5 | 263 | 177 | 86 | 67.3% | 263 |
+| claude-code://claude-sonnet-5-5 | 309 | 301 | 8 | 97.4% | - |
 | claude-code://haiku | 233 | 133 | 100 | 57.1% | 233 |
 | claude-code://sonnet | 239 | 163 | 76 | 68.2% | 233 |
 | mock | 8 | 0 | 8 | 0.0% | 8 |
 
+## claude-code://claude-haiku-5-5
+
+| Category | Cases | Passed | pass@1 | Failed Checks |
+|----------|-------|--------|--------|---------------|
+| adc | 2 | 2 | 100% | - |
+| ble | 10 | 9 | 90% | west_build_docker |
+| boot | 9 | 5 | 56% | kconfig_fragment_valid, hidden_encrypt_rsa_not_assigned, kconfig_fragment_valid, boot_upgrade_only_enabled |
+| boot-uboot | 4 | 4 | 100% | - |
+| can-bus | 4 | 1 | 25% | west_build_docker, west_build_docker, west_build_docker |
+| control-dsp | 7 | 7 | 100% | - |
+| device-tree | 10 | 6 | 60% | devicetree_overlay_valid, ctrl_gpios_in_zephyr_user, ctrl_gpios_pins_and_polarity, devicetree_overlay_valid, devicetree_overlay_valid |
+| dma | 13 | 6 | 46% | west_build_docker, west_build_docker, west_build_docker, west_build_docker, west_build_docker (+2) |
+| esp-adc | 1 | 1 | 100% | - |
+| esp-ble | 1 | 0 | 0% | idf_build |
+| esp-gpio | 1 | 1 | 100% | - |
+| esp-i2c | 1 | 1 | 100% | - |
+| esp-nvs | 1 | 1 | 100% | - |
+| esp-ota | 1 | 1 | 100% | - |
+| esp-sleep | 1 | 1 | 100% | - |
+| esp-spi | 1 | 1 | 100% | - |
+| esp-timer | 1 | 1 | 100% | - |
+| esp-wifi | 1 | 1 | 100% | - |
+| fault-diagnosis | 4 | 4 | 100% | - |
+| gpio-basic | 4 | 4 | 100% | - |
+| isr-concurrency | 14 | 14 | 100% | - |
+| kconfig | 10 | 5 | 50% | kconfig_fragment_valid, kconfig_fragment_valid, kconfig_fragment_valid, bt_coex_enabled, kconfig_fragment_valid |
+| linux-driver | 18 | 17 | 94% | thread_handler_sleeps, thread_handler_logs |
+| linux-userspace | 8 | 8 | 100% | - |
+| memory-opt | 13 | 10 | 77% | kconfig_fragment_valid, west_build_docker, kconfig_fragment_valid |
+| modbus | 4 | 2 | 50% | hidden_tests, hidden_tests |
+| networking | 12 | 12 | 100% | - |
+| networking-kernel | 5 | 5 | 100% | - |
+| ota | 11 | 10 | 91% | west_build_docker |
+| ota-rauc | 2 | 2 | 100% | - |
+| ota-swupdate | 4 | 4 | 100% | - |
+| power-mgmt | 11 | 7 | 64% | west_build_docker, west_build_docker, west_build_docker, west_build_docker |
+| pwm | 1 | 1 | 100% | - |
+| register-driver | 5 | 5 | 100% | - |
+| security | 10 | 10 | 100% | - |
+| sensor-driver | 12 | 12 | 100% | - |
+| spi-i2c | 10 | 10 | 100% | - |
+| stm32-adc | 1 | 1 | 100% | - |
+| stm32-dma | 1 | 1 | 100% | - |
+| stm32-freertos | 2 | 2 | 100% | - |
+| stm32-gpio | 1 | 1 | 100% | - |
+| stm32-i2c | 1 | 1 | 100% | - |
+| stm32-lowpower | 1 | 0 | 0% | stm32_build |
+| stm32-spi | 1 | 1 | 100% | - |
+| stm32-timer | 1 | 1 | 100% | - |
+| stm32-uart | 1 | 1 | 100% | - |
+| storage | 13 | 11 | 85% | hidden_tests, west_build_docker |
+| threading | 15 | 14 | 93% | west_build_docker |
+| timer | 13 | 13 | 100% | - |
+| uart | 5 | 5 | 100% | - |
+| watchdog | 12 | 12 | 100% | - |
+| yocto | 14 | 14 | 100% | - |
+
+### Failed Cases (40)
+
+| Case | Layer | Failed Checks | Tested |
+|------|-------|---------------|--------|
+| ble-010 | L1 | west_build_docker | 2026-12-11 |
+| boot-004 | L1 | kconfig_fragment_valid | 2026-12-11 |
+| boot-006 | L0 | hidden_encrypt_rsa_not_assigned | 2026-12-11 |
+| boot-008 | L1 | kconfig_fragment_valid | 2026-12-11 |
+| boot-009 | L0 | boot_upgrade_only_enabled | 2026-12-11 |
+| can-bus-001 | L1 | west_build_docker | 2026-12-11 |
+| can-bus-003 | L1 | west_build_docker | 2026-12-11 |
+| can-bus-004 | L1 | west_build_docker | 2026-12-11 |
+| device-tree-002 | L1 | devicetree_overlay_valid | 2026-12-11 |
+| device-tree-005 | L3 | ctrl_gpios_in_zephyr_user, ctrl_gpios_pins_and_polarity | 2026-12-11 |
+| device-tree-007 | L1 | devicetree_overlay_valid | 2026-12-11 |
+| device-tree-008 | L1 | devicetree_overlay_valid | 2026-12-11 |
+| dma-004 | L1 | west_build_docker | 2026-12-11 |
+| dma-005 | L1 | west_build_docker | 2026-12-11 |
+| dma-006 | L1 | west_build_docker | 2026-12-11 |
+| dma-008 | L1 | west_build_docker | 2026-12-11 |
+| dma-009 | L1 | west_build_docker | 2026-12-11 |
+| dma-010 | L1 | west_build_docker | 2026-12-11 |
+| dma-012 | L1 | west_build_docker | 2026-12-11 |
+| esp-ble-001 | L1 | idf_build | 2026-12-11 |
+| kconfig-002 | L1 | kconfig_fragment_valid | 2026-12-11 |
+| kconfig-005 | L1 | kconfig_fragment_valid | 2026-12-11 |
+| kconfig-006 | L1 | kconfig_fragment_valid | 2026-12-11 |
+| kconfig-007 | L0 | bt_coex_enabled | 2026-12-11 |
+| kconfig-010 | L1 | kconfig_fragment_valid | 2026-12-11 |
+| linux-driver-012 | L3 | thread_handler_sleeps, thread_handler_logs | 2026-12-11 |
+| memory-opt-002 | L1 | kconfig_fragment_valid | 2026-12-11 |
+| memory-opt-004 | L1 | west_build_docker | 2026-12-11 |
+| memory-opt-008 | L1 | kconfig_fragment_valid | 2026-12-11 |
+| modbus-002 | L2 | hidden_tests | 2026-12-11 |
+| modbus-003 | L2 | hidden_tests | 2026-12-11 |
+| ota-009 | L1 | west_build_docker | 2026-12-11 |
+| power-mgmt-001 | L1 | west_build_docker | 2026-12-11 |
+| power-mgmt-004 | L1 | west_build_docker | 2026-12-11 |
+| power-mgmt-005 | L1 | west_build_docker | 2026-12-11 |
+| power-mgmt-010 | L1 | west_build_docker | 2026-12-11 |
+| stm32-lowpower-001 | L1 | stm32_build | 2026-12-11 |
+| storage-002 | L2 | hidden_tests | 2026-12-11 |
+| storage-012 | L1 | west_build_docker | 2026-12-11 |
+| threading-011 | L1 | west_build_docker | 2026-12-11 |
+
 ## claude-code://claude-opus-5
 
-### Needs Retest (251)
+### Needs Retest (267)
 
 - **adc-001** (was PASS, tested 2026-09-09)
 - **adc-002** (was PASS, tested 2026-09-09)
@@ -41,6 +144,9 @@
 - **boot-009** (was PASS, tested 2026-09-09)
 - **boot-010** (was PASS, tested 2026-09-09)
 - **boot-uboot-001** (was PASS, tested 2026-09-09)
+- **boot-uboot-002** (was PASS, tested 2026-09-09)
+- **boot-uboot-003** (was PASS, tested 2026-09-09)
+- **boot-uboot-004** (was PASS, tested 2026-09-09)
 - **device-tree-001** (was PASS, tested 2026-09-09)
 - **device-tree-002** (was PASS, tested 2026-09-09)
 - **device-tree-003** (was PASS, tested 2026-09-09)
@@ -100,6 +206,7 @@
 - **kconfig-009** (was PASS, tested 2026-09-09)
 - **kconfig-010** (was PASS, tested 2026-09-09)
 - **linux-driver-001** (was PASS, tested 2026-09-09)
+- **linux-driver-002** (was PASS, tested 2026-09-09)
 - **linux-driver-003** (was PASS, tested 2026-09-09)
 - **linux-driver-004** (was PASS, tested 2026-09-09)
 - **linux-driver-005** (was PASS, tested 2026-09-09)
@@ -120,6 +227,7 @@
 - **linux-userspace-002** (was PASS, tested 2026-09-09)
 - **linux-userspace-003** (was PASS, tested 2026-09-09)
 - **linux-userspace-004** (was PASS, tested 2026-09-09)
+- **linux-userspace-005** (was PASS, tested 2026-09-09)
 - **linux-userspace-006** (was PASS, tested 2026-09-09)
 - **linux-userspace-007** (was PASS, tested 2026-09-09)
 - **linux-userspace-008** (was PASS, tested 2026-09-09)
@@ -251,6 +359,7 @@
 - **timer-005** (was PASS, tested 2026-09-09)
 - **timer-006** (was PASS, tested 2026-09-09)
 - **timer-007** (was FAIL, tested 2026-09-09)
+- **timer-008** (was PASS, tested 2026-09-09)
 - **timer-009** (was PASS, tested 2026-09-09)
 - **timer-010** (was PASS, tested 2026-09-09)
 - **uart-001** (was PASS, tested 2026-09-09)
@@ -266,10 +375,20 @@
 - **watchdog-008** (was PASS, tested 2026-09-09)
 - **watchdog-009** (was FAIL, tested 2026-09-09)
 - **watchdog-010** (was PASS, tested 2026-09-09)
+- **yocto-001** (was PASS, tested 2026-09-09)
+- **yocto-002** (was PASS, tested 2026-09-09)
+- **yocto-003** (was PASS, tested 2026-09-09)
 - **yocto-004** (was PASS, tested 2026-09-09)
+- **yocto-005** (was FAIL, tested 2026-09-09)
+- **yocto-006** (was PASS, tested 2026-09-09)
 - **yocto-007** (was FAIL, tested 2026-09-09)
+- **yocto-008** (was PASS, tested 2026-09-09)
 - **yocto-009** (was PASS, tested 2026-09-09)
+- **yocto-010** (was PASS, tested 2026-09-09)
+- **yocto-011** (was PASS, tested 2026-09-09)
+- **yocto-012** (was PASS, tested 2026-09-09)
 - **yocto-013** (was PASS, tested 2026-09-09)
+- **yocto-014** (was FAIL, tested 2026-09-09)
 
 | Category | Cases | Passed | pass@1 | Failed Checks |
 |----------|-------|--------|--------|---------------|
@@ -402,13 +521,13 @@
 | uart-003 | L1 | west_build_docker | 2026-09-09 | RETEST |
 | watchdog-004 | L0 | separate_channel_ids, both_channels_fed | 2026-09-09 | RETEST |
 | watchdog-009 | L0 | window_min_greater_than_zero, window_max_greater_than_zero, window_min_less_than_max | 2026-09-09 | RETEST |
-| yocto-005 | L3 | no_custom_do_compile | 2026-09-09 | - |
+| yocto-005 | L3 | no_custom_do_compile | 2026-09-09 | RETEST |
 | yocto-007 | L3 | rootfs_size_uses_weak_assignment | 2026-09-09 | RETEST |
-| yocto-014 | L3 | no_make_test_in_install_ptest | 2026-09-09 | - |
+| yocto-014 | L3 | no_make_test_in_install_ptest | 2026-09-09 | RETEST |
 
 ## claude-code://claude-sonnet-5
 
-### Needs Retest (250)
+### Needs Retest (263)
 
 - **adc-001** (was PASS, tested 2026-07-19)
 - **adc-002** (was PASS, tested 2026-07-19)
@@ -432,6 +551,9 @@
 - **boot-009** (was PASS, tested 2026-07-19)
 - **boot-010** (was PASS, tested 2026-07-19)
 - **boot-uboot-001** (was PASS, tested 2026-07-19)
+- **boot-uboot-002** (was PASS, tested 2026-07-19)
+- **boot-uboot-003** (was PASS, tested 2026-07-19)
+- **boot-uboot-004** (was PASS, tested 2026-07-19)
 - **device-tree-001** (was PASS, tested 2026-07-19)
 - **device-tree-002** (was PASS, tested 2026-07-19)
 - **device-tree-003** (was PASS, tested 2026-07-19)
@@ -491,6 +613,7 @@
 - **kconfig-009** (was PASS, tested 2026-07-19)
 - **kconfig-010** (was FAIL, tested 2026-07-19)
 - **linux-driver-001** (was PASS, tested 2026-07-19)
+- **linux-driver-002** (was PASS, tested 2026-07-19)
 - **linux-driver-003** (was PASS, tested 2026-07-19)
 - **linux-driver-004** (was PASS, tested 2026-07-19)
 - **linux-driver-005** (was PASS, tested 2026-07-19)
@@ -509,6 +632,7 @@
 - **linux-userspace-002** (was PASS, tested 2026-07-19)
 - **linux-userspace-003** (was PASS, tested 2026-07-19)
 - **linux-userspace-004** (was PASS, tested 2026-07-19)
+- **linux-userspace-005** (was PASS, tested 2026-07-19)
 - **linux-userspace-006** (was PASS, tested 2026-07-19)
 - **linux-userspace-007** (was PASS, tested 2026-07-19)
 - **linux-userspace-008** (was FAIL, tested 2026-07-19)
@@ -642,6 +766,7 @@
 - **timer-007** (was FAIL, tested 2026-07-19)
 - **timer-008** (was PASS, tested 2026-07-19)
 - **timer-009** (was PASS, tested 2026-07-19)
+- **timer-010** (was PASS, tested 2026-07-19)
 - **uart-001** (was PASS, tested 2026-07-19)
 - **uart-002** (was PASS, tested 2026-07-19)
 - **uart-003** (was FAIL, tested 2026-07-19)
@@ -655,11 +780,18 @@
 - **watchdog-008** (was PASS, tested 2026-07-19)
 - **watchdog-009** (was FAIL, tested 2026-07-19)
 - **watchdog-010** (was PASS, tested 2026-07-19)
+- **yocto-001** (was PASS, tested 2026-07-19)
+- **yocto-002** (was FAIL, tested 2026-07-19)
+- **yocto-003** (was FAIL, tested 2026-07-19)
 - **yocto-004** (was FAIL, tested 2026-07-19)
+- **yocto-005** (was FAIL, tested 2026-07-19)
 - **yocto-006** (was PASS, tested 2026-07-19)
 - **yocto-007** (was FAIL, tested 2026-07-19)
+- **yocto-008** (was PASS, tested 2026-07-19)
 - **yocto-009** (was PASS, tested 2026-07-19)
 - **yocto-010** (was PASS, tested 2026-07-19)
+- **yocto-011** (was PASS, tested 2026-07-19)
+- **yocto-012** (was PASS, tested 2026-07-19)
 
 | Category | Cases | Passed | pass@1 | Failed Checks |
 |----------|-------|--------|--------|---------------|
@@ -796,10 +928,10 @@
 | uart-003 | L1 | west_build_docker | 2026-07-19 | RETEST |
 | watchdog-004 | L3 | distinct_channel_timeouts | 2026-07-19 | RETEST |
 | watchdog-009 | L0 | window_min_greater_than_zero, window_max_greater_than_zero, window_min_less_than_max | 2026-07-19 | RETEST |
-| yocto-002 | L0 | lic_files_chksum, srcrev_defined | 2026-07-19 | - |
-| yocto-003 | L0 | summary_defined, license_defined, inherit_systemd, systemd_service_var (+2) | 2026-07-19 | - |
+| yocto-002 | L0 | lic_files_chksum, srcrev_defined | 2026-07-19 | RETEST |
+| yocto-003 | L0 | summary_defined, license_defined, inherit_systemd, systemd_service_var (+2) | 2026-07-19 | RETEST |
 | yocto-004 | L0 | depends_defined, rdepends_defined, do_install_defined | 2026-07-19 | RETEST |
-| yocto-005 | L0 | summary_defined, license_defined, inherit_module, src_uri_defined (+2) | 2026-07-19 | - |
+| yocto-005 | L0 | summary_defined, license_defined, inherit_module, src_uri_defined (+2) | 2026-07-19 | RETEST |
 | yocto-007 | L3 | rootfs_size_uses_weak_assignment | 2026-07-19 | RETEST |
 
 ## claude-code://claude-sonnet-5-5
@@ -810,10 +942,10 @@
 | ble | 10 | 10 | 100% | - |
 | boot | 9 | 7 | 78% | kconfig_fragment_valid, hidden_encrypt_rsa_not_assigned |
 | boot-uboot | 4 | 4 | 100% | - |
-| can-bus | 4 | 4 | 100% | - |
+| can-bus | 4 | 3 | 75% | west_build_docker |
 | control-dsp | 7 | 7 | 100% | - |
 | device-tree | 10 | 9 | 90% | devicetree_overlay_valid |
-| dma | 13 | 12 | 92% | dma_source_address_valid |
+| dma | 13 | 12 | 92% | west_build_docker |
 | esp-adc | 1 | 1 | 100% | - |
 | esp-ble | 1 | 1 | 100% | - |
 | esp-gpio | 1 | 1 | 100% | - |
@@ -826,13 +958,13 @@
 | esp-wifi | 1 | 1 | 100% | - |
 | fault-diagnosis | 4 | 4 | 100% | - |
 | gpio-basic | 4 | 4 | 100% | - |
-| isr-concurrency | 14 | 13 | 93% | single_producer_context |
-| kconfig | 10 | 6 | 60% | kconfig_fragment_valid, kconfig_fragment_valid, kconfig_fragment_valid, kconfig_fragment_valid |
+| isr-concurrency | 14 | 14 | 100% | - |
+| kconfig | 10 | 9 | 90% | kconfig_fragment_valid |
 | linux-driver | 18 | 18 | 100% | - |
 | linux-userspace | 8 | 8 | 100% | - |
 | memory-opt | 13 | 13 | 100% | - |
 | modbus | 4 | 4 | 100% | - |
-| networking | 12 | 11 | 92% | recv_buffer_distinct_from_tmp_buf |
+| networking | 12 | 12 | 100% | - |
 | networking-kernel | 5 | 5 | 100% | - |
 | ota | 11 | 11 | 100% | - |
 | ota-rauc | 2 | 2 | 100% | - |
@@ -840,8 +972,8 @@
 | power-mgmt | 11 | 10 | 91% | west_build_docker |
 | pwm | 1 | 1 | 100% | - |
 | register-driver | 5 | 5 | 100% | - |
-| security | 10 | 9 | 90% | hidden_tests |
-| sensor-driver | 12 | 11 | 92% | west_build_docker |
+| security | 10 | 10 | 100% | - |
+| sensor-driver | 12 | 12 | 100% | - |
 | spi-i2c | 10 | 10 | 100% | - |
 | stm32-adc | 1 | 1 | 100% | - |
 | stm32-dma | 1 | 1 | 100% | - |
@@ -852,31 +984,25 @@
 | stm32-spi | 1 | 1 | 100% | - |
 | stm32-timer | 1 | 1 | 100% | - |
 | stm32-uart | 1 | 1 | 100% | - |
-| storage | 13 | 13 | 100% | - |
+| storage | 13 | 12 | 92% | west_build_docker |
 | threading | 15 | 15 | 100% | - |
 | timer | 13 | 13 | 100% | - |
 | uart | 5 | 5 | 100% | - |
-| watchdog | 12 | 11 | 92% | west_build_docker |
+| watchdog | 12 | 12 | 100% | - |
 | yocto | 14 | 14 | 100% | - |
 
-### Failed Cases (14)
+### Failed Cases (8)
 
 | Case | Layer | Failed Checks | Tested |
 |------|-------|---------------|--------|
-| boot-004 | L1 | kconfig_fragment_valid | 2026-12-10 |
-| boot-006 | L0 | hidden_encrypt_rsa_not_assigned | 2026-12-10 |
-| device-tree-007 | L1 | devicetree_overlay_valid | 2026-12-10 |
-| dma-010 | L3 | dma_source_address_valid | 2026-12-10 |
-| isr-concurrency-010 | L3 | single_producer_context | 2026-12-10 |
-| kconfig-002 | L1 | kconfig_fragment_valid | 2026-12-10 |
-| kconfig-005 | L1 | kconfig_fragment_valid | 2026-12-10 |
-| kconfig-006 | L1 | kconfig_fragment_valid | 2026-12-10 |
-| kconfig-010 | L1 | kconfig_fragment_valid | 2026-12-10 |
-| networking-009 | L3 | recv_buffer_distinct_from_tmp_buf | 2026-12-10 |
-| power-mgmt-005 | L1 | west_build_docker | 2026-12-10 |
-| security-002 | L2 | hidden_tests | 2026-12-10 |
-| sensor-driver-010 | L1 | west_build_docker | 2026-12-10 |
-| watchdog-006 | L1 | west_build_docker | 2026-12-10 |
+| boot-004 | L1 | kconfig_fragment_valid | 2026-12-11 |
+| boot-006 | L0 | hidden_encrypt_rsa_not_assigned | 2026-12-11 |
+| can-bus-002 | L1 | west_build_docker | 2026-12-11 |
+| device-tree-007 | L1 | devicetree_overlay_valid | 2026-12-11 |
+| dma-012 | L1 | west_build_docker | 2026-12-11 |
+| kconfig-005 | L1 | kconfig_fragment_valid | 2026-12-11 |
+| power-mgmt-003 | L1 | west_build_docker | 2026-12-11 |
+| storage-003 | L1 | west_build_docker | 2026-12-11 |
 
 ## claude-code://haiku
 
