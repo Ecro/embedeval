@@ -185,7 +185,7 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     code = strip_comments(generated_code)
     read_vars = set(re.findall(r"\bcounter_get_value\s*\([^,]+,\s*&\s*(\w+)\s*\)", code))
     tick_exprs = re.findall(r"\.\s*ticks\s*=\s*([^,;}]+)", code)
-    absolute = "COUNTER_ALARM_CFG_ABSOLUTE" in code
+    absolute = scoped_contains(code, "COUNTER_ALARM_CFG_ABSOLUTE")
     offset_from_reading = not absolute and any(
         re.search(rf"\b{re.escape(v)}\b", expr) for expr in tick_exprs for v in read_vars
     )

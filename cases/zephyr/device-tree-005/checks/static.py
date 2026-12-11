@@ -1,6 +1,6 @@
 """Static checks for the multi-peripheral Device Tree overlay."""
 
-from embedeval.check_utils import dt_node_bodies, strip_comments
+from embedeval.check_utils import dt_node_bodies, scoped_contains, strip_comments
 from embedeval.models import CheckDetail
 
 
@@ -23,7 +23,7 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
     present = {
         "&i2c0": bool(dt_node_bodies(code, "&i2c0")),
         "&spi1": bool(dt_node_bodies(code, "&spi1")),
-        "ctrl-gpios": "ctrl-gpios" in code,
+        "ctrl-gpios": scoped_contains(code, "ctrl-gpios", scope="code_only"),
     }
     details.append(
         CheckDetail(
