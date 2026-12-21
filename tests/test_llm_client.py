@@ -9,11 +9,15 @@ import pytest
 from embedeval.llm_client import (
     _PROSE_RETRY_SUFFIX,
     MOCK_C_CODE,
+    ModelCallError,
+    ModelRefusalError,
     _call_claude_code,
     _extract_code,
+    _is_model,
     _looks_like_prose,
     _parse_claude_code_json,
     call_model,
+    split_effort,
 )
 
 
@@ -240,6 +244,111 @@ class TestClaudeCodeCall:
         with pytest.raises(RuntimeError, match="timed out"):
             _call_claude_code("claude-code://sonnet", "prompt", timeout=30.0)
         assert mock_run.call_count == 2
+
+
+def _cli_result(returncode: int = 0, **overrides: object) -> MagicMock:
+    """A finished ``claude -p`` process with a JSON result on stdout."""
+    payload = json.loads(TestClaudeCodeCall._ok_stdout()) | overrides
+    return TestClaudeCodeCall._completed(json.dumps(payload), returncode)
+
+
+class TestEffortSuffix:
+    """``model@effort`` pins the reasoning effort and stays in the name."""
+
+    def test_known_level_is_split_off(self) -> None:
+        assert split_effort("claude-opus-5-6@high") == ("claude-opus-5-6", "high")
+
+    @pytest.mark.parametrize(
+        "model", ["claude-opus-5-6", "vertex_ai/claude-opus-5@20250929", "", "@"]
+    )
+    def test_anything_else_is_left_alone(self, model: str) -> None:
+        assert split_effort(model) == (model, None)
+
+    @patch("embedeval.llm_client.subprocess.run")
+    def test_passed_to_the_cli(self, mock_run: MagicMock) -> None:
+        mock_run.return_value = _cli_result()
+        model = "claude-code://claude-opus-5-6@high"
+        response = _call_claude_code(model, "prompt", timeout=30.0)
+        cmd = mock_run.call_args.args[0]
+        assert cmd[cmd.index("--effort") + 1] == "high"
+        assert cmd[cmd.index("--model") + 1] == "claude-opus-5-6"
+        assert response.model == model
+
+    @patch("embedeval.llm_client.litellm")
+    def test_passed_to_litellm_only_when_given(self, mock_litellm: MagicMock) -> None:
+        mock_litellm.completion.return_value = TestRetryLogic._make_mock_response()
+        mock_litellm.completion_cost.return_value = 0.0
+        for model in ("gpt-4@low", "gpt-4"):
+            call_model(model=model, prompt="x", rate_limit_delay=0.0)
+        pinned, default = mock_litellm.completion.call_args_list
+        assert pinned.kwargs["model"] == "gpt-4"
+        assert pinned.kwargs["reasoning_effort"] == "low"
+        assert "reasoning_effort" not in default.kwargs
+
+
+class TestWhoAnswered:
+    """A refusal and another model's answer must not pass for a wrong answer."""
+
+    @pytest.mark.parametrize(
+        ("requested", "served", "same"),
+        [
+            ("claude-opus-5-6", "claude-opus-5-6", True),
+            ("claude-opus-5-6", "claude-opus-5-6[1m]", True),
+            ("claude-opus-5-6[1m]", "claude-opus-5-6", True),
+            ("claude-haiku-5-5", "claude-haiku-5-5-20260101", True),
+            ("sonnet", "claude-sonnet-5-6", True),
+            ("claude-opus-5", "claude-opus-5-6", False),
+            ("claude-opus-5-6", "claude-opus-5-5", False),
+            ("sonnet", "claude-opus-5-6", False),
+        ],
+    )
+    def test_is_model(self, requested: str, served: str, same: bool) -> None:
+        assert _is_model(requested, served) is same
+
+    @patch("embedeval.llm_client.subprocess.run")
+    def test_background_helper_model_is_fine(self, mock_run: MagicMock) -> None:
+        mock_run.return_value = _cli_result(
+            modelUsage={
+                "claude-haiku-5-5": {"outputTokens": 9},
+                "claude-opus-5-6": {"outputTokens": 900},
+            }
+        )
+        response = _call_claude_code("claude-code://claude-opus-5-6", "p", timeout=30.0)
+        assert "int main" in response.generated_code
+
+    @patch("embedeval.llm_client.subprocess.run")
+    def test_substituted_model_is_an_error(self, mock_run: MagicMock) -> None:
+        mock_run.return_value = _cli_result(
+            modelUsage={"claude-opus-5-5": {"outputTokens": 900}}
+        )
+        with pytest.raises(ModelCallError, match="answered by claude-opus-5-5"):
+            _call_claude_code("claude-code://claude-opus-5-6", "p", timeout=30.0)
+
+    @patch("embedeval.llm_client.subprocess.run")
+    def test_refusal_is_not_retried(self, mock_run: MagicMock) -> None:
+        mock_run.return_value = _cli_result(
+            returncode=1, stop_reason="refusal", is_error=True, result="declined"
+        )
+        with pytest.raises(ModelRefusalError, match="declined"):
+            _call_claude_code("claude-code://claude-opus-5-6", "p", timeout=30.0)
+        assert mock_run.call_count == 1
+
+    @patch("embedeval.llm_client.litellm")
+    def test_litellm_refusal(self, mock_litellm: MagicMock) -> None:
+        response = TestRetryLogic._make_mock_response()
+        response.choices[0].finish_reason = "content_filter"
+        mock_litellm.completion.return_value = response
+        with pytest.raises(ModelRefusalError):
+            call_model(model="gpt-4", prompt="x", rate_limit_delay=0.0)
+        assert mock_litellm.completion.call_count == 1
+
+    @patch("embedeval.llm_client.litellm")
+    def test_unpriced_model_keeps_its_answer(self, mock_litellm: MagicMock) -> None:
+        mock_litellm.completion.return_value = TestRetryLogic._make_mock_response()
+        mock_litellm.completion_cost.side_effect = ValueError("model isn't mapped")
+        response = call_model(model="new-model", prompt="x", rate_limit_delay=0.0)
+        assert response.generated_code == "int main() { return 0; }"
+        assert response.cost_usd == 0.0
 
 
 class TestContextFiles:

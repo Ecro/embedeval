@@ -4,7 +4,7 @@
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.12%2B-blue)]()
 [![Cases](https://img.shields.io/badge/cases-309-orange)]()
-[![Tests](https://img.shields.io/badge/tests-3798-green)]()
+[![Tests](https://img.shields.io/badge/tests-3902-green)]()
 
 **LLM Embedded Domain Knowledge Probe** — Do LLMs actually understand embedded firmware, or do they just pattern-match?
 
@@ -57,8 +57,8 @@ Aggregate pass@1 over the full public + private held-out case set. **Scores are 
 
 | Model | pass@1 | Samples | 95% CI | Stability | Weakest Category | Strongest | Cases | Checks |
 |-------|--------|---------|--------|-----------|------------------|-----------|-------|--------|
-| **Sonnet 5.5** | **98.1%** | n=3 mean | [97.0%, 98.8%] | 98.4% | can-bus (75%), boot (85%), device-tree (90%) | 21 categories at 100% | 309 (2026-12-11) | 2026-12 |
-| **Haiku 5.5** | **86.7%** | n=3 mean | [84.4%, 88.8%] | 85.1% | can-bus (33%), device-tree (53%), kconfig (57%) | 10 categories at 100% | 309 (2026-12-11) | 2026-12 |
+| **Sonnet 5.5** | **98.1%** | n=3 mean | [96.1%, 99.0%] | 98.4% | can-bus (75%), boot (85%), device-tree (90%) | 21 categories at 100% | 309 (2026-12-11) | 2026-12 |
+| **Haiku 5.5** | **86.7%** | n=3 mean | [83.2%, 89.6%] | 85.1% | can-bus (33%), device-tree (53%), kconfig (57%) | 10 categories at 100% | 309 (2026-12-11) | 2026-12 |
 | Opus 5 | 70.0% | n=1 | [64.3%, 75.2%] | — | isr-concurrency (31%), dma (38%), threading (40%) | boot, device-tree, pwm (100%) | 267 (2026-09-08) | 2026-09 |
 | Sonnet 4.6 | 68.0% | n=3 mean | [64.4%, 71.3%] | 87.1% | isr-concurrency (23%), dma (31%), threading (33%) | adc, device-tree, pwm (100%) | 233 (2026-04-12) | pre-audit |
 | Sonnet 5 | 67.0% | n=3 mean | [63.7%, 70.2%] | 82.1% | dma (31%), isr-concurrency (41%), threading (49%) | boot, adc, pwm (100%) | 263 (2026-07-19) | pre-audit |
@@ -134,6 +134,16 @@ pip install uv  # if not installed
 git clone https://github.com/Ecro/embedeval.git
 cd embedeval
 uv sync
+
+# Docker images for real builds (L1/L2, EMBEDEVAL_ENABLE_BUILD=docker)
+docker build -t embedeval-zephyr:latest .
+docker build -t embedeval-stm32:latest docker/stm32
+docker build -t embedeval-linux:latest docker/linux
+docker pull espressif/idf:v5.4.1
+
+# Pin the reasoning effort (low|medium|high|xhigh|max); without a suffix the
+# model's own default applies, which differs between models
+uv run embedeval run --model claude-code://claude-opus-5-6@high --cases cases/
 
 # Run benchmark (L0 + L3 static checks, no Docker needed)
 uv run embedeval run --model claude-code://sonnet --cases cases/
@@ -356,7 +366,7 @@ cases/isr-concurrency-003/
 
 ```
 embedeval/
-├── src/embedeval/           # Core library (27 modules)
+├── src/embedeval/           # Core library (29 modules)
 │   ├── cli.py               # Typer CLI entry point
 │   ├── runner.py            # Case discovery, filtering, benchmark orchestration
 │   ├── llm_client.py        # LiteLLM + claude-code:// + mock providers
@@ -388,6 +398,7 @@ embedeval/
 ├── external_benchmarks.yaml # HumanEval/SWE-bench reference scores
 ├── Dockerfile               # Zephyr SDK build image (embedeval-zephyr)
 ├── docker/stm32/            # STM32F407 HAL + FreeRTOS build image (embedeval-stm32)
+├── docker/linux/            # Linux 5.15/6.8 module, userspace, eBPF, udev, systemd (embedeval-linux)
 └── .github/workflows/       # CI + benchmark dispatch + case validation
 ```
 
@@ -426,6 +437,7 @@ Documented in [LLM-EMBEDDED-CONSIDERATIONS.md](docs/LLM-EMBEDDED-CONSIDERATIONS.
 
 - **Platform bias** — 72% Zephyr; ESP-IDF and STM32 HAL (incl. FreeRTOS) have 10 cases each
 - **ESP-IDF / STM32 build since 2026-12-10, runtime only partly.** In Docker mode ESP-IDF answers build with `idf.py` in Espressif's image (`espressif/idf:v5.4.1`) and, for the 3 cases whose reference runs in Espressif's QEMU, run there (a panic fails L2); STM32 answers compile and link for an STM32F407VG in `embedeval-stm32` (`docker build -t embedeval-stm32:latest docker/stm32`) but are not run. Before that, both auto-passed L1 and L2, and older results for these cases are L0 + L3 results. On the held-out violation set the real builds caught no violation the regex checks had missed (ESP-IDF 34.6%, STM32 45.5% before and after): what these cases lack is behavioural checks, not a compiler.
+- **Embedded Linux is built since 2026-12-22, not run.** Kernel modules compile against Linux 5.15 or 6.8 headers and resolve against `Module.symvers`; userspace C links with libgpiod v2 and libsystemd; eBPF, udev and systemd answers go through `clang -target bpf`, `udevadm verify` and `systemd-analyze verify` (`docker build -t embedeval-linux:latest docker/linux`). Published scores predate this and are L0 + L3 results for these 30 cases. Yocto, U-Boot and RAUC cases are still graded by regex.
 - **L3 precision** — Static heuristic checks are regex-based; true semantic verification needs L1/L2
 - **Single-file scope** — Cases test single-file code generation, not multi-file project scaffolding
 - **Difficulty calibration** — Assigned labels may not match empirical difficulty (IRT calibration module in `src/embedeval/difficulty.py`)

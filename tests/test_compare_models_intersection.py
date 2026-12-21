@@ -204,3 +204,28 @@ def test_format_markdown_runs_and_reports_delta():
     assert "Benchmark Delta" in md
     assert "+50.0%p" in md  # base 50% -> new 100% on the 2 common cases
     assert "Intersection" in md
+
+
+# ---------- paired difference ----------
+
+
+def test_paired_section_calls_a_large_gain_real():
+    cats = {f"c{i}": "x" for i in range(60)}
+    base = mod.build_model_result("b", [{c: i >= 15 for i, c in enumerate(cats)}], cats)
+    new = mod.build_model_result("n", [dict.fromkeys(cats, True)], cats)
+    text = "\n".join(mod._paired_section(new, base))
+    assert "+25.0%p" in text
+    assert "real at the 5% level" in text
+
+
+def test_paired_section_calls_one_flip_noise():
+    cats = {f"c{i}": "x" for i in range(60)}
+    base = mod.build_model_result("b", [{c: i > 0 for i, c in enumerate(cats)}], cats)
+    new = mod.build_model_result("n", [dict.fromkeys(cats, True)], cats)
+    assert "within sampling noise" in "\n".join(mod._paired_section(new, base))
+
+
+def test_paired_section_without_common_cases():
+    a = mod.build_model_result("a", [{"x": True}], {})
+    b = mod.build_model_result("b", [{"y": True}], {})
+    assert "Not computed" in "\n".join(mod._paired_section(a, b))

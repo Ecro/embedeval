@@ -3,16 +3,19 @@
 from math import comb
 
 from embedeval.models import (
+    CaseCategory,
+    CaseTier,
     EvalResult,
     LayerResult,
+    TaskFormat,
     TokenUsage,
 )
 from embedeval.scorer import (
     _calculate_pass_at_k,
     _count_quality_passes,
     score,
-    wilson_ci,
 )
+from embedeval.stats import wilson_ci
 
 
 def _make_result(
@@ -338,7 +341,7 @@ class TestBenchmarkReportMetadata:
 
     def test_default_metadata(self) -> None:
         report = score([_make_result()])
-        assert report.temperature == 0.0
+        assert report.temperature is None
         assert report.n_samples_per_case == 1
         assert report.n_runs == 1
 
@@ -552,3 +555,65 @@ class TestQualityScoring:
         results = [_make_result(passed=True)]
         report = score(results)
         assert report.models[0].pass_at_1_quality >= 0.0
+
+
+class TestInvalidAndRefusedSamples:
+    """Harness failures leave the score; refusals stay in it. Both are counted."""
+
+    def test_invalid_sample_is_left_out_and_counted(self) -> None:
+        bad = _make_result(case_id="case-002", passed=False, failed_at_layer=0)
+        bad.invalid_reason = "ModelCallError: timeout"
+        report = score([_make_result(), bad])
+        assert report.models[0].pass_at_1 == 1.0
+        assert report.models[0].total_cases == 1
+        assert report.models[0].invalid_samples == 1
+
+    def test_refusal_is_a_failure(self) -> None:
+        refused = _make_result(case_id="case-002", passed=False, failed_at_layer=0)
+        refused.refused = True
+        report = score([_make_result(), refused])
+        assert report.models[0].pass_at_1 == 0.5
+        assert report.models[0].refused_samples == 1
+
+    def test_only_invalid_samples_gives_an_empty_report(self) -> None:
+        bad = _make_result(passed=False, failed_at_layer=0)
+        bad.invalid_reason = "x"
+        assert score([bad]).models == []
+
+
+class TestSlicePassAt1:
+    """Slices average samples per case; "any attempt passed" is pass@n."""
+
+    def _results(self) -> list[EvalResult]:
+        results = [
+            _make_result(attempt=1, passed=False, failed_at_layer=3),
+            _make_result(attempt=2, passed=True),
+        ]
+        for r in results:
+            r.category = CaseCategory.ADC
+            r.tier = CaseTier.CORE
+            r.task_format = TaskFormat.FIX
+        return results
+
+    def test_slices_agree_with_the_model_score(self) -> None:
+        report = score(self._results())
+        assert report.models[0].pass_at_1 == 0.5
+        assert report.tier_scores[0].pass_at_1 == 0.5
+        assert report.categories[0].pass_at_1 == 0.5
+        assert report.task_format_scores[0].pass_at_1 == 0.5
+        assert report.verification_scores[0].pass_at_1 == 0.5
+
+    def test_passed_cases_still_counts_cases(self) -> None:
+        assert score(self._results()).tier_scores[0].passed_cases == 1
+
+    def test_repeats_do_not_shrink_the_interval_of_fixed_outcomes(self) -> None:
+        def run(attempts: int) -> tuple[float, float]:
+            results = [
+                _make_result(f"c{i}", attempt=a + 1, passed=i >= 5)
+                for i in range(20)
+                for a in range(attempts)
+            ]
+            return score(results).models[0].pass_at_1_ci
+
+        once, thrice = run(1), run(3)
+        assert abs((thrice[1] - thrice[0]) - (once[1] - once[0])) < 0.03

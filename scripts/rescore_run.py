@@ -102,6 +102,12 @@ def rescore_records(
             continue
         case_dir, meta = found
 
+        if record.get("refused"):
+            # The model declined; there is no submission to evaluate again.
+            results.append(EvalResult.model_validate(record))
+            case_dir_map[case_id] = case_dir
+            continue
+
         if not record.get("generated_code"):
             # Nothing to re-score. Evaluating an empty submission would quietly
             # produce FAIL@L0 and look like a model collapse — which is exactly

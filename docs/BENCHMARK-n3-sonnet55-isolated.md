@@ -12,7 +12,7 @@
 
 - Mean pass@1: **98.1%**
 - Sample stdev: 0.56%
-- 95% CI (Wilson, pooled n×cases=927): [97.0%, 98.8%]
+- 95% CI (Wilson, clustered by case: 927 samples ≈ 380 independent): [96.1%, 99.0%] (recomputed 2026-12-22 from the distribution below; first published as [97.0%, 98.8%], which counted three runs of a case as independent)
 - Case stability: 98.4% (304/309 stable across all runs)
 
 ## Pass-count distribution

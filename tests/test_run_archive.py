@@ -213,3 +213,24 @@ class TestSynthesizedResultsSkipped:
             MODEL,
         )
         assert list((run_dir / "details").glob("*.json")) == []
+
+    def test_refusal_and_later_attempts_are_kept(self, tmp_path: Path) -> None:
+        refusal = self._stub("real-001")
+        refusal.refused = True
+        second = _result("real-001")
+        second.attempt = 2
+        run_dir = generate_run_archive(
+            [refusal, second], _report(passed=1, total=1), tmp_path, MODEL
+        )
+        names = sorted(p.name for p in (run_dir / "details").iterdir())
+        assert names == ["real-001.attempt2.json", "real-001.json"]
+
+    def test_invalid_samples_are_not_counted_as_failed(self, tmp_path: Path) -> None:
+        invalid = self._stub("case-002")
+        invalid.passed = False
+        invalid.invalid_reason = "timeout"
+        run_dir = generate_run_archive(
+            [_result("case-001"), invalid], _report(1, 1), tmp_path, MODEL
+        )
+        summary = json.loads((run_dir / "summary.json").read_text())
+        assert (summary["failed"], summary["invalid"]) == (0, 1)

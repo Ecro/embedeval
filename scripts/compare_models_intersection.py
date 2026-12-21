@@ -34,6 +34,8 @@ from typing import NamedTuple
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from aggregate_n_runs import find_run_archive, load_run  # noqa: E402
 
+from embedeval.stats import paired_difference  # noqa: E402
+
 
 class CaseVerdict(NamedTuple):
     """A single case's majority-vote result for one model."""
@@ -199,6 +201,30 @@ def _load_model(
     return per_run_passed, per_run_category
 
 
+def _paired_section(new: ModelResult, base: ModelResult) -> list[str]:
+    """Is the difference more than sampling noise? Uses every run, not votes."""
+
+    def rates(m: ModelResult) -> dict[str, float]:
+        return {c: v.passes / v.n_runs for c, v in m.per_case.items() if v.n_runs}
+
+    try:
+        d = paired_difference(rates(new), rates(base))
+    except ValueError as exc:
+        return ["### Paired difference", "", f"Not computed: {exc}.", ""]
+    verdict = "real at the 5% level" if d.significant else "within sampling noise"
+    return [
+        "### Paired difference (per-case pass rates over all runs)",
+        "",
+        f"- Difference: **{d.difference * 100:+.1f}%p** "
+        f"[{d.ci95[0] * 100:+.1f}, {d.ci95[1] * 100:+.1f}] "
+        f"over {d.n_cases} common cases",
+        f"- Permutation p = {d.p_value:.4f}: {verdict}",
+        f"- Smallest difference this comparison detects with 80% power: "
+        f"{d.detectable * 100:.1f}%p",
+        "",
+    ]
+
+
 def format_markdown(new: ModelResult, base: ModelResult, delta: Delta) -> str:
     n_common = len(delta.intersection_ids)
     n_new = len(delta.new_only_ids)
@@ -242,6 +268,7 @@ def format_markdown(new: ModelResult, base: ModelResult, delta: Delta) -> str:
         f"| {new.model} | {new_rate:.1%} | {delta.new_pass_on_common} / {n_common} |",
         f"| **Delta** | **{delta_pp:+.1f}%p** | — |",
         "",
+        *_paired_section(new, base),
         "### Per-run pass@1 (each over its own full case set, for reference)",
         "",
         f"- {base.model}: "

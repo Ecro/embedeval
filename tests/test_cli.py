@@ -1,11 +1,14 @@
 """Tests for EmbedEval CLI."""
 
 import re
+from pathlib import Path
+from unittest.mock import patch
 
 from typer.testing import CliRunner
 
 from embedeval import __version__
 from embedeval.cli import app
+from embedeval.runner import BenchmarkAbortedError
 
 runner = CliRunner()
 
@@ -80,3 +83,28 @@ class TestListCommand:
         assert "--cases" in output
         assert "--category" in output
         assert "--difficulty" in output
+
+
+class TestRunRefusals:
+    """`run` states why it will not start or publish."""
+
+    def test_temperature_is_rejected(self, tmp_path: Path) -> None:
+        args = ["run", "--cases", str(tmp_path), "--model", "mock", "-t", "0.0"]
+        result = runner.invoke(app, args)
+        assert result.exit_code == 1
+        assert "--temperature is not supported" in result.output
+
+    def test_aborted_run_publishes_nothing(self, tmp_path: Path) -> None:
+        out = tmp_path / "results"
+        with patch(
+            "embedeval.runner.run_benchmark",
+            side_effect=BenchmarkAbortedError("10 samples in a row"),
+        ):
+            result = runner.invoke(
+                app,
+                ["run", "--cases", str(tmp_path), "--model", "m"]
+                + ["--output-dir", str(out)],
+            )
+        assert result.exit_code == 1
+        assert "10 samples in a row" in result.output
+        assert not list(out.glob("**/LEADERBOARD.md"))

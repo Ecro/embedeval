@@ -22,27 +22,9 @@ from embedeval.models import (
     VerificationLevel,
     VerificationScore,
 )
+from embedeval.stats import clustered_ci
 
 logger = logging.getLogger(__name__)
-
-
-def wilson_ci(pass_rate: float, n: int, z: float = 1.96) -> tuple[float, float]:
-    """Wilson score 95% confidence interval for a pass rate.
-
-    Args:
-        pass_rate: Observed pass rate (0.0 to 1.0).
-        n: Number of cases.
-        z: Z-score for confidence level (1.96 = 95%).
-
-    Returns:
-        (lower, upper) bounds of the confidence interval.
-    """
-    if n == 0:
-        return (0.0, 0.0)
-    denom = 1 + z**2 / n
-    center = (pass_rate + z**2 / (2 * n)) / denom
-    spread = z * ((pass_rate * (1 - pass_rate) / n + z**2 / (4 * n**2)) ** 0.5) / denom
-    return (max(0.0, center - spread), min(1.0, center + spread))
 
 
 def score(results: list[EvalResult]) -> BenchmarkReport:
@@ -54,10 +36,18 @@ def score(results: list[EvalResult]) -> BenchmarkReport:
     Returns:
         BenchmarkReport with model scores, category scores, and overall summary.
     """
+    all_results = results
+    # Invalid samples (API errors, another model's answer, harness crashes)
+    # say nothing about the model: they leave every score, and are counted.
+    results = [r for r in all_results if r.invalid_reason is None]
     if not results:
         return _empty_report()
 
     model_scores = _calculate_model_scores(results)
+    for ms in model_scores:
+        ms.invalid_samples = sum(
+            r.model == ms.model and r.invalid_reason is not None for r in all_results
+        )
     category_scores = _calculate_category_scores(results)
     tier_scores = _calculate_tier_scores(results)
     reasoning_scores = _calculate_reasoning_scores(results)
@@ -96,6 +86,24 @@ def _empty_report() -> BenchmarkReport:
     )
 
 
+def _case_pass_rates(results: list[EvalResult]) -> dict[str, float]:
+    """Share of each case's samples that passed; their mean is pass@1."""
+    by_case: dict[str, list[bool]] = defaultdict(list)
+    for r in results:
+        by_case[r.case_id].append(r.passed)
+    return {cid: sum(v) / len(v) for cid, v in by_case.items()}
+
+
+def _slice_pass_at_1(cases: dict[str, list[EvalResult]]) -> float:
+    """pass@1 of a slice given as {case_id: samples}.
+
+    Counting a case as passed when any sample passed is pass@n, not pass@1.
+    """
+    if not cases:
+        return 0.0
+    return sum(sum(r.passed for r in v) / len(v) for v in cases.values()) / len(cases)
+
+
 def _calculate_model_scores(results: list[EvalResult]) -> list[ModelScore]:
     """Calculate per-model scoring aggregates."""
     by_model: dict[str, list[EvalResult]] = defaultdict(list)
@@ -128,7 +136,9 @@ def _calculate_model_scores(results: list[EvalResult]) -> list[ModelScore]:
         # Quality score: L0+L3 only (ignoring L1 compile and L2 runtime)
         passed_quality = _count_quality_passes(model_results, case_ids)
         pass_at_1_quality = passed_quality / n_cases if n_cases > 0 else 0.0
-        ci = wilson_ci(pass_at_1, n_cases)
+        ci = clustered_ci(
+            list(_case_pass_rates(model_results).values()), len(model_results)
+        )
 
         # n_samples = max attempts per case
         samples_per_case = max(
@@ -169,6 +179,7 @@ def _calculate_model_scores(results: list[EvalResult]) -> list[ModelScore]:
                 pass_at_1_ci=ci,
                 n_samples=samples_per_case,
                 per_check_stats=per_check_stats,
+                refused_samples=sum(r.refused for r in model_results),
             )
         )
 
@@ -253,7 +264,7 @@ def _calculate_category_scores(
         scores.append(
             CategoryScore(
                 category=cat,
-                pass_at_1=passed / total if total > 0 else 0.0,
+                pass_at_1=_slice_pass_at_1(cases),
                 total_cases=total,
                 passed_cases=passed,
             )
@@ -410,7 +421,7 @@ def _calculate_tier_scores(results: list[EvalResult]) -> list[TierScore]:
         scores.append(
             TierScore(
                 tier=tier_name,
-                pass_at_1=passed / total if total > 0 else 0.0,
+                pass_at_1=_slice_pass_at_1(cases),
                 total_cases=total,
                 passed_cases=passed,
             )
@@ -423,9 +434,10 @@ def _calculate_verification_scores(
 ) -> list[VerificationScore]:
     """Pass rate per verification level, plus the executed and static slices.
 
-    A case passes when any of its attempts passed (same rule as the tier
-    breakdown). Results without a recorded level are reported as "unknown"
-    rather than silently folded into a slice.
+    ``pass_at_1`` averages each case's share of passing samples;
+    ``passed_cases`` counts cases passed at least once. Results without a
+    recorded level are reported as "unknown" rather than silently folded into
+    a slice.
     """
     from embedeval.verification import (
         EXECUTED_SLICE,
@@ -438,10 +450,10 @@ def _calculate_verification_scores(
     for r in results:
         by_case[(r.model, r.case_id)].append(r)
 
-    buckets: dict[str, list[bool]] = defaultdict(list)
+    buckets: dict[str, list[float]] = defaultdict(list)
     for case_results in by_case.values():
         level = case_results[0].verification_level
-        passed = any(r.passed for r in case_results)
+        passed = sum(r.passed for r in case_results) / len(case_results)
         buckets[level.value if level is not None else "unknown"].append(passed)
         if is_executed(level):
             buckets[EXECUTED_SLICE].append(passed)
@@ -458,11 +470,11 @@ def _calculate_verification_scores(
         outcomes = buckets.get(name)
         if not outcomes:
             continue
-        passed_count = sum(outcomes)
+        passed_count = sum(rate > 0 for rate in outcomes)
         scores.append(
             VerificationScore(
                 level=name,
-                pass_at_1=passed_count / len(outcomes),
+                pass_at_1=sum(outcomes) / len(outcomes),
                 total_cases=len(outcomes),
                 passed_cases=passed_count,
             )
@@ -471,7 +483,7 @@ def _calculate_verification_scores(
 
 
 def _calculate_task_format_scores(results: list[EvalResult]) -> list[TaskFormatScore]:
-    """Pass rate per task format; a case passes when any attempt passed.
+    """pass@1 per task format; ``passed_cases`` counts cases passed at least once.
 
     Results recorded before task formats existed (None) are left out.
     """
@@ -480,11 +492,13 @@ def _calculate_task_format_scores(results: list[EvalResult]) -> list[TaskFormatS
         if r.task_format is not None:
             by_case[(r.model, r.case_id)].append(r)
 
-    buckets: dict[str, list[bool]] = defaultdict(list)
+    buckets: dict[str, list[float]] = defaultdict(list)
     for case_results in by_case.values():
         fmt = case_results[0].task_format
         assert fmt is not None
-        buckets[fmt.value].append(any(r.passed for r in case_results))
+        buckets[fmt.value].append(
+            sum(r.passed for r in case_results) / len(case_results)
+        )
 
     scores: list[TaskFormatScore] = []
     for fmt in TaskFormat:
@@ -496,7 +510,7 @@ def _calculate_task_format_scores(results: list[EvalResult]) -> list[TaskFormatS
                 task_format=fmt.value,
                 pass_at_1=sum(outcomes) / len(outcomes),
                 total_cases=len(outcomes),
-                passed_cases=sum(outcomes),
+                passed_cases=sum(rate > 0 for rate in outcomes),
             )
         )
     return scores
@@ -535,7 +549,7 @@ def _calculate_reasoning_scores(results: list[EvalResult]) -> list[ReasoningScor
         scores.append(
             ReasoningScore(
                 reasoning_type=rt_name,
-                pass_at_1=passed / total if total > 0 else 0.0,
+                pass_at_1=_slice_pass_at_1(cases),
                 total_cases=total,
                 passed_cases=passed,
             )
@@ -570,7 +584,7 @@ def _calculate_sdk_scores(results: list[EvalResult]) -> list[SdkScore]:
         scores.append(
             SdkScore(
                 sdk=sdk,
-                pass_at_1=passed / total if total > 0 else 0.0,
+                pass_at_1=_slice_pass_at_1(cases),
                 total_cases=total,
                 passed_cases=passed,
             )

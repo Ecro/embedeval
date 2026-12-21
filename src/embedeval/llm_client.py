@@ -7,7 +7,7 @@ import subprocess
 import tempfile
 import time
 from pathlib import Path
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 import litellm
 from litellm.exceptions import (
@@ -45,6 +45,41 @@ _PROSE_RETRY_SUFFIX = (
     "fenced code block. No prose, no explanations, no setup instructions."
 )
 
+# Reasoning effort is part of what is measured: the default differs between
+# models and CLI releases (Opus 5.6 defaults to medium). A model string may
+# pin it, ``claude-code://claude-opus-5-6@high``; because the suffix stays in
+# the model name, runs at different efforts never merge in the tracker.
+EFFORT_LEVELS = ("low", "medium", "high", "xhigh", "max")
+
+
+class ModelCallError(RuntimeError):
+    """No answer from the model under test; says nothing about its ability.
+
+    Rate limits, timeouts, a signed-out CLI, or an answer another model
+    served. The runner records the sample as invalid instead of as a failure.
+    """
+
+
+class ModelRefusalError(RuntimeError):
+    """The model under test declined the request (``stop_reason: refusal``).
+
+    Scored as a failure, like any missing answer, but reported by name:
+    safety classifiers can decline benign security firmware tasks.
+    """
+
+
+def split_effort(model: str) -> tuple[str, str | None]:
+    """``("claude-opus-5-6", "high")`` from ``claude-opus-5-6@high``.
+
+    Only a known effort level counts as a suffix: provider model ids may
+    contain ``@`` themselves (Vertex AI's ``claude-...@20250929``).
+    """
+    base, sep, suffix = model.rpartition("@")
+    if sep and suffix in EFFORT_LEVELS:
+        return base, suffix
+    return model, None
+
+
 # `claude -p` is a coding agent: started in the repository it loads
 # CLAUDE.md and auto-memory and can read cases/ (references, checks) with
 # its tools. Benchmark calls must see the prompt and nothing else, like the
@@ -58,6 +93,9 @@ CLAUDE_CODE_ISOLATION_ARGS = (
     "--no-session-persistence",
     "--system-prompt",
     "",
+    # A flagged request must end in a refusal, not in another model's answer.
+    "--settings",
+    '{"switchModelsOnFlag": false}',
 )
 
 
@@ -146,6 +184,38 @@ class _ClaudeCodeResult(NamedTuple):
     output_tokens: int
     cost_usd: float
     is_error: bool
+    refused: bool = False
+    # Models that produced output, most output tokens first; empty when the
+    # CLI does not report usage per model.
+    served_models: tuple[str, ...] = ()
+
+
+def _served_models(payload: dict[str, Any]) -> tuple[str, ...]:
+    """Models that wrote output for this call, from the CLI's ``modelUsage``."""
+    usage = payload.get("modelUsage")
+    if not isinstance(usage, dict):
+        return ()
+    output = {
+        name: entry.get("outputTokens") or 0
+        for name, entry in usage.items()
+        if isinstance(entry, dict)
+    }
+    ranked = sorted(output, key=lambda name: output[name], reverse=True)
+    return tuple(name for name in ranked if output[name] > 0)
+
+
+def _is_model(requested: str, served: str) -> bool:
+    """Whether ``served`` is the model the run asked for.
+
+    ``served`` is a full id, possibly dated or suffixed
+    (``claude-haiku-5-5-20260101``, ``claude-opus-5-6[1m]``); ``requested``
+    may be an alias (``sonnet``), which names a family. A version must end
+    where the requested one does: ``claude-opus-5`` is not ``claude-opus-5-6``.
+    """
+    if not requested.startswith("claude-"):
+        return requested.split("[")[0] in served
+    base = re.escape(requested.split("[")[0])
+    return re.search(rf"{base}(?:-\d{{8}})?(?![\w-])", served) is not None
 
 
 def _parse_claude_code_json(stdout: str) -> _ClaudeCodeResult:
@@ -185,6 +255,8 @@ def _parse_claude_code_json(stdout: str) -> _ClaudeCodeResult:
             output_tokens=usage.get("output_tokens", 0),
             cost_usd=event.get("total_cost_usd") or 0.0,
             is_error=bool(event.get("is_error")) or subtype not in (None, "success"),
+            refused=event.get("stop_reason") == "refusal",
+            served_models=_served_models(event),
         )
 
     logger.warning("claude -p JSON output carried no result entry")
@@ -201,13 +273,19 @@ def _call_claude_code(
 
     Retries on timeout, non-zero exit, and error results (rate limits and
     transient API errors surface as one of those) — a 200+ case run would
-    otherwise record a hard FAIL@L0 for a hiccup that a second call fixes.
+    otherwise lose the sample to a hiccup that a second call fixes.
+
+    Raises:
+        ModelRefusalError: the model declined; a retry would be declined too.
+        ModelCallError: no answer, or one that another model wrote.
     """
-    claude_model = model.removeprefix(CLAUDE_CODE_PREFIX)
+    claude_model, effort = split_effort(model.removeprefix(CLAUDE_CODE_PREFIX))
 
     cmd = ["claude", "-p", "--output-format", "json", *CLAUDE_CODE_ISOLATION_ARGS]
     if claude_model:
         cmd.extend(["--model", claude_model])
+    if effort:
+        cmd.extend(["--effort", effort])
 
     last_failure = "no attempt made"
 
@@ -236,17 +314,26 @@ def _call_claude_code(
             if attempt < max_retries:
                 logger.warning("claude -p timed out (attempt %d), retrying...", attempt)
                 continue
-            raise RuntimeError(
+            raise ModelCallError(
                 f"claude -p timed out after {timeout}s ({max_retries} attempts)"
             ) from exc
 
         elapsed = time.monotonic() - start
 
-        if result.returncode != 0:
+        # An error result still arrives as JSON, with a non-zero exit code.
+        has_payload = result.returncode == 0 or result.stdout.lstrip().startswith(
+            ("{", "[")
+        )
+        if not has_payload:
             last_failure = f"exit {result.returncode}: {result.stderr}"
         else:
             parsed = _parse_claude_code_json(result.stdout)
-            if not parsed.is_error:
+            if parsed.refused:
+                raise ModelRefusalError(f"{model} refused: {parsed.text[:500]}")
+            served = parsed.served_models
+            if served and claude_model and not _is_model(claude_model, served[0]):
+                last_failure = f"answered by {served[0]}, not {claude_model}"
+            elif result.returncode == 0 and not parsed.is_error:
                 return LLMResponse(
                     model=model,
                     generated_code=_extract_code(parsed.text),
@@ -259,13 +346,16 @@ def _call_claude_code(
                     duration_seconds=elapsed,
                     raw_text=parsed.text,
                 )
-            last_failure = f"error result: {parsed.text[:500]}"
+            else:
+                last_failure = f"error result: {parsed.text[:500]}"
 
         if attempt < max_retries:
             logger.warning("claude -p failed (%s), retrying...", last_failure)
             continue
 
-    raise RuntimeError(f"claude -p failed after {max_retries} attempts: {last_failure}")
+    raise ModelCallError(
+        f"claude -p failed after {max_retries} attempts: {last_failure}"
+    )
 
 
 def _call_litellm(
@@ -276,6 +366,8 @@ def _call_litellm(
     rate_limit_delay: float,
 ) -> LLMResponse:
     """Call LLM via litellm (requires API keys)."""
+    base_model, effort = split_effort(model)
+    extra: dict[str, Any] = {"reasoning_effort": effort} if effort else {}
     last_error: Exception | None = None
     for attempt in range(1, max_retries + 1):
         try:
@@ -287,20 +379,22 @@ def _call_litellm(
             )
             start = time.monotonic()
             response = litellm.completion(
-                model=model,
+                model=base_model,
                 messages=[{"role": "user", "content": prompt}],
                 timeout=timeout,
+                **extra,
             )
             elapsed = time.monotonic() - start
 
-            raw: str = response.choices[0].message.content or ""
+            choice = response.choices[0]
+            if choice.finish_reason in ("refusal", "content_filter"):
+                raise ModelRefusalError(f"{model} refused ({choice.finish_reason})")
+            raw: str = choice.message.content or ""
             content: str = _extract_code(raw)
             usage = response.usage
             input_tokens = usage.prompt_tokens if usage else 0
             output_tokens = usage.completion_tokens if usage else 0
             total_tokens = input_tokens + output_tokens
-
-            cost = litellm.completion_cost(completion_response=response)
 
             return LLMResponse(
                 model=model,
@@ -310,11 +404,11 @@ def _call_litellm(
                     output_tokens=output_tokens,
                     total_tokens=total_tokens,
                 ),
-                cost_usd=float(cost),
+                cost_usd=_litellm_cost(response, model),
                 duration_seconds=elapsed,
                 raw_text=raw,
             )
-        except (KeyboardInterrupt, SystemExit):
+        except (KeyboardInterrupt, SystemExit, ModelRefusalError):
             raise
         except (
             RateLimitError,
@@ -332,10 +426,25 @@ def _call_litellm(
                 time.sleep(rate_limit_delay)
         except Exception as exc:
             logger.error("LLM call failed (non-retryable): %s", exc)
-            raise RuntimeError(f"Non-retryable error for model {model}: {exc}") from exc
+            raise ModelCallError(
+                f"Non-retryable error for model {model}: {exc}"
+            ) from exc
 
     msg = f"All {max_retries} retries exhausted for model {model}"
-    raise RuntimeError(msg) from last_error
+    raise ModelCallError(msg) from last_error
+
+
+def _litellm_cost(response: Any, model: str) -> float:
+    """Cost of a call; 0.0 when litellm has no price for the model yet.
+
+    A model released after the pinned litellm raises here. The answer is
+    fine, so the missing price must not turn it into a failed sample.
+    """
+    try:
+        return float(litellm.completion_cost(completion_response=response))
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("No price for %s, recording cost 0: %s", model, exc)
+        return 0.0
 
 
 def _mock_response(full_prompt: str = "") -> LLMResponse:

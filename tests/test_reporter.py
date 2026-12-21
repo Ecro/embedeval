@@ -553,3 +553,45 @@ class TestGeneratePerCheckMetrics:
         assert data["rows"] == []
         assert data["schema_version"] == 1
         assert "generated" in data
+
+
+class TestComparability:
+    """Old contaminated results stay out of the ranking, but on the page."""
+
+    def _text(self, tmp_path: Path, note: str | None) -> str:
+        current, old = _make_report(), _make_report()
+        current.models = current.models[:1]
+        old.models = old.models[1:]
+        old.not_comparable = note
+        out = tmp_path / "LEADERBOARD.md"
+        generate_leaderboard([current, old], out)
+        return out.read_text(encoding="utf-8")
+
+    def test_flagged_model_is_listed_apart(self, tmp_path: Path) -> None:
+        ranked, _, rest = self._text(tmp_path, "repository in view").partition(
+            "## Not Comparable"
+        )
+        assert "gpt-4" in ranked and "claude-3" not in ranked
+        assert "repository in view" in rest
+
+    def test_no_section_without_a_flag(self, tmp_path: Path) -> None:
+        text = self._text(tmp_path, None)
+        assert "Not Comparable" not in text and "claude-3" in text
+
+    def test_pass_at_5_needs_five_samples(self, tmp_path: Path) -> None:
+        report = _make_report()
+        report.models[0].n_samples = 5
+        out = tmp_path / "L.md"
+        generate_leaderboard([report], out)
+        text = out.read_text(encoding="utf-8")
+        table = text.split("## Model Comparison")[1].split("## ")[0]
+        assert "95.0%" in table  # gpt-4, five samples per case
+        assert "90.0%" not in table and "| — |" in table  # claude-3, one sample
+
+    def test_refused_and_invalid_samples_are_stated(self, tmp_path: Path) -> None:
+        report = _make_report()
+        report.models[0].refused_samples = 2
+        report.models[0].invalid_samples = 1
+        out = tmp_path / "L.md"
+        generate_leaderboard([report], out)
+        assert "gpt-4: 2 sample(s) refused" in out.read_text(encoding="utf-8")

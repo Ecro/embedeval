@@ -6,7 +6,7 @@ each run's `details/*.json` for the named run_ids, then reports:
 - per-run pass@1
 - mean pass@1 across runs
 - sample stdev
-- Wilson 95% confidence interval over pooled trials (n_runs × cases)
+- Wilson 95% confidence interval with the case as the sampling unit
 - per-case stability (fraction of cases where every run agrees)
 - pass-count distribution (cases passing k-of-n runs)
 
@@ -25,12 +25,15 @@ from __future__ import annotations
 
 import argparse
 import json
-import math
 import sys
 from collections import Counter
 from pathlib import Path
 from statistics import mean, stdev
 from typing import Any, TypedDict
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
+
+from embedeval.stats import clustered_ci, effective_samples  # noqa: E402
 
 
 class RunSummary(TypedDict):
@@ -40,27 +43,6 @@ class RunSummary(TypedDict):
     passed: int
     total: int
     per_case: dict[str, bool]
-
-
-def wilson_ci(
-    passes: int, trials: int, z: float = 1.96
-) -> tuple[float, float]:
-    """Wilson score interval for a binomial proportion.
-
-    Returns (lo, hi) bounds in [0, 1]. For trials == 0 returns (0, 0).
-    """
-    if trials <= 0:
-        return (0.0, 0.0)
-    p = passes / trials
-    z2 = z * z
-    denom = 1.0 + z2 / trials
-    center = (p + z2 / (2 * trials)) / denom
-    margin = (
-        z * math.sqrt(p * (1 - p) / trials + z2 / (4 * trials * trials)) / denom
-    )
-    lo = max(0.0, center - margin)
-    hi = min(1.0, center + margin)
-    return (lo, hi)
 
 
 def find_run_archive(
@@ -99,7 +81,8 @@ def load_run(archive: Path, run_id: str) -> RunSummary | None:
             except (json.JSONDecodeError, OSError):
                 continue
             cid = data.get("case_id")
-            if cid:
+            # pass@1 per run is the first attempt; later ones feed pass@k only
+            if cid and data.get("attempt", 1) == 1:
                 per_case[cid] = bool(data.get("passed", False))
 
     return RunSummary(
@@ -117,10 +100,8 @@ def aggregate(runs: list[RunSummary], model: str) -> dict[str, Any]:
     n = len(runs)
     pass_rates = [r["pass_at_1"] for r in runs]
 
-    # Pool trials for the Wilson CI: one trial per case per run
     total_passes = sum(r["passed"] for r in runs)
     total_trials = sum(r["total"] for r in runs)
-    lo, hi = wilson_ci(total_passes, total_trials)
 
     mean_rate = mean(pass_rates) if pass_rates else 0.0
     std_rate = stdev(pass_rates) if n > 1 else 0.0
@@ -143,6 +124,17 @@ def aggregate(runs: list[RunSummary], model: str) -> dict[str, Any]:
             stable_count += 1
         pass_count_per_case[cid] = sum(1 for a in appearances if a)
 
+    # Runs repeat the same cases, so the case is the sampling unit; pooling
+    # n_runs x cases as independent trials gives too narrow an interval.
+    # Archives without per-case details leave only each run's own rate.
+    case_rates = [k / n for k in pass_count_per_case.values()]
+    if not case_rates and runs:
+        cases = max(r["total"] for r in runs)
+        case_rates = [1.0] * round(mean_rate * cases)
+        case_rates += [0.0] * (cases - len(case_rates))
+    n_eff = effective_samples(case_rates, total_trials)
+    ci = clustered_ci(case_rates, total_trials)
+
     stability = (
         stable_count / full_coverage_count if full_coverage_count else 0.0
     )
@@ -154,7 +146,8 @@ def aggregate(runs: list[RunSummary], model: str) -> dict[str, Any]:
         "pass_rates": pass_rates,
         "mean_pass_at_1": mean_rate,
         "std_pass_at_1": std_rate,
-        "ci95_wilson": (lo, hi),
+        "ci95": ci,
+        "effective_samples": n_eff,
         "pooled_passes": total_passes,
         "pooled_trials": total_trials,
         "stability": stability,
@@ -179,7 +172,7 @@ def format_markdown(agg: dict[str, Any], runs: list[RunSummary]) -> str:
             f"| {r['passed']} | {r['total']} |"
         )
 
-    lo, hi = agg["ci95_wilson"]
+    lo, hi = agg["ci95"]
     lines += [
         "",
         "## Aggregate",
@@ -187,8 +180,8 @@ def format_markdown(agg: dict[str, Any], runs: list[RunSummary]) -> str:
         f"- Mean pass@1: **{agg['mean_pass_at_1']:.1%}**",
         f"- Sample stdev: {agg['std_pass_at_1']:.2%}",
         (
-            f"- 95% CI (Wilson, pooled n×cases="
-            f"{agg['pooled_trials']}): [{lo:.1%}, {hi:.1%}]"
+            f"- 95% CI (Wilson, clustered by case: {agg['pooled_trials']} samples "
+            f"≈ {agg['effective_samples']:.0f} independent): [{lo:.1%}, {hi:.1%}]"
         ),
         (
             f"- Case stability: {agg['stability']:.1%} "

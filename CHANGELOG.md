@@ -6,6 +6,26 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Evaluation methods (2026-12-22)
+
+- **Embedded Linux is built for real** — 30 cases (28 public) that auto-passed L1
+  now compile or verify in `embedeval-linux` (`docker/linux`): kernel modules on
+  5.15/6.8, userspace, eBPF, udev, systemd. The regex checks alone passed 120 of
+  182 seeded compile errors. `linux-driver-016`'s reference called an API that
+  does not exist and is fixed. Ten prompts now name the kernel release, so their
+  answers must be regenerated.
+- **Refusals, invalid samples and substituted models are told apart from wrong
+  answers**; runs stop early when the harness is what fails.
+- **`model@effort`** pins reasoning effort. `--temperature` was recorded but never
+  sent and is now rejected.
+- **Statistics** — intervals use the case as the sampling unit (Sonnet 5.5
+  [96.1%, 99.0%], was [97.0%, 98.8%]; Haiku 5.5 [83.2%, 89.6%], was
+  [84.4%, 88.8%]); slice tables report pass@1 instead of pass@n; model comparison
+  gives a paired difference with p-value and detectable difference; checkpoints
+  and archives keep every attempt.
+- **Leaderboard** lists results generated inside the repository (before
+  2026-12-11) apart from the ranking and names the model in every breakdown.
+
 ### Benchmark results
 
 - **Opus 5, 267 cases (public + held-out private), n=1, full Docker L1/L2 gate:
