@@ -19,3 +19,5 @@ reasoning_types:
 - rule_application
 - system_reasoning
 - api_recall
+linux_check:
+  kind: udev

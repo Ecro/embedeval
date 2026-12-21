@@ -8,4 +8,6 @@ Requirements:
 5. Implement a platform driver probe function that allocates and registers the IIO device using managed (devm) APIs
 6. Use the module_platform_driver convenience macro
 
+Target kernel: Linux 6.8. The file is built as an out-of-tree module.
+
 Output ONLY the complete C source file.

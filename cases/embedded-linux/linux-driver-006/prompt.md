@@ -20,4 +20,6 @@ CRITICAL SECURITY RULES:
 - ALWAYS use the appropriate kernel API for user-space data transfer
 - ALWAYS validate _IOC_TYPE before processing the command
 
+Target kernel: Linux 6.8. The file is built as an out-of-tree module.
+
 Output ONLY the complete C source file.

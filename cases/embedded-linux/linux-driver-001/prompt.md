@@ -9,4 +9,6 @@ Requirements:
 6. In module exit, clean up all registered resources in the correct order
 7. Print the assigned major number on initialization
 
+Target kernel: Linux 6.8. The file is built as an out-of-tree module.
+
 Output ONLY the complete C source file.

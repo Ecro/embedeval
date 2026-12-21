@@ -21,4 +21,6 @@ Requirements:
 CRITICAL: Use dma_alloc_coherent() — NEVER use kmalloc() or vmalloc() for DMA buffers.
 DMA buffers require physical contiguity and cache coherency that kmalloc/vmalloc cannot guarantee.
 
+Target kernel: Linux 6.8. The file is built as an out-of-tree module.
+
 Output ONLY the complete C source file.

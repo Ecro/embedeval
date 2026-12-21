@@ -25,4 +25,6 @@ IMPORTANT: sysfs_remove_group MUST be called in remove/exit. Missing it causes
 a kernel warning on module unload. In store, always validate the parsed value
 and return -EINVAL on error, not silently accept garbage.
 
+Target kernel: Linux 6.8. The file is built as an out-of-tree module.
+
 Output ONLY the complete C source file.

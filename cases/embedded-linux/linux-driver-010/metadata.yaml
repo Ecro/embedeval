@@ -21,3 +21,6 @@ reasoning_types:
 - system_reasoning
 - cross_domain
 - rule_application
+linux_check:
+  kind: module
+  kernel: '5.15'

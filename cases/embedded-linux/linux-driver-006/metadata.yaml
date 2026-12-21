@@ -13,7 +13,7 @@ tags:
 platform: docker_only
 sdk: embedded-linux
 estimated_tokens: 650
-sdk_version: '6.6'
+sdk_version: '6.8'
 created_date: '2026-03-24'
 tier: challenge
 reasoning_types:
@@ -21,3 +21,6 @@ reasoning_types:
 - cross_domain
 - rule_application
 - api_recall
+linux_check:
+  kind: module
+  kernel: '6.8'

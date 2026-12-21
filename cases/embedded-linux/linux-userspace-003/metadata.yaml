@@ -19,3 +19,5 @@ tier: core
 reasoning_types:
 - rule_application
 - api_recall
+linux_check:
+  kind: systemd-service

@@ -1,0 +1,57 @@
+#!/bin/bash
+# Build or verify /work/main.c the way an embedded-linux case asks for.
+#
+#   linux-build module 5.15|6.8   out-of-tree kernel module: compile + modpost
+#   linux-build userspace         C program, linked with libgpiod v2 + libsystemd
+#   linux-build bpf               libbpf CO-RE program (clang -target bpf, arm64)
+#   linux-build udev              udevadm verify
+#   linux-build systemd-service   systemd-analyze verify (one .service unit)
+#
+# /work is read-only; everything is built under /tmp and dies with the
+# container.
+set -o pipefail
+W=$(mktemp -d)
+# GCC 14 makes these errors; the image's GCC 11/13 only warn.
+STRICT="-Werror=implicit-function-declaration -Werror=implicit-int \
+        -Werror=incompatible-pointer-types -Werror=int-conversion"
+
+case "$1" in
+module)
+    case "$2" in
+        5.15) CC=gcc-11 ;;
+        6.8) CC=gcc-13 ;;
+        *) echo "error: no headers for kernel '$2'"; exit 2 ;;
+    esac
+    KDIR=/opt/linux/$2
+    cp /work/main.c "$W/answer.c"
+    printf 'obj-m := answer.o\nccflags-y := %s\n' "$STRICT" > "$W/Makefile"
+    # modpost resolves every symbol against the kernel's Module.symvers, so
+    # an API that is only declared, or not exported to modules, fails here.
+    make -C "$KDIR" M="$W" CC=$CC modules && test -f "$W/answer.ko"
+    ;;
+userspace)
+    gcc -std=gnu17 -Wall $STRICT -o "$W/answer" /work/main.c -lgpiod -lsystemd -lm -lpthread
+    ;;
+bpf)
+    clang -O2 -g -target bpf -D__TARGET_ARCH_arm64 -Wall \
+        -Werror=implicit-function-declaration -Werror=int-conversion \
+        -Werror=incompatible-pointer-types \
+        -I/opt/linux/btf -c /work/main.c -o "$W/answer.o"
+    ;;
+udev)
+    cp /work/main.c "$W/99-answer.rules"
+    udevadm verify --resolve-names=never "$W/99-answer.rules"
+    ;;
+systemd-service)
+    cp /work/main.c "$W/answer.service"
+    # The unit's daemon is not installed here, so the exit code cannot be
+    # used; what systemd ignores or refuses to parse is what is wrong.
+    systemd-analyze verify "$W/answer.service" 2>&1 | tee "$W/log"
+    if grep -Eq 'Unknown (key|section|lvalue)|Failed to parse|Invalid |bad unit file|Missing .=|not a valid|Assignment outside' "$W/log"; then
+        echo "error: systemd rejects or ignores part of the unit"
+        exit 1
+    fi
+    ;;
+*)
+    echo "error: unknown build kind '$1'"; exit 2 ;;
+esac

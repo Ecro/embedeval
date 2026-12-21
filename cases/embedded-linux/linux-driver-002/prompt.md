@@ -23,4 +23,6 @@ Requirements:
 IMPORTANT: MODULE_DEVICE_TABLE is required for the kernel module loader to match
 Device Tree compatible strings. Missing it is a common mistake.
 
+Target kernel: Linux 6.8. The file is built as an out-of-tree module.
+
 Output ONLY the complete C source file.
