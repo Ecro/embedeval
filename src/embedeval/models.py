@@ -255,6 +255,13 @@ class CaseMetadata(BaseModel):
         default=False,
         description="Skip L2 runtime layer (peripheral unavailable)",
     )
+    memory_check: bool = Field(
+        default=True,
+        description=(
+            "Build with AddressSanitizer when the case runs on native_sim; "
+            "false only where a Zephyr module does not compile with it"
+        ),
+    )
     kconfig_check: KconfigCheckSpec | None = Field(
         default=None,
         description="Verify the output as a Kconfig fragment (L1)",

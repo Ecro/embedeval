@@ -14,6 +14,9 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   182 seeded compile errors. `linux-driver-016`'s reference called an API that
   does not exist and is fixed. Ten prompts now name the kernel release, so their
   answers must be regenerated.
+- **Memory errors fail L2** — native_sim cases that run are built with
+  AddressSanitizer. Of 12 seeded buffer overruns that happened at run time, 6
+  had passed the whole grader.
 - **Refusals, invalid samples and substituted models are told apart from wrong
   answers**; runs stop early when the harness is what fails.
 - **`model@effort`** pins reasoning effort. `--temperature` was recorded but never

@@ -3,6 +3,7 @@
 import importlib.util
 import logging
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -501,12 +502,35 @@ def _prepare_build_dir(case_dir: Path, generated_code: str) -> Path:
     if has_hidden_tests(case_dir) and (tmpdir / "CMakeLists.txt").is_file():
         install_harness(case_dir, tmpdir)
 
+    if _memory_checked(case_dir) and (tmpdir / "prj.conf").is_file():
+        with (tmpdir / "prj.conf").open("a", encoding="utf-8") as fh:
+            fh.write("\n# --- embedeval memory check ---\nCONFIG_ASAN=y\n")
+
     return tmpdir
+
+
+def _memory_checked(case_dir: Path) -> bool:
+    """Whether the answer is built with AddressSanitizer and run.
+
+    On native_sim an off-by-one write usually lands in a neighbouring
+    variable, and the run, hidden tests included, passes. UBSan stays off: it
+    also reports constructs firmware relies on, such as ``1 << 31``.
+    ``EMBEDEVAL_ASAN=0`` turns the check off on a host without libasan.
+    """
+    if os.environ.get("EMBEDEVAL_ASAN") == "0":
+        return False
+    meta = _load_case_meta(case_dir)
+    if meta is None or not meta.memory_check or meta.l1_skip or meta.l2_skip:
+        return False
+    return _is_native_sim_board(_get_build_board(case_dir))
 
 
 # `docker run`'s own exit codes: daemon/image error, command not executable,
 # command not found. The container never judged the answer.
 _DOCKER_FAILED = (125, 126, 127)
+
+# "SUMMARY: AddressSanitizer: global-buffer-overflow /workspace/src/main.c:127 in f"
+_ASAN_SUMMARY_RE = re.compile(r"SUMMARY: AddressSanitizer: (.+)")
 
 _STUB_CMAKELISTS = (
     "cmake_minimum_required(VERSION 3.20.0)\n"
@@ -1208,6 +1232,19 @@ def _run_runtime(
         )
     )
     exited_ok = exited_ok and not fatal
+
+    if _memory_checked(case_dir):
+        reports = _ASAN_SUMMARY_RE.findall(stdout)
+        details.append(
+            CheckDetail(
+                check_name="no_memory_error",
+                passed=not reports,
+                expected="no AddressSanitizer report during the run",
+                actual=reports[0][:300] if reports else "none",
+                check_type="runtime",
+            )
+        )
+        exited_ok = exited_ok and not reports
 
     if hidden_tests:
         problems = judge_ztest(parse_ztest_log(stdout)) if exited_ok else []

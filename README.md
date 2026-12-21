@@ -4,7 +4,7 @@
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.12%2B-blue)]()
 [![Cases](https://img.shields.io/badge/cases-309-orange)]()
-[![Tests](https://img.shields.io/badge/tests-3902-green)]()
+[![Tests](https://img.shields.io/badge/tests-3912-green)]()
 
 **LLM Embedded Domain Knowledge Probe** — Do LLMs actually understand embedded firmware, or do they just pattern-match?
 
@@ -437,6 +437,7 @@ Documented in [LLM-EMBEDDED-CONSIDERATIONS.md](docs/LLM-EMBEDDED-CONSIDERATIONS.
 
 - **Platform bias** — 72% Zephyr; ESP-IDF and STM32 HAL (incl. FreeRTOS) have 10 cases each
 - **ESP-IDF / STM32 build since 2026-12-10, runtime only partly.** In Docker mode ESP-IDF answers build with `idf.py` in Espressif's image (`espressif/idf:v5.4.1`) and, for the 3 cases whose reference runs in Espressif's QEMU, run there (a panic fails L2); STM32 answers compile and link for an STM32F407VG in `embedeval-stm32` (`docker build -t embedeval-stm32:latest docker/stm32`) but are not run. Before that, both auto-passed L1 and L2, and older results for these cases are L0 + L3 results. On the held-out violation set the real builds caught no violation the regex checks had missed (ESP-IDF 34.6%, STM32 45.5% before and after): what these cases lack is behavioural checks, not a compiler.
+- **Memory errors are checked on native_sim only.** Executed native_sim cases build with AddressSanitizer since 2026-12-22; published scores predate it.
 - **Embedded Linux is built since 2026-12-22, not run.** Kernel modules compile against Linux 5.15 or 6.8 headers and resolve against `Module.symvers`; userspace C links with libgpiod v2 and libsystemd; eBPF, udev and systemd answers go through `clang -target bpf`, `udevadm verify` and `systemd-analyze verify` (`docker build -t embedeval-linux:latest docker/linux`). Published scores predate this and are L0 + L3 results for these 30 cases. Yocto, U-Boot and RAUC cases are still graded by regex.
 - **L3 precision** — Static heuristic checks are regex-based; true semantic verification needs L1/L2
 - **Single-file scope** — Cases test single-file code generation, not multi-file project scaffolding
