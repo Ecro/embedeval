@@ -9,7 +9,7 @@ from typing import Any
 
 import yaml
 
-from embedeval.models import BenchmarkReport, EvalResult
+from embedeval.models import BenchmarkReport, EvalResult, ModelScore
 
 logger = logging.getLogger(__name__)
 
@@ -209,9 +209,15 @@ def generate_leaderboard(
         "",
     ]
 
+    # Every table below ranks models side by side, so results that cannot be
+    # compared stay out of all of them and are listed on their own.
+    not_comparable = [r for r in reports if r.not_comparable]
+    reports = [r for r in reports if not r.not_comparable]
+
     lines.extend(_scenario_summary(reports))
     lines.append("")
     lines.extend(_model_comparison_table(reports))
+    lines.extend(_not_comparable_table(not_comparable))
     lines.append("")
     lines.extend(_verification_breakdown(reports))
     lines.extend(_task_format_breakdown(reports))
@@ -257,6 +263,33 @@ def _scenario_summary(reports: list[BenchmarkReport]) -> list[str]:
                 f"| {model_score.total_cases} |"
             )
     return lines
+
+
+def _not_comparable_table(reports: list[BenchmarkReport]) -> list[str]:
+    """Older results, kept for the record but out of the ranking."""
+    if not reports:
+        return []
+    lines = [
+        "",
+        "## Not Comparable (older results)",
+        "",
+        "Do not rank these against the table above.",
+        "",
+        "| Model | pass@1 (full) | Total | Why |",
+        "|-------|---------------|-------|-----|",
+    ]
+    for report in reports:
+        for ms in report.models:
+            lines.append(
+                f"| {ms.model} | {ms.pass_at_1:.1%} | {ms.total_cases} "
+                f"| {report.not_comparable} |"
+            )
+    return lines
+
+
+def _pass_at_5_cell(ms: ModelScore) -> str:
+    """pass@5 needs five samples per case; with fewer it would repeat pass@1."""
+    return f"{ms.pass_at_5:.1%}" if ms.n_samples >= 5 else "—"
 
 
 def _model_comparison_table(reports: list[BenchmarkReport]) -> list[str]:
@@ -330,7 +363,7 @@ def _model_comparison_table(reports: list[BenchmarkReport]) -> list[str]:
                     f"| {comp_str} "
                     f"| {model_score.pass_at_1_quality:.1%} "
                     f"| {ci_str} "
-                    f"| {model_score.pass_at_5:.1%} "
+                    f"| {_pass_at_5_cell(model_score)} "
                     f"| {model_score.passed_cases} "
                     f"| {model_score.total_cases} "
                     f"| {common_str} |"
@@ -341,11 +374,23 @@ def _model_comparison_table(reports: list[BenchmarkReport]) -> list[str]:
                     f"| {model_score.pass_at_1:.1%} "
                     f"| {model_score.pass_at_1_quality:.1%} "
                     f"| {ci_str} "
-                    f"| {model_score.pass_at_5:.1%} "
+                    f"| {_pass_at_5_cell(model_score)} "
                     f"| {model_score.passed_cases} "
                     f"| {model_score.passed_cases_quality} "
                     f"| {model_score.total_cases} "
                     f"| n={model_score.n_samples} |"
+                )
+
+    for report in reports:
+        for ms in report.models:
+            if ms.invalid_samples or ms.refused_samples:
+                lines.extend(
+                    [
+                        "",
+                        f"> {ms.model}: {ms.refused_samples} sample(s) refused "
+                        f"(scored as failures), {ms.invalid_samples} invalid "
+                        "(left out).",
+                    ]
                 )
 
     lines.append("")
@@ -460,6 +505,10 @@ def _task_format_breakdown(reports: list[BenchmarkReport]) -> list[str]:
     return lines
 
 
+def _report_model(report: BenchmarkReport) -> str:
+    return report.models[0].model if report.models else "unknown"
+
+
 def _tier_breakdown(reports: list[BenchmarkReport]) -> list[str]:
     """Generate tier-based pass rate breakdown."""
     has_tiers = any(r.tier_scores for r in reports)
@@ -469,16 +518,17 @@ def _tier_breakdown(reports: list[BenchmarkReport]) -> list[str]:
     lines: list[str] = [
         "## Tier Breakdown",
         "",
-        "| Tier | pass@1 | Passed | Total |",
-        "|------|--------|--------|-------|",
+        "| Model | Tier | pass@1 | Passed | Total |",
+        "|-------|------|--------|--------|-------|",
     ]
     for report in reports:
+        model = _report_model(report)
         for ts in report.tier_scores:
             label = ts.tier.capitalize()
             if ts.tier == "sanity":
                 label += " (not scored)"
             lines.append(
-                f"| {label} | {ts.pass_at_1:.1%} "
+                f"| {model} | {label} | {ts.pass_at_1:.1%} "
                 f"| {ts.passed_cases} | {ts.total_cases} |"
             )
     return lines
@@ -501,10 +551,11 @@ def _reasoning_breakdown(reports: list[BenchmarkReport]) -> list[str]:
     lines: list[str] = [
         "## Reasoning Type Breakdown",
         "",
-        "| Reasoning Type | pass@1 | Cases | LLM Reliability |",
-        "|----------------|--------|-------|-----------------|",
+        "| Model | Reasoning Type | pass@1 | Cases | LLM Reliability |",
+        "|-------|----------------|--------|-------|-----------------|",
     ]
     for report in reports:
+        model = _report_model(report)
         for rs in report.reasoning_scores:
             label = REASONING_LABELS.get(rs.reasoning_type, rs.reasoning_type)
             if rs.pass_at_1 >= 0.9:
@@ -514,7 +565,8 @@ def _reasoning_breakdown(reports: list[BenchmarkReport]) -> list[str]:
             else:
                 reliability = "Expert review required"
             lines.append(
-                f"| {label} | {rs.pass_at_1:.1%} | {rs.total_cases} | {reliability} |"
+                f"| {model} | {label} | {rs.pass_at_1:.1%} "
+                f"| {rs.total_cases} | {reliability} |"
             )
     return lines
 
@@ -533,14 +585,15 @@ def _sdk_breakdown(reports: list[BenchmarkReport]) -> list[str]:
     lines: list[str] = [
         "## SDK Breakdown",
         "",
-        "| SDK | pass@1 | Passed | Total | Notes |",
-        "|-----|--------|--------|-------|-------|",
+        "| Model | SDK | pass@1 | Passed | Total | Notes |",
+        "|-------|-----|--------|--------|-------|-------|",
     ]
     for report in reports:
+        model = _report_model(report)
         for ss in report.sdk_scores:
             note = "thin bucket (n<8)" if ss.total_cases < 8 else ""
             lines.append(
-                f"| {ss.sdk.value} | {ss.pass_at_1:.1%} "
+                f"| {model} | {ss.sdk.value} | {ss.pass_at_1:.1%} "
                 f"| {ss.passed_cases} | {ss.total_cases} | {note} |"
             )
     return lines
@@ -643,13 +696,15 @@ def _category_breakdown(reports: list[BenchmarkReport]) -> list[str]:
     lines: list[str] = [
         "## Category Breakdown",
         "",
-        "| Category | Pass@1 | Cases |",
-        "|----------|--------|-------|",
+        "| Model | Category | Pass@1 | Cases |",
+        "|-------|----------|--------|-------|",
     ]
 
     for report in reports:
+        model = _report_model(report)
         for cat_score in report.categories:
             lines.append(
+                f"| {model} "
                 f"| {cat_score.category.value} "
                 f"| {cat_score.pass_at_1:.0%} "
                 f"| {cat_score.total_cases} |"
@@ -793,21 +848,24 @@ def generate_run_archive(
     # 219 such stubs, they overwrote the real details in a re-score input set,
     # and every one of those cases scored FAIL@L0 on empty code (2026-09-09).
     # The summary still counts them; only the per-case file is skipped.
+    # A refusal has no submission either, but it is this run's real outcome.
     synthesized = 0
     for r in results:
-        if not r.generated_code:
+        if not r.generated_code and not r.refused:
             synthesized += 1
             continue
         case_data = r.model_dump(mode="json")
-        case_file = details_dir / f"{r.case_id}.json"
+        # Attempts after the first get their own file instead of overwriting it.
+        suffix = "" if r.attempt == 1 else f".attempt{r.attempt}"
+        case_file = details_dir / f"{r.case_id}{suffix}.json"
         case_file.write_text(
             json.dumps(case_data, indent=2, ensure_ascii=False) + "\n",
             encoding="utf-8",
         )
     if synthesized:
         logger.info(
-            "Run archive: skipped %d detail file(s) for cases merged from the "
-            "tracker (no stored submission to record)",
+            "Run archive: skipped %d detail file(s) without a submission "
+            "(merged from the tracker, or invalid samples)",
             synthesized,
         )
 
@@ -819,7 +877,10 @@ def generate_run_archive(
     summary["scenario"] = report.scenario
     summary["total_results"] = len(results)
     summary["passed"] = sum(1 for r in results if r.passed)
-    summary["failed"] = sum(1 for r in results if not r.passed)
+    summary["failed"] = sum(
+        1 for r in results if not r.passed and r.invalid_reason is None
+    )
+    summary["invalid"] = sum(1 for r in results if r.invalid_reason is not None)
     if safe_run_id:
         summary["run_id"] = safe_run_id
     summary_file.write_text(

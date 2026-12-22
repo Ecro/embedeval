@@ -3,15 +3,17 @@
 import importlib.util
 import logging
 import os
+import re
 import shutil
 import subprocess
 import tempfile
 import time
+from collections.abc import Iterable
 from pathlib import Path
 from types import ModuleType
 from typing import Any
 
-from embedeval import esp_idf, stm32
+from embedeval import esp_idf, linux_build, stm32
 from embedeval.devicetree_check import judge_devicetree, parse_devicetree_log
 from embedeval.kconfig_check import (
     MCUBOOT_APP_DIR,
@@ -27,6 +29,7 @@ from embedeval.models import (
     EvalResult,
     KconfigCheckSpec,
     LayerResult,
+    LinuxCheckSpec,
     TaskFormat,
     TokenUsage,
     VerificationLevel,
@@ -345,6 +348,10 @@ def _run_compile_gate(
             generated_code, devicetree_spec, timeout, build_mode
         )
 
+    linux_spec = _linux_spec(case_dir)
+    if linux_spec is not None:
+        return _run_linux_gate(generated_code, linux_spec, timeout, build_mode)
+
     # Cases without CMakeLists.txt are not compilable (kconfig, device-tree, etc.)
     if not (case_dir / "CMakeLists.txt").is_file():
         logger.info(
@@ -495,8 +502,35 @@ def _prepare_build_dir(case_dir: Path, generated_code: str) -> Path:
     if has_hidden_tests(case_dir) and (tmpdir / "CMakeLists.txt").is_file():
         install_harness(case_dir, tmpdir)
 
+    if _memory_checked(case_dir) and (tmpdir / "prj.conf").is_file():
+        with (tmpdir / "prj.conf").open("a", encoding="utf-8") as fh:
+            fh.write("\n# --- embedeval memory check ---\nCONFIG_ASAN=y\n")
+
     return tmpdir
 
+
+def _memory_checked(case_dir: Path) -> bool:
+    """Whether the answer is built with AddressSanitizer and run.
+
+    On native_sim an off-by-one write usually lands in a neighbouring
+    variable, and the run, hidden tests included, passes. UBSan stays off: it
+    also reports constructs firmware relies on, such as ``1 << 31``.
+    ``EMBEDEVAL_ASAN=0`` turns the check off on a host without libasan.
+    """
+    if os.environ.get("EMBEDEVAL_ASAN") == "0":
+        return False
+    meta = _load_case_meta(case_dir)
+    if meta is None or not meta.memory_check or meta.l1_skip or meta.l2_skip:
+        return False
+    return _is_native_sim_board(_get_build_board(case_dir))
+
+
+# `docker run`'s own exit codes: daemon/image error, command not executable,
+# command not found. The container never judged the answer.
+_DOCKER_FAILED = (125, 126, 127)
+
+# "SUMMARY: AddressSanitizer: global-buffer-overflow /workspace/src/main.c:127 in f"
+_ASAN_SUMMARY_RE = re.compile(r"SUMMARY: AddressSanitizer: (.+)")
 
 _STUB_CMAKELISTS = (
     "cmake_minimum_required(VERSION 3.20.0)\n"
@@ -516,6 +550,12 @@ def _devicetree_spec(case_dir: Path) -> DevicetreeCheckSpec | None:
     """The case's ``devicetree_check`` spec, or None for ordinary cases."""
     meta = _load_case_meta(case_dir)
     return meta.devicetree_check if meta is not None else None
+
+
+def _linux_spec(case_dir: Path) -> LinuxCheckSpec | None:
+    """The case's ``linux_check`` spec, or None for ordinary cases."""
+    meta = _load_case_meta(case_dir)
+    return meta.linux_check if meta is not None else None
 
 
 def _is_fragment_case(case_dir: Path) -> bool:
@@ -711,6 +751,99 @@ def _run_devicetree_gate(
             )
         ],
         error="\n".join(problems)[:4000] if problems else None,
+        duration_seconds=time.monotonic() - start,
+    )
+
+
+def missing_images(case_dirs: Iterable[Path]) -> list[str]:
+    """Docker images these cases build in that are not on this host.
+
+    Empty unless builds run in Docker. Without its image every case of an SDK
+    fails L1 the way a compile error does (2026-07: 75 such failures in one
+    published-looking run).
+    """
+    if _get_build_mode() != "docker":
+        return []
+    needed: set[str] = set()
+    for case_dir in case_dirs:
+        if _is_esp_idf_case(case_dir):
+            needed.add(esp_idf.image())
+        elif _is_stm32_case(case_dir):
+            needed.add(stm32.image())
+        elif _is_l1_skipped(case_dir):
+            continue
+        elif _linux_spec(case_dir) is not None:
+            needed.add(linux_build.image())
+        elif _is_fragment_case(case_dir) or (case_dir / "CMakeLists.txt").is_file():
+            needed.add(_get_docker_image())
+    return [
+        name
+        for name in sorted(needed)
+        if subprocess.run(
+            ["docker", "image", "inspect", name], capture_output=True, check=False
+        ).returncode
+        != 0
+    ]
+
+
+def _run_linux_gate(
+    generated_code: str,
+    spec: LinuxCheckSpec,
+    timeout: float,
+    build_mode: str,
+) -> LayerResult:
+    """Layer 1 for embedded-linux cases; see :mod:`embedeval.linux_build`."""
+    if build_mode != "docker":
+        return _fragment_env_skipped("Linux", build_mode)
+
+    start = time.monotonic()
+    with tempfile.TemporaryDirectory(prefix="embedeval_linux_") as tmpdir:
+        # The container may map to another user; the default 0700 would hide
+        # the answer from it.
+        os.chmod(tmpdir, 0o755)
+        Path(tmpdir, "main.c").write_text(generated_code, encoding="utf-8")
+        cmd = linux_build.build_command(Path(tmpdir), spec.kind, spec.kernel, timeout)
+        try:
+            result = subprocess.run(
+                cmd,
+                capture_output=True,
+                text=True,
+                errors="replace",
+                timeout=timeout + 30,
+            )
+        except subprocess.TimeoutExpired:
+            return LayerResult(
+                layer=1,
+                name="compile_gate",
+                passed=False,
+                details=[],
+                error=f"Linux build timed out after {timeout}s",
+                duration_seconds=timeout,
+            )
+    if result.returncode in _DOCKER_FAILED:
+        # Missing image or dead daemon: says nothing about the answer.
+        raise RuntimeError(
+            f"{linux_build.image()} could not run (exit {result.returncode}): "
+            f"{(result.stderr or '').strip()[-400:]}"
+        )
+    passed = result.returncode == 0
+    target = f"{spec.kind} {spec.kernel}" if spec.kernel else spec.kind
+    return LayerResult(
+        layer=1,
+        name="compile_gate",
+        passed=passed,
+        details=[
+            CheckDetail(
+                check_name="linux_build",
+                passed=passed,
+                expected=f"linux-build {target} succeeds",
+                actual=f"exit code {result.returncode}",
+                check_type="compile",
+            )
+        ],
+        error=None
+        if passed
+        else _extract_build_errors(result.stdout or "", result.stderr or ""),
         duration_seconds=time.monotonic() - start,
     )
 
@@ -1099,6 +1232,19 @@ def _run_runtime(
         )
     )
     exited_ok = exited_ok and not fatal
+
+    if _memory_checked(case_dir):
+        reports = _ASAN_SUMMARY_RE.findall(stdout)
+        details.append(
+            CheckDetail(
+                check_name="no_memory_error",
+                passed=not reports,
+                expected="no AddressSanitizer report during the run",
+                actual=reports[0][:300] if reports else "none",
+                check_type="runtime",
+            )
+        )
+        exited_ok = exited_ok and not reports
 
     if hidden_tests:
         problems = judge_ztest(parse_ztest_log(stdout)) if exited_ok else []

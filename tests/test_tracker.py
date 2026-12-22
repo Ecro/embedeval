@@ -8,8 +8,11 @@ import pytest
 
 from embedeval.models import EvalResult, LayerResult, TokenUsage
 from embedeval.test_tracker import (
+    ISOLATION_DATE,
+    CaseResult,
     TrackerData,
     _case_content_hash,
+    contamination_note,
     update_tracker,
 )
 
@@ -278,3 +281,45 @@ def test_update_tracker_mixed_public_and_private(tmp_path: Path):
     for h in (pub_hash, priv_hash):
         assert h != "unknown"
         assert not h.startswith(EMPTY_CONTENT_HASH_PREFIX)
+
+
+def test_invalid_sample_leaves_the_tracked_verdict_alone(tmp_path: Path):
+    cases = tmp_path / "cases"
+    for cid in ("case-001", "case-002"):
+        _make_case_dir(cases, cid, "p")
+    tracker = update_tracker(TrackerData(), [_make_result("case-001")], cases, "m")
+    invalid = [
+        _make_result(cid, passed=False).model_copy(update={"invalid_reason": "timeout"})
+        for cid in ("case-001", "case-002")
+    ]
+    tracker = update_tracker(tracker, invalid, cases, "m")
+    assert tracker.results["m"]["case-001"].passed
+    assert "case-002" not in tracker.results["m"]  # still "never tested"
+
+
+def _tracked(tested_at: str) -> CaseResult:
+    return CaseResult(
+        case_id="c", model="m", passed=True, case_git_hash="h", tested_at=tested_at
+    )
+
+
+@pytest.mark.parametrize(
+    ("model", "tested_at", "noted"),
+    [
+        ("claude-code://sonnet", "2026-09-09T00:00:00", True),
+        ("claude-code://sonnet", "2026-12-12T00:00:00", False),
+        # API calls never saw the repository.
+        ("gpt-4", "2026-09-09T00:00:00", False),
+    ],
+)
+def test_contamination_note(model: str, tested_at: str, noted: bool):
+    tracker = TrackerData(results={model: {"case-001": _tracked(tested_at)}})
+    assert (contamination_note(tracker, model) is not None) is noted
+
+
+def test_one_old_verdict_is_enough_for_a_note():
+    results = {"a": _tracked("2026-09-09T00:00:00"), "b": _tracked(ISOLATION_DATE)}
+    tracker = TrackerData(results={"claude-code://m": results})
+    note = contamination_note(tracker, "claude-code://m")
+    assert note is not None and note.startswith("1 case(s)")
+    assert contamination_note(TrackerData(), "claude-code://m") is None

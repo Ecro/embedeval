@@ -16,12 +16,12 @@ Requires: EMBEDEVAL_ENABLE_BUILD=docker (Docker must be running)
 import argparse
 import json
 import os
-import shutil
 import subprocess
 import sys
-import tempfile
 import time
 from pathlib import Path
+
+from embedeval.evaluator import _prepare_build_dir
 
 
 def get_build_board(case_dir: Path) -> str:
@@ -85,37 +85,6 @@ def find_reference_code(case_dir: Path) -> str | None:
     return None
 
 
-def prepare_build_dir(case_dir: Path, code: str, board: str = "native_sim") -> Path:
-    """Prepare a temporary build directory (mirrors evaluator._prepare_build_dir)."""
-    tmpdir = Path(tempfile.mkdtemp(prefix="embedeval_refbuild_"))
-
-    for name in ("CMakeLists.txt", "prj.conf"):
-        src = case_dir / name
-        if src.is_file():
-            shutil.copy2(src, tmpdir / name)
-
-    for pattern in ("*.overlay", "*.conf"):
-        for f in case_dir.glob(pattern):
-            if f.name not in ("prj.conf",):
-                shutil.copy2(f, tmpdir / f.name)
-    boards_dir = case_dir / "boards"
-    if boards_dir.is_dir():
-        shutil.copytree(boards_dir, tmpdir / "boards")
-        # Qualified native_sim variants look for boards/native_sim_native_64.overlay;
-        # alias the case's native_sim overlay so its DT nodes still apply.
-        if board.startswith("native_sim/"):
-            source = tmpdir / "boards" / "native_sim.overlay"
-            alias = tmpdir / "boards" / f"{board.replace('/', '_')}.overlay"
-            if source.is_file() and not alias.exists():
-                shutil.copy2(source, alias)
-
-    src_dir = tmpdir / "src"
-    src_dir.mkdir(parents=True, exist_ok=True)
-    (src_dir / "main.c").write_text(code, encoding="utf-8")
-
-    return tmpdir
-
-
 def build_reference_docker(
     case_dir: Path,
     code: str,
@@ -123,7 +92,7 @@ def build_reference_docker(
     timeout: float = 120.0,
 ) -> dict:
     """Build reference solution in Docker. Returns result dict."""
-    tmpdir = prepare_build_dir(case_dir, code, board)
+    tmpdir = _prepare_build_dir(case_dir, code)
     try:
         start = time.monotonic()
         cmd = [

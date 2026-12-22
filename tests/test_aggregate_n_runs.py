@@ -1,5 +1,5 @@
-"""Tests for scripts/aggregate_n_runs.py — Wilson CI math, archive
-discovery, and end-to-end aggregation across fake run archives."""
+"""Tests for scripts/aggregate_n_runs.py — archive discovery,
+intervals, and end-to-end aggregation across fake run archives."""
 
 from __future__ import annotations
 
@@ -27,43 +27,6 @@ def _load_module() -> Any:
 agg_mod = _load_module()
 
 
-# ---------- Wilson CI ----------
-
-
-def test_wilson_ci_zero_trials():
-    assert agg_mod.wilson_ci(0, 0) == (0.0, 0.0)
-
-
-def test_wilson_ci_all_pass_narrows_with_n():
-    """All-passes over small n should give a wide interval; over large n
-    should give a tight one anchored near 1."""
-    lo_small, hi_small = agg_mod.wilson_ci(5, 5)
-    lo_big, hi_big = agg_mod.wilson_ci(500, 500)
-    # Small n: interval is wide, upper bound clamped to 1
-    assert hi_small == 1.0
-    assert lo_small < 0.6
-    # Large n: lower bound pushed up, upper bound still at (or very near) 1
-    assert lo_big > lo_small
-    assert hi_big >= 0.999
-
-
-def test_wilson_ci_half_pass_centered_near_half():
-    lo, hi = agg_mod.wilson_ci(50, 100)
-    assert lo < 0.5 < hi
-    # 95% CI for 50/100 should be approximately [0.40, 0.60] — allow slack
-    assert 0.39 < lo < 0.42
-    assert 0.58 < hi < 0.61
-
-
-def test_wilson_ci_bounds_stay_in_unit_interval():
-    # Edge case: 1 pass out of 1 → lo > 0, hi == 1
-    lo, hi = agg_mod.wilson_ci(1, 1)
-    assert 0.0 <= lo <= 1.0
-    assert hi == 1.0
-    # 0 pass out of 10
-    lo, hi = agg_mod.wilson_ci(0, 10)
-    assert lo == 0.0
-    assert 0.0 < hi < 1.0
 
 
 # ---------- Archive discovery / loading ----------
@@ -334,3 +297,40 @@ def test_format_markdown_smoke(tmp_path: Path):
     assert "Mean pass@1" in md
     assert "Wilson" in md
     assert "Pass-count distribution" in md
+
+
+# ---------- interval and attempts ----------
+
+
+def _run(run_id: str, per_case: dict[str, bool]) -> Any:
+    passed = sum(per_case.values())
+    return agg_mod.RunSummary(
+        run_id=run_id,
+        archive=Path("x"),
+        total=len(per_case),
+        passed=passed,
+        pass_at_1=passed / len(per_case),
+        per_case=per_case,
+    )
+
+
+def test_identical_runs_are_worth_one_run():
+    """Three identical runs are not 3x the evidence."""
+    per_case = {f"c{i}": i >= 20 for i in range(100)}
+    agg = agg_mod.aggregate([_run(f"n{k}", per_case) for k in (1, 2, 3)], "m")
+    assert agg["pooled_trials"] == 300
+    assert agg["effective_samples"] == 100
+    lo, hi = agg["ci95"]
+    assert lo < 0.72 and hi > 0.86
+
+
+def test_later_attempts_do_not_replace_the_first(tmp_path: Path):
+    archive = tmp_path / "2026-12-22_m"
+    (archive / "details").mkdir(parents=True)
+    (archive / "summary.json").write_text(json.dumps({"models": [{"pass_at_1": 0.0}]}))
+    for name, attempt, passed in (("c", 1, False), ("c.attempt2", 2, True)):
+        (archive / "details" / f"{name}.json").write_text(
+            json.dumps({"case_id": "c", "attempt": attempt, "passed": passed})
+        )
+    run = agg_mod.load_run(archive, "n1")
+    assert run is not None and run["per_case"] == {"c": False}

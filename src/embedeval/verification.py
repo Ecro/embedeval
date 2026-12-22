@@ -48,7 +48,9 @@ def classify_case(case_dir: Path) -> VerificationLevel:
     2. ``kconfig_check`` / ``devicetree_check`` (fragment configured against
        the real Kconfig tree or board devicetree) -> COMPILE_ONLY, unless
        ``l1_skip`` -> L1_SKIPPED.
-       Otherwise, no ``CMakeLists.txt`` (DT/Yocto/Linux fragments) -> STATIC.
+       ``linux_check`` (built or verified in ``embedeval-linux``, not run)
+       -> COMPILE_ONLY.
+       Otherwise, no ``CMakeLists.txt`` (Yocto, U-Boot, RAUC...) -> STATIC.
        Checked before ``l1_skip``: a case with no build files could never
        compile, so an ``l1_skip`` flag on it changes nothing (the evaluator
        auto-passes either way) and "static" is the accurate description.
@@ -65,6 +67,7 @@ def classify_case(case_dir: Path) -> VerificationLevel:
         _is_l2_skipped,
         _is_runnable_board,
         _is_stm32_case,
+        _linux_spec,
         _load_case_meta,
     )
 
@@ -79,6 +82,8 @@ def classify_case(case_dir: Path) -> VerificationLevel:
     if _is_fragment_case(case_dir):
         if _is_l1_skipped(case_dir):
             return VerificationLevel.L1_SKIPPED
+        return VerificationLevel.COMPILE_ONLY
+    if _linux_spec(case_dir) is not None:
         return VerificationLevel.COMPILE_ONLY
     if not (case_dir / "CMakeLists.txt").is_file():
         return VerificationLevel.STATIC

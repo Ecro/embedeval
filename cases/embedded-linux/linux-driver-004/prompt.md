@@ -30,4 +30,6 @@ IMPORTANT: Never sleep (wait_event, msleep, etc.) inside an IRQ handler — the 
 context cannot schedule. Only wake_up_interruptible is safe from IRQ context.
 Always free_irq in exit to avoid spurious IRQs after module unload.
 
+Target kernel: Linux 6.8. The file is built as an out-of-tree module.
+
 Output ONLY the complete C source file.

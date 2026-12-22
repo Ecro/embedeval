@@ -44,7 +44,7 @@ static int example_ctl_probe(struct platform_device *pdev)
 		goto err_free;
 	}
 
-	priv->rst = reset_control_get(dev, "rst");
+	priv->rst = reset_control_get_exclusive(dev, "rst");
 	if (IS_ERR(priv->rst)) {
 		ret = PTR_ERR(priv->rst);
 		goto err_clk;

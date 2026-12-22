@@ -99,6 +99,27 @@ def _case_content_hash(case_dir: Path) -> str:
         return "unknown"
 
 
+# Commit fd506e8: `claude -p` calls moved out of the repository.
+ISOLATION_DATE = "2026-12-11T01:24:59"
+
+
+def contamination_note(tracker: TrackerData, model: str) -> str | None:
+    """Why a tracked model's verdicts cannot be ranked against current ones.
+
+    Until 2026-12-11 every ``claude-code://`` call ran inside the repository,
+    so the model saw CLAUDE.md and could open the cases' references and
+    checks. Those answers were also never re-graded after the grader fixes.
+    """
+    if not model.startswith("claude-code://"):
+        return None
+    stale = sum(
+        cr.tested_at < ISOLATION_DATE for cr in tracker.results.get(model, {}).values()
+    )
+    if not stale:
+        return None
+    return f"{stale} case(s) answered before 2026-12-11 with the repository in view"
+
+
 def load_tracker(results_dir: Path) -> TrackerData:
     """Load tracker data from disk."""
     tracker_file = results_dir / TRACKER_FILENAME
@@ -178,6 +199,10 @@ def update_tracker(
             )
     else:
         tracker.context_pack_hash = context_pack_hash
+
+    # An invalid sample must not overwrite a real verdict, and a case without
+    # one must stay "never tested" so --retest-only picks it up.
+    results = [r for r in results if r.invalid_reason is None]
 
     if model not in tracker.results:
         tracker.results[model] = {}

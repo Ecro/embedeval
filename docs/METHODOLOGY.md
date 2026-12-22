@@ -330,17 +330,24 @@ EmbedEval evaluates LLM-generated code through five progressively deeper verific
 | Zephyr (local) | `west build` | `EMBEDEVAL_ENABLE_BUILD=1` or `local` |
 | ESP-IDF | `idf.py build` | `IDF_PATH` |
 | STM32 HAL | `arm-none-eabi-gcc -c` | `STM32_HAL_PATH` |
+| Embedded Linux | `linux-build` in `embedeval-linux` | `EMBEDEVAL_ENABLE_BUILD=docker` |
 | Skip | Auto-pass | `EMBEDEVAL_ENABLE_BUILD` unset |
 
 All Zephyr compilation uses temporary directories (copied from case files + generated `src/main.c`) to avoid mutating case files. The build directory is shared between L1 and L2.
 
 **Board target selection:** Each Zephyr case declares `build_board` in metadata.yaml (default: `native_sim`); a fragment case's board is its `kconfig_check`/`devicetree_check` board. That board is appended to the LLM prompt (`Target board: {board}`). Non-Zephyr cases get no board line (until 2026-12 every case got one, defaulting to `native_sim`, which contradicted Linux, ESP-IDF and STM32 HAL prompts). L1 compiles every Zephyr case that ships a `CMakeLists.txt` for its board, hardware boards included. L2 executes only boards that run without hardware: `native_sim` and QEMU boards (`qemu_*`, using the QEMU binaries in the Zephyr SDK of the benchmark image). See `scripts/verify_references_build.py` for reference solution build validation.
 
-**L1/L2 scope (verification levels):** How much of a case's grading actually executes is recorded per case as a verification level (`src/embedeval/verification.py`), reported per model in the leaderboard's *Verification Level Breakdown* and per case by `embedeval list` / `embedeval categories`. Of the 251 public cases: 51 are graded statically only (A: no build files — Kconfig/devicetree/Yocto text graded by regex, Linux kernel and userspace code; ESP-IDF and STM32 HAL build in Docker since 2026-12-10), 5 still carry `l1_skip` because their reference does not build (B), 91 are built or configured but not run (C: hardware board, `l2_skip`, or a Kconfig fragment or devicetree overlay checked against a real board), 24 run with only a clean exit checked (D), 6 run with stdout checked against `checks/expected_output.txt` (E), and 74 run a hidden Ztest suite against an interface the prompt names (F). A case is promoted to D/E only when the reference's main path actually executes in the emulated environment; where the emulator sends it straight to an error path (no BT controller, no network interface, no SPI target, a counter-based watchdog that rejects `WDT_OPT_PAUSE_HALTED_BY_DBG`), it stays compile-only.
+**L1/L2 scope (verification levels):** How much of a case's grading actually executes is recorded per case as a verification level (`src/embedeval/verification.py`), reported per model in the leaderboard's *Verification Level Breakdown* and per case by `embedeval list` / `embedeval categories`. Of the 251 public cases: 23 are graded statically only (A: Yocto recipes, U-Boot, RAUC and similar text graded by regex; ESP-IDF and STM32 HAL build in Docker since 2026-12-10, embedded Linux since 2026-12-22), 5 still carry `l1_skip` because their reference does not build (B), 119 are built or configured but not run (C: hardware board, `l2_skip`, a Kconfig fragment or devicetree overlay checked against a real board, or an embedded-Linux build), 24 run with only a clean exit checked (D), 6 run with stdout checked against `checks/expected_output.txt` (E), and 74 run a hidden Ztest suite against an interface the prompt names (F). A case is promoted to D/E only when the reference's main path actually executes in the emulated environment; where the emulator sends it straight to an error path (no BT controller, no network interface, no SPI target, a counter-based watchdog that rejects `WDT_OPT_PAUSE_HALTED_BY_DBG`), it stays compile-only.
 
 **Kconfig fragments (`kconfig_check`):** Kconfig and MCUboot cases output a `.conf` fragment. Since 2026-12, L1 configures a stub application with the fragment (`west build --cmake-only`, plus MCUboot itself when `kconfig_check.mcuboot` is set) on the case's `kconfig_check.board` and fails it on any symbol Zephyr's Kconfig rejects: undefined in every tree, not user-configurable, a choice member that lost, malformed text, or an assignment that did not take because a dependency is off. Dependencies that only a board or devicetree can provide (`DT_HAS_*`, `HAS_*`, `SOC_*`…) are exempt. See `src/embedeval/kconfig_check.py`.
 
 **Devicetree overlays (`devicetree_check`):** Device-tree cases output an `.overlay`. Since 2026-12, L1 configures a stub application with it on the case's `devicetree_check.board` and fails it on any `devicetree error`: a syntax error, an undefined label or phandle, a duplicate label, or a node that breaks its binding (undeclared property, wrong cell count, missing required property, `pinctrl-names` not matching the `pinctrl-N` states). Whether the description is *true* for the hardware (pins, DMA request lines, which clock is enabled) is left to the L3 checks. See `src/embedeval/devicetree_check.py`.
+
+**Hidden tests (`checks/ztest/`):** Since 2026-12, a case can grade runtime behaviour with a Ztest suite the model never sees. The prompt names an interface (functions with exact signatures, a global the tests read, or a hook the code must call); the suite is linked into the submission's own firmware, with the submission's `main()` renamed `embedeval_app_main()` because Ztest supplies `main` (a test that needs `main()`'s setup starts it in a thread). L2 passes only if every hidden suite reports success before the timeout; a missing or mis-declared interface fails to build, at L1. Each suite ships seeded bugs (`checks/ztest_negatives.py`) that `scripts/verify_hidden_tests.py` proves the suite catches, and the reference must pass. This replaces stdout keyword matching, which graded wording rather than behaviour. See `src/embedeval/ztest_harness.py`.
+
+**Memory errors (AddressSanitizer):** Since 2026-12-22, a case that runs on native_sim is built with `CONFIG_ASAN=y`, and any AddressSanitizer report during the run fails L2 (`no_memory_error`). An off-by-one write usually lands in a neighbouring variable, so nothing else notices it: of 41 references seeded with a shortened array, a `<=` loop bound or a removed bound check that still passed L0 and L3, 12 broke memory at run time, and 6 of those 12 passed the grader, hidden tests included. UBSan is not used, because it also reports constructs firmware relies on (`1 << 31`). `memory_check: false` in a case's metadata opts out where a Zephyr module does not compile with ASan (one private case); `EMBEDEVAL_ASAN=0` turns it off on a host without libasan. See `evaluator._memory_checked`.
+
+**Embedded Linux (`linux_check`):** Since 2026-12-22, L1 judges kernel-module, userspace, eBPF, udev and systemd answers with the real tools (`docker/linux`): modules compile against the headers of the release the prompt names (5.15 or 6.8) and resolve against its `Module.symvers`; userspace programs link with libgpiod v2 and libsystemd; the rest go through `clang -target bpf`, `udevadm verify` and `systemd-analyze verify`. Nothing is run. Before, these cases auto-passed L1: of 182 seeded compile errors (a dropped argument or a misnamed API in each reference), the regex checks passed 120 (66%). `linux-driver-016`'s own reference called `reset_control_get()`, which neither release has. See `src/embedeval/linux_build.py`.
 
 **Hidden tests (`checks/ztest/`):** Since 2026-12, a case can grade runtime behaviour with a Ztest suite the model never sees. The prompt names an interface (functions with exact signatures, a global the tests read, or a hook the code must call); the suite is linked into the submission's own firmware, with the submission's `main()` renamed `embedeval_app_main()` because Ztest supplies `main` (a test that needs `main()`'s setup starts it in a thread). L2 passes only if every hidden suite reports success before the timeout; a missing or mis-declared interface fails to build, at L1. Each suite ships seeded bugs (`checks/ztest_negatives.py`) that `scripts/verify_hidden_tests.py` proves the suite catches, and the reference must pass. This replaces stdout keyword matching, which graded wording rather than behaviour. See `src/embedeval/ztest_harness.py`.
 
@@ -374,11 +381,11 @@ Verification level per category (public cases):
 | gpio-basic | 5 | · | · | 1 | 1 | · | 3 | native_sim 3 |
 | isr-concurrency | 12 | · | · | 1 | 6 | 1 | 4 | native_sim 12 |
 | kconfig | 8 | · | · | 8 | · | · | · | — |
-| linux-driver | 16 | 16 | · | · | · | · | · | — |
-| linux-userspace | 8 | 8 | · | · | · | · | · | — |
+| linux-driver | 16 | · | · | 16 | · | · | · | — |
+| linux-userspace | 8 | 1 | · | 7 | · | · | · | — |
 | memory-opt | 11 | · | 1 | 2 | 4 | 1 | 3 | native_sim 7, qemu_cortex_m3 1, qemu_x86 1 |
 | modbus | 3 | · | · | · | · | · | 3 | native_sim 3 |
-| networking | 16 | 5 | · | 10 | · | · | 1 | native_sim 9 |
+| networking | 16 | · | · | 15 | · | · | 1 | native_sim 9 |
 | ota | 15 | 6 | · | 7 | · | 2 | · | nrf52840dk 7, native_sim 2 |
 | power-mgmt | 9 | · | 1 | 7 | · | · | 1 | nrf52840dk 8, native_sim 1 |
 | pwm | 1 | · | · | 1 | · | · | · | nrf52840dk 1 |
@@ -392,7 +399,7 @@ Verification level per category (public cases):
 | uart | 4 | · | · | · | 2 | · | 2 | native_sim 4 |
 | watchdog | 9 | · | · | 9 | · | · | · | nrf52840dk 9 |
 | yocto | 12 | 12 | · | · | · | · | · | — |
-| **Total** | **251** | **51** | **5** | **91** | **24** | **6** | **74** | |
+| **Total** | **251** | **23** | **5** | **119** | **24** | **6** | **74** | |
 
 **Legend:** counts per verification level (see `src/embedeval/verification.py`). "Zephyr boards" counts the build targets of Zephyr cases that ship build files. Regenerate this table from case metadata rather than editing it by hand.
 
@@ -525,13 +532,22 @@ When `n < k`, falls back to empirical estimate (any correct → 1.0).
 
 ### Confidence Intervals
 
-All pass@1 scores include **95% Wilson score confidence intervals**:
+All pass@1 scores include a **95% Wilson interval with the case as the sampling unit** (`src/embedeval/stats.py`). Repeated runs answer the same cases, so 3 runs × 309 cases are not 927 independent trials. The interval uses the *effective* sample size: the number of independent trials with the same variance as the mean of the per-case pass rates, always between the number of cases and the number of samples (Miller 2024, [arXiv 2411.00640](https://arxiv.org/abs/2411.00640)).
 
-```
-CI = (center ± spread) / (1 + z²/n)
-```
+To compare two models, use `scripts/compare_models_intersection.py`: it reports the paired per-case difference with its interval, a permutation p-value, and the smallest difference the comparison can detect with 80% power. Overlapping intervals of two models are not a test.
 
-Reports display: `pass@1 = 89.5% [84.7%, 93.1%]`
+### Refused and Invalid Samples
+
+| Sample | Scored | Reported |
+|--------|--------|----------|
+| The model refused (`stop_reason: refusal`) | as a failure | refused count, by name |
+| No answer: API error, timeout, signed-out CLI | left out | invalid count; `--retest-only` repeats it |
+| Another model served the answer (automatic fallback) | left out | invalid count |
+| Harness error: Docker could not run, a check crashed | left out | invalid count |
+
+A run stops before the first call when a needed Docker image is missing, and after 10 invalid samples in a row. Until 2026-12-22 all of these counted as FAIL@L0 or FAIL@L1.
+
+Models run at their provider's default sampling settings. Reasoning effort is part of the model name (`claude-code://claude-opus-5-6@high`), so results at different efforts never mix.
 
 ### Score Aggregation
 
@@ -561,7 +577,7 @@ Results are aggregated across multiple dimensions:
 ### Key Metrics
 
 - **pass@1** — first-attempt accuracy (primary metric)
-- **pass@5** — multi-attempt capability
+- **pass@5** — multi-attempt capability (shown only with at least 5 samples per case)
 - **95% CI** — statistical confidence on pass@1
 - **Embed Gap** — EmbedEval pass@1 minus HumanEval pass@1 (cross-benchmark positioning)
 

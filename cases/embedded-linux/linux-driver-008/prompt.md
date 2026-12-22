@@ -23,4 +23,6 @@ Requirements:
 IMPORTANT: Use struct proc_ops (NOT struct file_operations for /proc in modern kernels).
 Use seq_printf() to write to the proc file — NEVER use sprintf to write directly to a user buffer.
 
+Target kernel: Linux 6.8. The file is built as an out-of-tree module.
+
 Output ONLY the complete C source file.

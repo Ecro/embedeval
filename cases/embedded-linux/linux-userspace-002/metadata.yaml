@@ -21,3 +21,5 @@ reasoning_types:
 - cross_domain
 - system_reasoning
 - api_recall
+linux_check:
+  kind: userspace

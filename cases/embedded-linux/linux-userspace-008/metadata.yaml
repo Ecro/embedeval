@@ -21,3 +21,5 @@ reasoning_types:
 - cross_domain
 - api_recall
 - system_reasoning
+linux_check:
+  kind: bpf

@@ -21,3 +21,6 @@ reasoning_types:
 - rule_application
 - api_recall
 - cross_domain
+linux_check:
+  kind: module
+  kernel: '5.15'

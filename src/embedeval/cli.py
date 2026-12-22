@@ -170,6 +170,7 @@ def _tracker_model_reports(
     Skips ``mock``, ``skip_model`` and models with no surviving cases.
     """
     from embedeval.scorer import score as score_results
+    from embedeval.test_tracker import contamination_note
 
     reports = []
     for name in sorted(tracker.results.keys()):
@@ -182,6 +183,7 @@ def _tracker_model_reports(
             continue
         report = score_results(merged)
         report.scenario = scenario
+        report.not_comparable = contamination_note(tracker, name)
         reports.append((name, merged, report))
     return reports
 
@@ -265,11 +267,13 @@ def run(
         ),
     ] = 0,
     temperature: Annotated[
-        float,
+        Optional[float],
         typer.Option(
-            "--temperature", "-t", help="LLM temperature (recorded in report metadata)"
+            "--temperature",
+            "-t",
+            help="Not supported: models run at their provider's default",
         ),
-    ] = 0.0,
+    ] = None,
     scenario: Annotated[
         str,
         typer.Option(
@@ -333,6 +337,17 @@ def run(
     if verbose:
         logging.basicConfig(level=logging.DEBUG, force=True)
 
+    # The value was only ever written into the report, never sent; current
+    # Claude models reject the parameter.
+    if temperature is not None:
+        typer.echo(
+            "Error: --temperature is not supported. Models run at their "
+            "provider's default; pin effort in the model name instead, e.g. "
+            "claude-code://claude-opus-5-6@high.",
+            err=True,
+        )
+        raise typer.Exit(code=1)
+
     if scenario not in ("generation", "bugfix"):
         typer.echo(f"Unknown scenario: {scenario}. Use 'generation' or 'bugfix'.")
         raise typer.Exit(code=1)
@@ -350,7 +365,7 @@ def run(
         raise typer.Exit(code=1)
 
     from embedeval.models import CaseTier
-    from embedeval.runner import Filters, run_benchmark
+    from embedeval.runner import BenchmarkAbortedError, Filters, run_benchmark
 
     filters = Filters()
     if category:
@@ -488,17 +503,25 @@ def run(
         )
     else:
         extra_dirs = [private_cases] if private_cases else None
-        results = run_benchmark(
-            cases_dir=cases_dir,
-            model=model,
-            filters=filters,
-            attempts=attempts,
-            feedback_rounds=feedback_rounds,
-            include_private=include_private,
-            extra_cases_dirs=extra_dirs,
-            checkpoint_path=checkpoint_path,
-            context_pack=context_pack_text,
-        )
+        try:
+            results = run_benchmark(
+                cases_dir=cases_dir,
+                model=model,
+                filters=filters,
+                attempts=attempts,
+                feedback_rounds=feedback_rounds,
+                include_private=include_private,
+                extra_cases_dirs=extra_dirs,
+                checkpoint_path=checkpoint_path,
+                context_pack=context_pack_text,
+            )
+        except BenchmarkAbortedError as exc:
+            typer.echo(
+                f"Error: run stopped: {exc}\nNothing was published. Fix the cause "
+                f"and repeat the command; it resumes from {checkpoint_path}.",
+                err=True,
+            )
+            raise typer.Exit(code=1) from exc
 
     if not results:
         typer.echo("No results generated.")
@@ -516,7 +539,6 @@ def run(
             private_cases=private_cases,
             run_id=run_id,
             scenario=scenario,
-            temperature=temperature,
             attempts=attempts,
             context_pack_hash=context_pack_hash,
         )
@@ -528,6 +550,18 @@ def run(
     if checkpoint_path.is_file():
         checkpoint_path.unlink()
         logger.info("Checkpoint removed: %s", checkpoint_path)
+
+    invalid = [r for r in results if r.invalid_reason is not None]
+    if invalid:
+        typer.echo(
+            f"Warning: {len(invalid)} sample(s) had no graded answer and are left "
+            f"out of the score (first: {invalid[0].case_id}: "
+            f"{invalid[0].invalid_reason}). Repeat them with --retest-only.",
+            err=True,
+        )
+    refused = [r.case_id for r in results if r.refused]
+    if refused:
+        typer.echo(f"Refused by the model (scored as failures): {', '.join(refused)}")
 
     typer.echo(f"Results: {json_path}")
     typer.echo(f"Leaderboard: {leaderboard_path}")
@@ -547,7 +581,6 @@ def publish_run_results(
     private_cases: Path | None = None,
     run_id: str | None = None,
     scenario: str = "generation",
-    temperature: float = 0.0,
     attempts: int = 1,
     context_pack_hash: str | None = None,
 ) -> tuple[Path, Path, Path, Path | None]:
@@ -589,7 +622,6 @@ def publish_run_results(
 
     report = score_results(comprehensive_results)
     report.scenario = scenario
-    report.temperature = temperature
     report.n_samples_per_case = attempts
 
     from embedeval.reporter import (

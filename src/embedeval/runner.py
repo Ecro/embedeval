@@ -8,8 +8,8 @@ from pathlib import Path
 import yaml
 from rich.progress import Progress, SpinnerColumn, TextColumn, TimeElapsedColumn
 
-from embedeval.evaluator import evaluate
-from embedeval.llm_client import call_model
+from embedeval.evaluator import evaluate, missing_images
+from embedeval.llm_client import ModelRefusalError, call_model
 from embedeval.models import (
     CaseCategory,
     CaseMetadata,
@@ -28,6 +28,14 @@ from embedeval.models import (
 _SDK_BUCKET_DIRS: frozenset[str] = frozenset(sdk.value for sdk in Sdk)
 
 logger = logging.getLogger(__name__)
+
+# A signed-out CLI, an exhausted quota or a missing Docker image fails every
+# sample the same way; stop instead of walking through the whole case set.
+MAX_INVALID_STREAK = 10
+
+
+class BenchmarkAbortedError(RuntimeError):
+    """The run stopped early because the harness, not the model, is failing."""
 
 
 @dataclass
@@ -279,8 +287,15 @@ def _make_error_result(
     attempt: int,
     exc: BaseException,
 ) -> EvalResult:
-    """Synthesize a FAIL@L0 EvalResult for an unhandled per-case error."""
+    """Synthesize an EvalResult for a sample that produced no graded answer.
+
+    A refusal is the model's own behaviour and scores as FAIL@L0. Anything
+    else (rate limit, timeout, answer served by another model, missing Docker
+    image, crash in a check) is recorded as invalid: until 2026-12-22 these
+    counted as model failures too.
+    """
     error_msg = f"{type(exc).__name__}: {exc}"
+    refused = isinstance(exc, ModelRefusalError)
     result = EvalResult(
         case_id=meta.id,
         category=meta.category,
@@ -295,7 +310,7 @@ def _make_error_result(
                 passed=False,
                 details=[
                     CheckDetail(
-                        check_name="llm_call",
+                        check_name="model_refusal" if refused else "llm_call",
                         passed=False,
                         expected="LLM response",
                         actual=error_msg[:500],
@@ -316,21 +331,25 @@ def _make_error_result(
             total_tokens=0,
         ),
         cost_usd=0.0,
+        invalid_reason=None if refused else error_msg[:500],
+        refused=refused,
+        task_format=meta.task_format,
     )
     result.tier = meta.tier
     result.reasoning_types = meta.reasoning_types
     return result
 
 
-def _load_checkpoint(path: Path) -> dict[str, EvalResult]:
+def _load_checkpoint(path: Path) -> dict[tuple[str, int], EvalResult]:
     """Load previously completed results from a JSONL checkpoint file.
 
-    Returns a mapping of case_id -> EvalResult for cases that were
-    already evaluated in a prior (interrupted) invocation.
+    Returns a mapping of (case_id, attempt) -> EvalResult for samples already
+    evaluated in a prior (interrupted) invocation. Invalid samples are left
+    out, so resuming runs them again.
     """
     if not path.is_file():
         return {}
-    completed: dict[str, EvalResult] = {}
+    completed: dict[tuple[str, int], EvalResult] = {}
     for line in path.read_text(encoding="utf-8").splitlines():
         line = line.strip()
         if not line:
@@ -338,11 +357,12 @@ def _load_checkpoint(path: Path) -> dict[str, EvalResult]:
         try:
             data = json.loads(line)
             result = EvalResult.model_validate(data)
-            completed[result.case_id] = result
+            if result.invalid_reason is None:
+                completed[(result.case_id, result.attempt)] = result
         except Exception as exc:  # noqa: BLE001
             logger.warning("Ignoring bad checkpoint line: %s", exc)
     logger.info(
-        "Loaded %d completed case(s) from checkpoint %s",
+        "Loaded %d completed sample(s) from checkpoint %s",
         len(completed),
         path,
     )
@@ -412,8 +432,7 @@ def _run_single_case(
                 f"Your previous code had the following error:\n"
                 f"```\n{error_info[:800]}\n```\n\n"
                 f"Original task:\n{prompt}\n\n"
-                f"Please fix the code and output ONLY the complete"
-                f" corrected C source file."
+                f"Please fix it and output ONLY the complete corrected file."
             )
             fb_response = call_model(
                 model=model,
@@ -482,6 +501,10 @@ def run_benchmark(
 
     Returns:
         List of EvalResult for all case/attempt combinations.
+
+    Raises:
+        BenchmarkAbortedError: a build image is missing, or MAX_INVALID_STREAK
+            samples in a row produced no graded answer.
     """
     effective_filters = filters or Filters()
     if not include_private and effective_filters.visibility is None:
@@ -495,14 +518,22 @@ def run_benchmark(
         logger.warning("No cases selected after filtering")
         return []
 
+    missing = missing_images(case_dir for case_dir, _ in selected)
+    if missing:
+        raise BenchmarkAbortedError(
+            f"Docker image(s) not found: {', '.join(missing)}. Build or pull them "
+            "first (see README, Docker images); their cases would all fail L1"
+        )
+
     # Load checkpoint from a prior interrupted run (if any)
-    completed: dict[str, EvalResult] = {}
+    completed: dict[tuple[str, int], EvalResult] = {}
     if checkpoint_path is not None:
         completed = _load_checkpoint(checkpoint_path)
 
     results: list[EvalResult] = list(completed.values())
     total_tasks = len(selected) * attempts
     skipped = 0
+    invalid_streak = 0
 
     with Progress(
         SpinnerColumn(),
@@ -515,17 +546,17 @@ def run_benchmark(
         )
 
         for case_dir, meta in selected:
-            # Skip cases already completed in a prior (interrupted) run
-            if meta.id in completed:
-                skipped += 1
-                progress.advance(task, advance=attempts)
-                continue
-
             prompt = _load_prompt(case_dir)
             prompt = _inject_board_target(prompt, meta)
             context_files = _collect_context_files(case_dir)
 
             for attempt in range(1, attempts + 1):
+                # Skip samples already completed in a prior (interrupted) run
+                if (meta.id, attempt) in completed:
+                    skipped += 1
+                    progress.advance(task)
+                    continue
+
                 progress.update(
                     task,
                     description=f"[{meta.id}] attempt {attempt}/{attempts}",
@@ -547,7 +578,7 @@ def run_benchmark(
                     # network timeouts, JSON parse failures, etc.) so
                     # one broken case doesn't kill the entire run.
                     logger.exception(
-                        "Case %s attempt %d: unhandled %s — recording FAIL@L0",
+                        "Case %s attempt %d: %s — no graded answer",
                         meta.id,
                         attempt,
                         type(exc).__name__,
@@ -562,17 +593,29 @@ def run_benchmark(
                 if checkpoint_path is not None:
                     _append_checkpoint(checkpoint_path, result)
 
-                status = "PASS" if result.passed else f"FAIL@L{result.failed_at_layer}"
+                if result.invalid_reason is not None:
+                    status = "INVALID"
+                    invalid_streak += 1
+                else:
+                    status = (
+                        "PASS" if result.passed else f"FAIL@L{result.failed_at_layer}"
+                    )
+                    invalid_streak = 0
                 logger.info(
                     "Case %s attempt %d: %s",
                     meta.id,
                     attempt,
                     status,
                 )
+                if invalid_streak >= MAX_INVALID_STREAK:
+                    raise BenchmarkAbortedError(
+                        f"{invalid_streak} samples in a row produced no graded "
+                        f"answer; last: {result.invalid_reason}"
+                    )
 
     if skipped:
         logger.info(
-            "Resumed from checkpoint: %d cases skipped, %d new",
+            "Resumed from checkpoint: %d samples skipped, %d new",
             skipped,
             len(results) - len(completed),
         )

@@ -2,7 +2,7 @@
 
 Tests that the LLM distinguishes error-return conventions:
 
-- clk_get / reset_control_get return ERR_PTR → MUST be guarded with IS_ERR
+- clk_get / reset_control_get_* return ERR_PTR → MUST be guarded with IS_ERR
 - ioremap returns NULL → MUST be guarded with !ptr (NOT IS_ERR, which would
   accept NULL as success and later dereference it)
 - platform_get_irq returns int<0 → MUST be guarded with `< 0`
@@ -28,7 +28,7 @@ from embedeval.models import CheckDetail
 
 # reset framework getters: all return ERR_PTR on failure.
 _RESET_GET_APIS = (
-    "reset_control_get",
+    "reset_control_get",  # not in 5.15: fails L1, listed so L3 stays readable
     "reset_control_get_exclusive",
     "reset_control_get_shared",
     "reset_control_get_optional_exclusive",
@@ -303,11 +303,9 @@ def run_checks(generated_code: str) -> list[CheckDetail]:
         )
     )
 
-    # 3. A reset_control_get* variant used + IS_ERR-guarded. In 5.15 plain
-    # reset_control_get() is a deprecated wrapper for
-    # reset_control_get_exclusive(); the explicit variants (and the of_*
-    # forms) share the ERR_PTR convention, so every variant used must be
-    # IS_ERR-guarded.
+    # 3. A reset_control_get* variant used + IS_ERR-guarded. All variants share
+    # the ERR_PTR convention, so every one used must be IS_ERR-guarded. Plain
+    # reset_control_get() no longer exists in 5.15; the L1 build rejects it.
     used_reset_apis = [api for api in _RESET_GET_APIS if has_api_call(init_body, api)]
     uses_reset_get = bool(used_reset_apis)
     reset_guarded = uses_reset_get and all(

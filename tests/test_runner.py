@@ -175,6 +175,7 @@ class TestRunBenchmark:
         mock_result = MagicMock(spec=EvalResult)
         mock_result.passed = True
         mock_result.failed_at_layer = None
+        mock_result.invalid_reason = None
         mock_evaluate.return_value = mock_result  # type: ignore[union-attr]
 
         results = run_benchmark(
@@ -219,6 +220,7 @@ class TestRunBenchmark:
         mock_result = MagicMock(spec=EvalResult)
         mock_result.passed = True
         mock_result.failed_at_layer = None
+        mock_result.invalid_reason = None
         mock_evaluate.return_value = mock_result  # type: ignore[union-attr]
 
         results = run_benchmark(
@@ -286,6 +288,7 @@ class TestPrivateHeldOutSet:
         mock_result = MagicMock(spec=EvalResult)
         mock_result.passed = True
         mock_result.failed_at_layer = None
+        mock_result.invalid_reason = None
         mock_evaluate.return_value = mock_result  # type: ignore[union-attr]
 
         results = run_benchmark(cases_dir=tmp_path, model="mock")
@@ -314,6 +317,7 @@ class TestPrivateHeldOutSet:
         mock_result = MagicMock(spec=EvalResult)
         mock_result.passed = True
         mock_result.failed_at_layer = None
+        mock_result.invalid_reason = None
         mock_evaluate.return_value = mock_result  # type: ignore[union-attr]
 
         results = run_benchmark(cases_dir=tmp_path, model="mock", include_private=True)

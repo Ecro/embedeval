@@ -1,8 +1,9 @@
 """EmbedEval data models for benchmark evaluation."""
 
 from enum import Enum
+from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 class CaseCategory(str, Enum):
@@ -191,6 +192,24 @@ class DevicetreeCheckSpec(BaseModel):
     board: str = Field(description="Board whose devicetree the overlay extends")
 
 
+class LinuxCheckSpec(BaseModel):
+    """L1 for embedded-linux cases: build or verify the output for real.
+
+    See :mod:`embedeval.linux_build`. ``kernel`` is the release a module is
+    compiled against and is required for, and only for, ``kind: module``; the
+    prompt must name the same release.
+    """
+
+    kind: Literal["module", "userspace", "bpf", "udev", "systemd-service"]
+    kernel: Literal["5.15", "6.8"] | None = None
+
+    @model_validator(mode="after")
+    def _kernel_only_for_modules(self) -> "LinuxCheckSpec":
+        if (self.kind == "module") != (self.kernel is not None):
+            raise ValueError("linux_check.kernel goes with kind 'module' only")
+        return self
+
+
 class CaseMetadata(BaseModel):
     """Metadata for an evaluation case.
 
@@ -205,6 +224,8 @@ class CaseMetadata(BaseModel):
       app with it and fails on symbols Zephyr's Kconfig rejects
     - devicetree_check: the output is a devicetree overlay; L1 merges it into
       the named board's devicetree and fails on anything the bindings reject
+    - linux_check: L1 builds or verifies the output with the kernel's, libc's,
+      clang's, udev's or systemd's own tooling
     """
 
     id: str
@@ -234,6 +255,13 @@ class CaseMetadata(BaseModel):
         default=False,
         description="Skip L2 runtime layer (peripheral unavailable)",
     )
+    memory_check: bool = Field(
+        default=True,
+        description=(
+            "Build with AddressSanitizer when the case runs on native_sim; "
+            "false only where a Zephyr module does not compile with it"
+        ),
+    )
     kconfig_check: KconfigCheckSpec | None = Field(
         default=None,
         description="Verify the output as a Kconfig fragment (L1)",
@@ -241,6 +269,10 @@ class CaseMetadata(BaseModel):
     devicetree_check: DevicetreeCheckSpec | None = Field(
         default=None,
         description="Verify the output as a devicetree overlay (L1)",
+    )
+    linux_check: LinuxCheckSpec | None = Field(
+        default=None,
+        description="Build or verify an embedded-linux output (L1)",
     )
 
 
@@ -317,6 +349,18 @@ class EvalResult(BaseModel):
             "recorded before it was kept, and for mock runs)"
         ),
     )
+    invalid_reason: str | None = Field(
+        default=None,
+        description=(
+            "Why this sample says nothing about the model (API error, answer "
+            "served by another model, harness crash). Left out of every score "
+            "and of the tracker, so --retest-only runs the case again"
+        ),
+    )
+    refused: bool = Field(
+        default=False,
+        description="The model declined the request; scored as a failure",
+    )
 
 
 class PerCheckStat(BaseModel):
@@ -371,6 +415,14 @@ class ModelScore(BaseModel):
     layer_pass_rates: dict[str, float]
     pass_at_1_ci: tuple[float, float] = (0.0, 0.0)
     n_samples: int = Field(default=1, ge=1)
+    invalid_samples: int = Field(
+        default=0,
+        ge=0,
+        description="Samples left out of every score; see EvalResult.invalid_reason",
+    )
+    refused_samples: int = Field(
+        default=0, ge=0, description="Samples the model declined (scored as failures)"
+    )
     per_check_stats: list[PerCheckStat] = Field(
         default_factory=list,
         description="Per-check pass/fail aggregate — see PerCheckStat",
@@ -463,6 +515,17 @@ class BenchmarkReport(BaseModel):
     task_format_scores: list[TaskFormatScore] = Field(default_factory=list)
     overall: OverallScore
     scenario: str = "generation"
-    temperature: float = Field(default=0.0, ge=0.0)
+    temperature: float | None = Field(
+        default=None,
+        ge=0.0,
+        description=(
+            "Sampling temperature sent to the model; None = provider default. "
+            "Reports before 2026-12-22 say 0.0, but none was ever sent"
+        ),
+    )
+    not_comparable: str | None = Field(
+        default=None,
+        description="Why this model's results must not be ranked with the others",
+    )
     n_samples_per_case: int = Field(default=1, ge=1)
     n_runs: int = Field(default=1, ge=1)
